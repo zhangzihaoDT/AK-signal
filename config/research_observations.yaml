@@ -15,7 +15,7 @@
 #     商用车产业链：电驱 / 传动 / 热管理 / 智能底盘
 #   observation_groups.auto_tier1_ai_infra    汽车热管理供应链 → AI 数据中心液冷 / Capex 外溢
 #   observation_groups.auto_tier1_embodied    汽车供应链 → Physical AI 执行器 / 丝杠 / 轴承 / 控制器
-#   observation_groups.hk_resources_shipping    AZ 仓位观察
+#   observation_groups.hk_resources_shipping    资源与航运
 #   未单独上市的法士特、汉德体系以 focus_entities 保留；listed_assets 只放可直接跟踪的上市代表。
 #
 # evidence_stage 固定枚举（只表达商业化推进阶段，不混入收入/产能维度）：
@@ -33,7 +33,7 @@
 
 observation_groups:
   hk_resources_shipping:
-    label: "AZ 仓位观察"
+    label: "资源与航运"
     status: WATCH
     objective: "跟踪中国宏桥、中海油、东岳集团、中国铝业与东方海外国际的市场表现"
     groups:

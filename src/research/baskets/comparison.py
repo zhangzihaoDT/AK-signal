@@ -33,10 +33,11 @@ DEFAULT_METHOD = METHOD_QUARTERLY
 METHODOLOGY_VERSION = 'basket_compare_v2'
 
 
-def comparison_baskets():
+def comparison_baskets(*, include_observation_only=False):
     raw = load_baskets()
     baskets = {key: {**basket, 'role': basket.get('role', 'mainline')}
-               for key, basket in raw.items()}
+               for key, basket in raw.items()
+               if include_observation_only or basket.get('include_in_compare', True)}
     baskets['high_cashflow'] = {
         'label': '高现金流资产',
         'role': 'reference',

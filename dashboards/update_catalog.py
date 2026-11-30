@@ -118,7 +118,7 @@ def basket_entry() -> dict:
         "title": "Basket Compare V2",
         "subtitle": "研究主线 · 相对强弱与结构",
         "kind": "专题研究",
-        "description": "8 个研究篮子 + 高现金流参照；季度再平衡为默认结构口径，买入持有为对照。不是实际组合收益。",
+        "description": "7 个研究篮子 + 高现金流参照；季度再平衡为默认结构口径，买入持有为对照。不是实际组合收益。",
         "thumbnail": "basket",
         "report": report,
         "data_date": data_date,
@@ -188,21 +188,27 @@ def csi500_entry() -> dict:
     report = ROOT / "data/audits/a_share_index_technical_analysis/csi500_price_channel.html"
     entry = {
         "id": "csi500-price-channel",
-        "title": "CSI500 Price Channel",
-        "subtitle": "中证500 / 中证1000 · 历史价格轨道",
+        "title": "ashare-cycle",
+        "subtitle": "市场周期与价格空间研究",
         "kind": "市场研究",
-        "description": "查看宽基指数历史收盘走势、人工选定的上下轨与关键时点。",
+        "description": "结合核心指数的均线偏离、历史价格轨道和 ETF 对照，判断市场处于什么位置。",
         "thumbnail": "channel",
         "report": report,
         "data_date": None,
         "updated": modified_label(report) if report.is_file() else None,
         "updated_at": modified_time(report),
-        "command": "重建 Data App 后运行 make dashboards-index",
+        "command": ".venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py",
     }
     if manifest_path.is_file():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        entry["title"] = manifest.get("topic", entry["title"])
+        entry["subtitle"] = manifest.get("subtitle", entry["subtitle"])
         indices = manifest.get("indices", {})
         ends = [indices[code].get("end") for code in ("000905", "000852") if code in indices]
+        if manifest.get("core_cards"):
+            ends.extend(indices[code]["end"] for code in ("000688", "931643"))
+            ends.extend(scope["end"] for scope in manifest["etf_overlays"].values())
+            ends.append(format_date(manifest["core_cards"]["trade_date"]))
         entry["data_date"] = min(ends) if ends else None
     return entry
 
@@ -234,7 +240,28 @@ def holdings_entry() -> dict:
         "data_date": report_date,
         "updated": modified_label(report) if report else None,
         "updated_at": modified_time(report),
-        "command": ".venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py",
+        "command": "重建 Data App 并导出 HTML 后执行 make dashboards-index",
+    }
+
+
+def az_position_entry() -> dict:
+    base = ROOT / "data/audits/az_position_watch"
+    candidates = [path for path in base.glob("*/az_position_watch.html")
+                  if path.is_file() and data_date_key(date_from_compact(path.parent.name))]
+    report = max(candidates, key=lambda path: path.parent.name, default=None)
+    return {
+        "id": "az-position-watch",
+        "title": "AZ 仓位观察",
+        "subtitle": "A 股与港股 · 持仓估值",
+        "kind": "个人看板",
+        "description": "查看持股数量、收盘市值、现金与仓内权重，并核对港股汇率折算。",
+        "thumbnail": "holdings",
+        "report": report,
+        "data_date": date_from_compact(report.parent.name) if report else None,
+        "updated": modified_label(report) if report else None,
+        "updated_at": modified_time(report),
+        "command": ".venv/bin/python scripts/exploration/az_position_watch.py --snapshot "
+                   "data/audits/az_position_watch/YYYYMMDD/snapshot.json",
     }
 
 
@@ -444,6 +471,7 @@ def main() -> None:
     entries = [
         daily_entry(),
         holdings_entry(),
+        az_position_entry(),
         csi500_entry(),
         basket_entry(),
         ic500_entry(),

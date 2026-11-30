@@ -39,7 +39,7 @@ def definitions():
     """Use exactly the same 8+1 registrations as the daily stock panels."""
     from src.research.baskets.comparison import comparison_baskets, constituents
     groups = []
-    for key, basket in comparison_baskets().items():
+    for key, basket in comparison_baskets(include_observation_only=True).items():
         if basket['weighting'] != {'method': 'group_equal', 'rebalance': 'quarterly'}:
             raise ValueError('UNSUPPORTED_STRUCTURAL_WEIGHTING')
         members, excluded = constituents({**basket, 'key': key})

@@ -126,13 +126,15 @@ def test_hub_preview_marks_reference_and_default_method(tmp_path):
 def test_longbridge_baskets_include_cashflow_and_exclude_hesai():
     from src.research.baskets.comparison import comparison_baskets, constituents
     baskets=comparison_baskets()
-    assert len(baskets)==9
+    assert len(baskets)==8
+    assert 'hk_resources_shipping' not in baskets
+    assert 'hk_resources_shipping' in comparison_baskets(include_observation_only=True)
     included=set();excluded=set()
     for key,basket in baskets.items():
         rows,omitted=constituents({**basket,'key':key})
         included.update((r['market'],r['symbol']) for r in rows)
         excluded.update((r['market'],r['symbol']) for r in omitted)
-    assert len(included)==68
+    assert len(included)==63
     assert ('HK','02525') in excluded
     assert ('HK','02525') not in included
     assert ('HK','02498') in included

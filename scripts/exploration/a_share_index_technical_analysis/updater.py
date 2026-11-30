@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 from copy import deepcopy
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import fcntl
 import hashlib
 import json
@@ -20,15 +20,109 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 import pandas as pd
+from requests import RequestException
 
 from scripts.audits.backfill_csi500 import INDICES, fetch, positive, save_json
+from src.common.batch_release import atomic_json
+from src.etf_signal.data_source import fetch_etf_hist
+from src.market_facts import core_indices
 from src.market_facts.calendar import SessionCalendar
+from src.market_facts.core_indices import Index, identity, observe
+from src.market_facts.csindex_source import fetch_snapshot
 
 TOPIC = Path(__file__).resolve().parent
 
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def update_dual_innovation_card(root, target=None):
+    observation = (root / 'outputs').resolve() / 'observation'
+    published = max(observation.glob('core_indices_????????.json'), default=None)
+    if target is None:
+        if published is None:
+            return
+        target = datetime.strptime(json.loads(published.read_text())['trade_date'], '%Y%m%d').date()
+    stamp = target.strftime('%Y%m%d')
+    cache = root / 'data/audits/a_share_index_technical_analysis' / f'dual_innovation_{stamp}.json'
+    if cache.exists():
+        return
+    calendar = SessionCalendar.load(root / 'config/market_calendars/XSHG.json')
+    now = datetime.now(timezone.utc)
+    if target not in calendar.days or now < datetime.fromisoformat(calendar.closes[str(target)]):
+        raise ValueError('dual innovation card requires a complete session')
+    start = next(day for day in calendar.days if day >= target - timedelta(days=365))
+    item = Index('dual_innovation', '科创创业50', '931643', 'CSI', 'research', '931643', 'SSE', 'csindex')
+    raw = (root / 'data/sources/csindex/raw/a_share_index_technical_analysis/931643'
+           / stamp / uuid4().hex / 'response.json')
+    raw.parent.mkdir(parents=True)
+    snapshot = fetch_snapshot(identity(item), item.name, target, start, raw)
+    row = observe(item, snapshot, calendar, stamp)
+    if row['status'] != 'AVAILABLE' or row['ma200_status'] != 'OK':
+        raise ValueError(f'dual innovation card failed validation: {row["reason"] or row["ma200_status"]}')
+    atomic_json(cache, {'trade_date': stamp, 'row': row, 'raw': str(raw.relative_to(root)),
+                        'raw_sha256': digest(raw), 'request_start': str(start)})
+
+
+def update_core_cards(root, target, batch):
+    stamp = target.strftime('%Y%m%d')
+    items, signature = core_indices.definitions(root)
+    published = root / 'outputs' / 'observation' / f'core_indices_{stamp}.json'
+    if published.is_file():
+        facts = json.loads(published.read_text())
+        provenance = '正式日报'
+    else:
+        receipt = {}
+        for provider in sorted({item.provider for item in items}):
+            subset = [item for item in items if item.provider == provider]
+            receipt[provider] = core_indices.acquire(root, stamp, subset, signature, publish_partition=False)
+        rows = core_indices.consume(root, stamp, items, signature, receipt)
+        facts = {'rule_version': core_indices.RULE_VERSION, 'trade_date': stamp, 'registry_hash': signature,
+                 'generated_at': datetime.now(timezone.utc).isoformat(), 'input_receipt': receipt,
+                 'rows': rows, 'module': core_indices.module_status(rows)}
+        provenance = '专题同日快照'
+    core_indices.validate_document(facts, stamp, root)
+    incomplete = [f"{row['code']}:{row['reason'] or row['ma200_status']}" for row in facts['rows']
+                  if row['category'] == 'broad' and (row['status'] != 'AVAILABLE' or row['ma200_status'] != 'OK')]
+    if incomplete:
+        raise ValueError(f'核心宽基卡片未通过验收：{", ".join(incomplete)}')
+    update_dual_innovation_card(root, target)
+    path = root / 'data/audits/a_share_index_technical_analysis' / batch / 'core_indices.json'
+    atomic_json(path, facts)
+    return {'source': str(path.relative_to(root)), 'source_sha256': digest(path),
+            'trade_date': stamp, 'provenance': provenance}
+
+
+def extend_etf(root, scope, target, calendar, batch):
+    previous = root / scope['source']
+    if digest(previous) != scope['source_sha256']:
+        raise ValueError(f"{scope['symbol']}: ETF snapshot hash mismatch")
+    last = date.fromisoformat(scope['end'])
+    if last == target:
+        return scope
+    if last > target:
+        raise ValueError(f"{scope['symbol']}: ETF snapshot exceeds target")
+    code = scope['symbol'].split('.')[0]
+    frame = fetch_etf_hist(code, last.strftime('%Y%m%d'), target.strftime('%Y%m%d'), sources=('sina',))
+    expected = [day for day in calendar.days if last <= day <= target]
+    if frame.empty or frame['date'].dt.date.tolist() != expected:
+        raise ValueError(f'{code}: incomplete Sina daily range')
+    if (not frame.fund_code.eq(code).all() or not frame.price_provider.eq(scope['provider']).all()
+            or not frame.price_endpoint.eq(scope['endpoint']).all()
+            or not frame.series_price_basis.eq(scope['price_basis']).all()
+            or not all(map(positive, frame['close']))):
+        raise ValueError(f'{code}: unexpected ETF source, basis or close')
+    history = pd.read_parquet(previous)
+    if frame['close'].iloc[0] != history['close'].iloc[-1]:
+        raise ValueError(f'{code}: ETF overlapping close changed')
+    updated = pd.concat([history, frame.iloc[1:]], ignore_index=True)
+    path = previous.parent.with_name(batch) / previous.name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    updated.to_parquet(path, index=False)
+    pd.testing.assert_frame_equal(updated, pd.read_parquet(path))
+    return dict(scope, source=str(path.relative_to(root)), source_sha256=digest(path),
+                end=str(target), bars=len(updated))
 
 
 def target_session(calendar, as_of, now):
@@ -164,6 +258,10 @@ def update(root, manifest_path, as_of=None, now=None):
         batch = f'research-{target:%Y%m%d}-{uuid4().hex[:12]}'
         for code, scope in manifest['indices'].items():
             candidate['indices'][code] = extend(root, scope, code, target, calendar, batch, now)
+        for code, scope in manifest.get('etf_overlays', {}).items():
+            candidate['etf_overlays'][code] = extend_etf(root, scope, target, calendar, batch)
+        if manifest.get('etf_overlays') and manifest.get('core_cards', {}).get('trade_date') != target.strftime('%Y%m%d'):
+            candidate['core_cards'] = update_core_cards(root, target, batch)
         if candidate != manifest:
             if manifest_path.read_bytes() != original:
                 raise ValueError('sources.json changed during update')
@@ -179,15 +277,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--as-of', type=date.fromisoformat, help='Shanghai reference date, default today')
     parser.add_argument('--data-only', action='store_true', help='Skip HTML and ZIP regeneration')
+    parser.add_argument('--cards-only', action='store_true', help='Refresh the published-date card and rebuild HTML/ZIP')
     args = parser.parse_args()
     try:
-        update(REPO, TOPIC / 'sources.json', args.as_of)
+        if not args.cards_only:
+            update(REPO, TOPIC / 'sources.json', args.as_of)
+        if args.cards_only and not args.data_only:
+            try:
+                stamp = json.loads((TOPIC / 'sources.json').read_text()).get('core_cards', {}).get('trade_date')
+                update_dual_innovation_card(REPO, datetime.strptime(stamp, '%Y%m%d').date() if stamp else None)
+            except (RequestException, ValueError) as exc:
+                raise ValueError(f'双创50专题卡片更新失败：{exc}') from exc
         if not args.data_only:
             subprocess.run([sys.executable, str(TOPIC / 'generate.py'), '--repo-root', str(REPO), '--package'],
                            check=True, cwd=REPO)
-            subprocess.run([sys.executable, str(REPO / 'dashboards/update_catalog.py')],
-                           check=True, cwd=REPO)
-    except (ValueError, RuntimeError, AssertionError, OSError, subprocess.CalledProcessError) as exc:
+            if not args.cards_only:
+                subprocess.run([sys.executable, str(REPO / 'dashboards/update_catalog.py')],
+                               check=True, cwd=REPO)
+    except (RequestException, ValueError, RuntimeError, AssertionError, OSError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f'Update failed: {exc}\n')
 
 

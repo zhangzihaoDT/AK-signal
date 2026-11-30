@@ -65,6 +65,19 @@ def test_window_gaps_are_not_bridged_and_shorter_returns_stay_valid():
     assert short['return_20d'] is not None and short['return_60d'] is None
 
 
+def test_price_channel_moving_averages_use_complete_session_windows():
+    complete = observe(snapshot(count=205))
+    for window in (30, 50, 200):
+        assert complete[f'ma{window}'] == pytest.approx(1205 - (window - 1) / 2)
+        assert complete[f'ma{window}_status'] == 'OK'
+
+    gap = observe(snapshot(count=205, omit=50))
+    assert gap['ma50_status'] == 'OK'
+    assert gap['ma200'] is None and gap['ma200_status'] == 'DATA_GAP'
+    short = observe(snapshot())
+    assert short['ma200'] is None and short['ma200_status'] == 'INSUFFICIENT_HISTORY'
+
+
 @pytest.mark.parametrize('source,reason', [
     (lambda: snapshot(omit=99), 'MISSING_TARGET'),
     (lambda: snapshot(fetched=datetime(2026,10,27,3,tzinfo=timezone.utc)), 'SESSION_INCOMPLETE'),
@@ -107,7 +120,7 @@ def test_offline_keeps_all_rows_and_does_not_read_etf_or_network(root, monkeypat
     assert all(i.name in markdown(document) for i in m.definitions(root)[0])
 
 
-def acquire_fixture(root, monkeypatch, fail=None):
+def acquire_fixture(root, monkeypatch, fail=None, duplicate_matches=None):
     from src.market_facts import csindex_source
     items, _ = m.definitions(root)
     class Context:
@@ -126,14 +139,36 @@ def acquire_fixture(root, monkeypatch, fail=None):
     monkeypatch.setattr(m, 'fetch_snapshot', fetch)
     def official(identity, name, target, start, raw_path):
         item = next(i for i in items if i.provider == 'csindex' and i.provider_symbol == identity.provider_symbol)
-        bars = snapshot(item)['bars']
+        bars = snapshot(item, count=226 if duplicate_matches is not None else 100)['bars']
         payload = {'code':'200', 'success':True, 'data':[
             {'tradeDate':b['source_trade_date'].replace('-',''), 'indexCode':item.code, 'indexNameCn':item.name,
-             **{k:b[k] for k in ('open','high','low','close')}} for b in bars]}
+             **{k:b[k] for k in ('open','high','low','close')}} for b in bars
+            if b['source_trade_date'] >= start.isoformat()]}
+        if duplicate_matches is not None and item.code == '932000':
+            session = next(row for row in payload['data'] if row['tradeDate'] == '20251124')
+            duplicate = dict(session, tradeDate='20251123')
+            if not duplicate_matches:
+                duplicate['tradingVol'] = 1
+            payload['data'].append(duplicate)
         raw_path.write_text(json.dumps(payload))
         return csindex_source.from_payload(identity, name, payload, target, start, datetime(2026,10,27,9,tzinfo=timezone.utc))
     monkeypatch.setattr(csindex_source, 'fetch_snapshot', official)
     return m.build(DATE, online=True, root=root)
+
+
+@pytest.mark.parametrize('duplicate_matches', [True, False])
+def test_csindex_non_session_copy_requires_matching_raw_fields(root, monkeypatch, duplicate_matches):
+    document = acquire_fixture(root, monkeypatch, duplicate_matches=duplicate_matches)
+    row = next(row for row in document['rows'] if row['code'] == '932000')
+    if duplicate_matches:
+        assert row['status'] == 'AVAILABLE'
+        assert row['excluded_duplicate_source_date'] == '2025-11-23'
+        assert row['duplicate_matching_session'] == '2025-11-24'
+        assert all(row[f'return_{window}d_status'] == 'OK' for window in m.RETURNS)
+    else:
+        assert row['status'] == 'UNAVAILABLE' and row['reason'] == 'NON_SESSION_BARS'
+        assert row['close'] is None
+    m.validate_document(document, DATE, root)
 
 
 def test_one_failure_isolated_and_immutable_receipt_survives_pointer_change(root, monkeypatch):

@@ -31,6 +31,16 @@ GridTrading ─────── 策略开发、回测、交易信号、账本�
 
 **市场事实与交易策略严格分离。** GridTrading 不应依赖 AKsignal 可变内部目录；跨项目输入应通过明确的日期、口径、版本和质量契约冻结。本轮只审计并设计文件契约，不部署服务。
 
+## 研究分工
+
+| 项目 | 研究职责 | 回答的问题 |
+|---|---|---|
+| [ashare-cycle](../scripts/exploration/a_share_index_technical_analysis/README.md) | 市场周期与价格空间研究 | 市场处于什么位置？ |
+| AKsignal | 市场观测与相对强弱分析 | 市场资金关注哪些方向，哪些资产相对强势？ |
+| grid-trading | 量化策略、回测与交易执行 | 何时交易、交易多少？ |
+
+ashare-cycle 当前作为 AKsignal 内的研究专题交付，使用带来源和交易日的行情快照。AKsignal 继续维护数据采集、治理和供给，为市场观察与专题研究提供可复现的输入。
+
 ## 必须坚持的原则
 
 **AKsignal 负责金融数据资产与研究事实；GridTrading 负责策略和执行。**
@@ -43,7 +53,7 @@ GridTrading ─────── 策略开发、回测、交易信号、账本�
 
 ## 当前实现阶段
 
-当前每日主链采集/计算全市场 ETF 事实、Longbridge 固定观察池个股事实、核心指数、CFFEX 合约及 128 个 TDX 研究行业，并发布统一日报。正式 Basket Compare 提供主线结构、相对强弱、参与度与重叠诊断；Holdings Dashboard 与 CSI500/IC500 为专题观察/研究页面。独立策略、回测、交易信号、账本与自动化不属于 AKsignal 能力。
+当前每日主链采集/计算全市场 ETF 事实、Longbridge 固定观察池个股事实、核心指数、CFFEX 合约及 128 个 TDX 研究行业，并发布统一日报。正式 Basket Compare 提供主线结构、相对强弱、参与度与重叠诊断；Holdings Dashboard、ashare-cycle 和 IC500 为专题观察/研究页面。独立策略、回测、交易信号、账本与自动化不属于 AKsignal 能力。
 
 **当前正式实现限于数据资产、市场观察和专题研究。** 交易策略与组合执行由 GridTrading 负责；AKsignal 不恢复旧 Selection、Timing、ETF Rotation、SW RPS 或旧回测链。
 

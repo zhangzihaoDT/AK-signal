@@ -1,4 +1,6 @@
-> 当前正式 Basket Compare V2：8 个研究篮子 + 高现金流参照，共 9 条净值 / 68 只去重个股，禾赛排除。个股与沪深300使用长桥，ForwardAdjust 收盘价 / NoAdjust 指数；季度再平衡为默认结构指数，买入持有为对照。入口为 `python src/main.py research basket compare --start YYYY-MM-DD --end YYYY-MM-DD --snapshot <目录> --output <目录>`，联网需显式 `--allow-online-fetch`。正式链只使用版本化 comparison/nav/report 实现，不是策略回测或真实组合收益。
+> 当前正式 Basket Compare V2：7 个研究篮子 + 高现金流参照，共 8 条净值 / 63 只去重个股，禾赛排除。个股与沪深300使用长桥，ForwardAdjust 收盘价 / NoAdjust 指数；季度再平衡为默认结构指数，买入持有为对照。入口为 `python src/main.py research basket compare --start YYYY-MM-DD --end YYYY-MM-DD --snapshot <目录> --output <目录>`，联网需显式 `--allow-online-fetch`。正式链只使用版本化 comparison/nav/report 实现，不是策略回测或真实组合收益。
+
+「资源与航运」保留为日报观察组，配置为仅用于观察；个人持仓估值在本地看板「AZ 仓位观察」中查看。
 
 # Research Basket
 
@@ -24,9 +26,8 @@ Compare 是投资主线的结构化观察系统，而非投资组合回测系统
 - 调仓方法
 - 基准
 
-当前默认篮子（8 条研究主线）：
+当前默认篮子（7 条研究主线）：
 
-- `hk_resources_shipping`（AZ 仓位观察）
 - `scania_china_watch`
 - `china_auto_global`（含 OEM）
 - `china_auto_global_ex_oem`（剔除 OEM）
@@ -35,7 +36,7 @@ Compare 是投资主线的结构化观察系统，而非投资组合回测系统
 - `auto_tier1_ai_infra`（汽车热管理供应链 → AI 数据中心液冷 / Capex）
 - `auto_tier1_embodied`（汽车供应链 → Physical AI 执行器 / 丝杠 / 轴承 / 控制器）
 
-另有 `high_cashflow`（高现金流资产）作为独立参照，不参与 8 条主线的排名。
+另有 `high_cashflow`（高现金流资产）作为独立参照，不参与 7 条主线的排名。
 
 当前默认 `group_equal + quarterly` 的含义是：组间等权、组内等权，使用前复权收盘价；只在 HS300 日历确认的自然季度最后交易日收盘重置到目标权重，下一交易日生效。数据只到季度中途时，最后一个数据日不是再平衡日。买入持有（`buy_and_hold`）保留为对照。
 
@@ -171,7 +172,7 @@ python src/main.py research basket compare \
 
 ## 正式 Compare 验证记录（2026-10-20 长桥快照）
 
-- 9 条净值：8 条研究主线 + 高现金流参照；68 只去重股票；禾赛 02525 按观察政策排除。
+- 8 条净值：7 条研究主线 + 高现金流参照；63 只去重股票；禾赛 02525 按观察政策排除。
 - 季度再平衡共 9 次，最后一次为 2026-09-30；数据截至 2026-10-20 属于 Q4 中途，2026-10-20 未被误判为季度末。
 - QR/BH 共享同一名单、起点、价格快照、上市前现金规则和 HS300 交易日历；`comparison_control` 校验通过，唯一差异为再平衡规则。
 - RS20Δ 在完整区间/近一年/YTD/近三个月四个窗口上逐篮子一致；取不到 t−20 时返回缺失。

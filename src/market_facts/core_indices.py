@@ -23,11 +23,14 @@ from .calendar import SessionCalendar
 from .contract import SeriesIdentity, validate_snapshot
 from .longbridge_source import fetch_snapshot, quote_context
 
-RULE_VERSION = 'core-index-facts-v1'
+RULE_VERSION = 'core-index-facts-v3'
 HISTORY_CALENDAR_DAYS = 365  # 65 sessions required; do not certify older history.
 RETURNS = (1, 5, 20, 60)
+CHANNEL_MAS = (30, 50, 200)
 VALUES = ('close', 'return_1d', 'return_5d', 'return_20d', 'return_60d',
-          'ma20', 'ma60', 'ma20_change_5d', 'ma60_change_5d')
+          'ma20', 'ma60', 'ma20_change_5d', 'ma60_change_5d', *(f'ma{n}' for n in CHANNEL_MAS))
+CSINDEX_DUPLICATE = '2025-11-23'
+CSINDEX_SESSION = '2025-11-24'
 
 
 @dataclass(frozen=True)
@@ -97,7 +100,7 @@ def _matches(item: Index, info: dict) -> bool:
             and info.get('exchange') in ('', item.exchange))
 
 
-def acquire(root: Path, date: str, items: list[Index], signature: str) -> dict:
+def acquire(root: Path, date: str, items: list[Index], signature: str, *, publish_partition: bool = True) -> dict:
     """Only this boundary performs network requests. Errors never expose SDK text."""
     from longbridge.openapi import Period, AdjustType
     provider = items[0].provider
@@ -153,7 +156,8 @@ def acquire(root: Path, date: str, items: list[Index], signature: str) -> dict:
     path = folder / 'manifest.json'
     atomic_json(path, manifest)
     receipt = {'snapshot_manifest': str(path), 'manifest_sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
-    atomic_json(base / 'partitions' / f'{date}.json', receipt)
+    if publish_partition:
+        atomic_json(base / 'partitions' / f'{date}.json', receipt)
     return receipt
 
 
@@ -187,10 +191,12 @@ def _empty(item: Index, date: str, reason: str) -> dict:
             'history_calendar_days': HISTORY_CALENDAR_DAYS,
             'source_trade_date': None, 'snapshot_id': None, 'fetched_at': None,
             'trend_state': 'UNKNOWN', 'history_days': 0,
-            **dict.fromkeys(VALUES), **{f'return_{n}d_status': reason for n in RETURNS}}
+            **dict.fromkeys(VALUES), **{f'return_{n}d_status': reason for n in RETURNS},
+            **{f'ma{n}_status': reason for n in CHANNEL_MAS}}
 
 
-def observe(item: Index, snapshot: dict, calendar: SessionCalendar, date: str) -> dict:
+def observe(item: Index, snapshot: dict, calendar: SessionCalendar, date: str, *,
+            verified_csindex_duplicate: bool = False) -> dict:
     snapshot = validate_snapshot(snapshot)
     target = pd.Timestamp(date).date()
     if snapshot['identity'] != asdict(identity(item)) or snapshot['target_trade_date'] != target.isoformat():
@@ -202,15 +208,23 @@ def observe(item: Index, snapshot: dict, calendar: SessionCalendar, date: str) -
                calendar_version=calendar.version, calendar_sha256=calendar.digest,
                calendar_authority=calendar.authority)
     gate = calendar.assess(snapshot)
+    unexpected = gate['unexpected_sessions']
+    exclude_duplicate = (item.provider == 'csindex' and verified_csindex_duplicate
+                         and unexpected == [CSINDEX_DUPLICATE] and CSINDEX_SESSION in calendar.closes)
     reason = ('CALENDAR_UNCOVERED' if not calendar.start <= target <= calendar.end else
               'TARGET_NOT_SESSION' if gate['target_is_session'] is not True else
               'SESSION_INCOMPLETE' if gate['session_complete'] is not True else
               'MISSING_TARGET' if not snapshot['quality']['target_source_date_verified'] else
               'SOURCE_DATE_UNVERIFIED' if not snapshot['quality']['source_dates_verified'] else
-              'NON_SESSION_BARS' if gate['unexpected_sessions'] else '')
+              'NON_SESSION_BARS' if unexpected and not exclude_duplicate else '')
     if reason:
-        row.update(reason=reason, **{f'return_{n}d_status': reason for n in RETURNS})
+        row.update(reason=reason, **{f'return_{n}d_status': reason for n in RETURNS},
+                   **{f'ma{n}_status': reason for n in CHANNEL_MAS})
         return row
+    if exclude_duplicate:
+        bars = [bar for bar in bars if bar['source_trade_date'] != CSINDEX_DUPLICATE]
+        row.update(history_days=len(bars), excluded_duplicate_source_date=CSINDEX_DUPLICATE,
+                   duplicate_matching_session=CSINDEX_SESSION)
     values = {pd.Timestamp(b['source_trade_date']): b['close'] for b in bars}
     sessions = calendar.index()[calendar.index() <= pd.Timestamp(date)]
     series = pd.Series(values).reindex(sessions)
@@ -230,6 +244,11 @@ def observe(item: Index, snapshot: dict, calendar: SessionCalendar, date: str) -
         row[f'return_{n}d_status'] = status
         if status == 'OK':
             row[f'return_{n}d'] = float(series.iloc[-1] / series.iloc[-n-1] - 1)
+    for n in CHANNEL_MAS:
+        status = window(n)
+        row[f'ma{n}_status'] = status
+        if status == 'OK':
+            row[f'ma{n}'] = float(series.iloc[-n:].mean())
     for n in (20, 60):
         if window(n) == 'OK':
             row[f'ma{n}'] = float(series.iloc[-n:].mean())
@@ -267,6 +286,7 @@ def _consume_provider(root: Path, date: str, items: list[Index], signature: str,
         snapshot = json.loads(content)
         if snapshot['snapshot_id'] != record.get('snapshot_id'):
             raise ValueError('index snapshot receipt mismatch')
+        verified_duplicate = False
         if item.provider == 'csindex':
             from .csindex_source import from_payload
             if record.get('raw_file') != item.key+'.http.json':
@@ -275,12 +295,19 @@ def _consume_provider(root: Path, date: str, items: list[Index], signature: str,
             if hashlib.sha256(raw).hexdigest() != record.get('raw_sha256'):
                 raise ValueError('csindex raw response hash mismatch')
             target = pd.Timestamp(date).date()
-            native = from_payload(identity(item), item.name, json.loads(raw), target,
+            payload = json.loads(raw)
+            native = from_payload(identity(item), item.name, payload, target,
                                   target-timedelta(days=HISTORY_CALENDAR_DAYS),
                                   datetime.fromisoformat(snapshot['fetched_at']))
             if native['snapshot_id'] != snapshot['snapshot_id']:
                 raise ValueError('csindex snapshot differs from raw response')
-        rows.append(observe(item, snapshot, calendar, date))
+            # This observed provider anomaly is a full copy of the next session.
+            # Keep the raw rows immutable and verify every field before excluding it.
+            duplicate_dates = {d.replace('-', '') for d in (CSINDEX_DUPLICATE, CSINDEX_SESSION)}
+            pair = [{k: v for k, v in entry.items() if k != 'tradeDate'}
+                    for entry in payload['data'] if str(entry['tradeDate']) in duplicate_dates]
+            verified_duplicate = len(pair) == 2 and pair[0] == pair[1]
+        rows.append(observe(item, snapshot, calendar, date, verified_csindex_duplicate=verified_duplicate))
     return rows
 
 

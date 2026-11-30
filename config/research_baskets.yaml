@@ -10,7 +10,8 @@ version: "1.0.0"
 
 baskets:
   hk_resources_shipping:
-    label: "AZ 仓位观察"
+    label: "资源与航运"
+    include_in_compare: false
     source: {type: observation_group, key: hk_resources_shipping}
     weighting: {method: group_equal, rebalance: quarterly}
     benchmark: sh000300
