@@ -354,6 +354,16 @@ def history_caption(code):
     )
 
 
+def add_current_price(figure, close):
+    color = "#A54514"
+    figure.add_hline(
+        y=float(close), line=dict(color=color, width=1.3, dash="dot"),
+        name="最新收盘", showlegend=True, visible="legendonly",
+        label=dict(text=f"最新收盘 {close:,.2f}", textposition="end",
+                   yanchor="bottom", font=dict(color=color, size=12)),
+    )
+
+
 def index_etf_panel(code, name, heading_id, chart_id, filename):
     index_dates, index_close = load_history(code)
     figure = go.Figure(closing_trace(index_dates, index_close))
@@ -375,6 +385,7 @@ def index_etf_panel(code, name, heading_id, chart_id, filename):
                     overlaying="y", showgrid=False, fixedrange=True),
     )
     figure.update_xaxes(range=[index_dates[0], index_dates[-1]])
+    add_current_price(figure, index_close[-1])
     plot = render_chart(figure, chart_id, filename)
     return f"""
   <h2 id="{heading_id}">{name}历史价格走势</h2>
@@ -386,6 +397,8 @@ def index_etf_panel(code, name, heading_id, chart_id, filename):
 """
 
 
+add_current_price(chart, close[-1])
+add_current_price(chart_1000, close_1000[-1])
 plot = render_chart(chart, "csi500-price-chart", "csi500_price_channel", include_plotlyjs=True)
 plot_1000 = render_chart(chart_1000, "csi1000-price-chart", "csi1000_price_channel")
 star_panel = index_etf_panel("000688", "科创50", "star50-heading", "star50-price-chart", "star50_price_history")
