@@ -13,6 +13,7 @@ import pandas as pd
 from src.common.batch_release import atomic_json, fingerprint
 from src.etf_signal.data_source import fetch_etf_hist_sina_batch
 from src.market_facts.calendar import SessionCalendar
+from src.market_facts.etf_adjusted import adjusted_manifest_path, read_adjusted_manifest
 
 ROOT = Path(__file__).resolve().parents[2]
 COHORT = ROOT / 'config/etf_volume_1m_lots_20261120.csv'
@@ -124,8 +125,8 @@ def render_faf(cohort, result, stage, formats):
     return ''.join(tabs), ''.join(panels), ''.join(details), audit
 
 
-def load_hpr(manifest_path, target, symbols):
-    """Run V1.4 on adjusted ETF prices; benchmark/category metadata is not required."""
+def load_hpr(manifest_path, target, symbols, *, require_store=False):
+    """Run HPR on the dated store; explicit legacy research manifests remain supported."""
     if manifest_path is None:
         return {}, None
 
@@ -133,6 +134,10 @@ def load_hpr(manifest_path, target, symbols):
     if not manifest_path.is_file():
         return {}, None
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    if require_store or 'pipeline_version' in manifest:
+        manifest = read_adjusted_manifest(manifest_path, target, symbols)
+        if not manifest['instruments']:
+            return {}, None
     if manifest.get('lookback_years', 2) != 2:
         raise ValueError('赔率 manifest 必须使用 2 年观察窗口')
     engine = runpy.run_path(str(HPR_ENGINE))
@@ -177,7 +182,7 @@ def add_hpr_columns(result, records):
             hpr_values.append(np.nan)
             calc_statuses.append('UNAVAILABLE')
             quality_statuses.append('UNAVAILABLE')
-            explanations.append('缺少 V1.4 复权 ETF 行情 manifest 或该证券价格序列')
+            explanations.append('缺少复权 ETF 行情 manifest 或该证券价格序列')
             continue
         valid = record['calculation_status'] in HPR_CALCULABLE
         hpr_values.append(record['hpr'] if valid else np.nan)
@@ -209,7 +214,7 @@ def main():
     parser.add_argument('--offline', action='store_true', help='Render the saved snapshot')
     parser.add_argument(
         '--hpr-manifest', type=Path,
-        help='2年复权 ETF 行情 manifest；默认读取日期对应的 V1.4 审计 manifest',
+        help='2年复权 ETF 行情 manifest；默认读取目标日公共复权行情资产',
     )
     args = parser.parse_args()
     target = args.date
@@ -262,17 +267,15 @@ def main():
         add_ma_deviations(result)
         hpr_manifest_path = args.hpr_manifest
         if hpr_manifest_path is None:
-            default_hpr_manifest = (
-                ROOT / 'data/audits/historical_payoff_ratio/v1.4'
-                / target.strftime('%Y%m%d') / 'manifest.json'
-            )
+            default_hpr_manifest = adjusted_manifest_path(ROOT, target)
             if default_hpr_manifest.exists():
                 hpr_manifest_path = default_hpr_manifest
         if hpr_manifest_path is not None and not hpr_manifest_path.is_file():
             print(f'warning: HPR manifest not found; mark HPR unavailable: {hpr_manifest_path}')
             hpr_manifest_path = None
         hpr_records, hpr_output = load_hpr(
-            hpr_manifest_path, target, set(result['代码'])
+            hpr_manifest_path, target, set(result['代码']),
+            require_store=args.hpr_manifest is None,
         )
         add_hpr_columns(result, hpr_records)
         result = result.sort_values(['偏离MA200', '代码'], ascending=[False, True])
@@ -327,7 +330,7 @@ details section{{border-radius:0;border-width:1px 0 0}}
 <p>{target} 收盘 · 258 只固定样本 · 收盘 {current}/258 · 可排名 {ranked}/258</p>
 <p>样本为 2026-11-20 成交量至少 100 万手的 ETF。行情取新浪未复权日收盘，MA1 等于当日收盘。各均线要求对应交易日窗口价格齐全，偏离率为收盘价 ÷ MA200 − 1，缺失值排在末尾。</p>
 <p>2年赔率按 ETF 自身复权日收盘计算：(窗口最高收盘 − 当前收盘) ÷ (当前收盘 − 窗口最低收盘)。历史不足两年的标的按可用区间计算，并在行情明细及 HPR 回执中保留实际窗口和质量状态；该指标仅描述历史区间位置，不代表上涨概率或交易建议。</p>
-<p>2年赔率可计算 {hpr_count}/258（完整 {hpr_full}，上市历史较短 {hpr_partial}，采集截断 {hpr_truncated}，有缺口 {hpr_gapped}，质量未核验 {hpr_unverified}，不可用 {hpr_unavailable}，数据无效 {hpr_invalid}）。缺少 V1.4 manifest 时保留不可用状态，不回退至未复权行情。</p>
+<p>2年赔率可计算 {hpr_count}/258（完整 {hpr_full}，上市历史较短 {hpr_partial}，采集截断 {hpr_truncated}，有缺口 {hpr_gapped}，质量未核验 {hpr_unverified}，不可用 {hpr_unavailable}，数据无效 {hpr_invalid}）。缺少目标日复权行情 manifest 时保留不可用状态，不回退至未复权行情。</p>
 <p>{audit['version']} 候选版 · 已核验 {verified_count}/{len(result)} · 待核验候选 {candidate_count}/{len(result)} · 规则冲突 {audit['rule_conflict_count']} 只。分类证据使用 2026-11-30 快照。</p>
 <p><a href="{data_url}/metrics.csv">行情明细</a> · {hpr_link}
 <a href="{data_url}/etf_faf_classification.csv">分类 CSV</a> ·

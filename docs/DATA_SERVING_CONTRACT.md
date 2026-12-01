@@ -76,3 +76,7 @@ dataset_<name>_<trade_date>_<version>/
 ## 5. 本轮结论
 
 AKsignal 已具备数据采集、身份、日期门控、质量证据和历史快照基础；尚缺面向 GridTrading 的稳定、版本化文件契约。下一步应先在现有文件上定义 manifest/reader 契约，再评估是否需要独立服务。不得通过让 GridTrading 直接依赖 AKsignal 内部实现来替代契约设计。
+
+## 6. ETF 复权研究行情初始读取接口
+
+P2 候选复用 V1.0 日期批次，提供只读 manifest/CSV 校验及 HPR 消费入口。详见 [ETF Adjusted Price Store](ETF_ADJUSTED_PRICE_STORE.md)。当前仍未完成全市场冻结发布、跨项目版本契约或 GridTrading 迁移。
