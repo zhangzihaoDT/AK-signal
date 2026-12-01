@@ -507,6 +507,99 @@ def audit_price_basis(old, adjusted, diff, asset_by_code):
 
 
 
+def render_dashboard_html(target, result, adjusted_manifest, audit, tabs, panels, details,
+                          *, data_url, candidate_url, hpr_output):
+    current = int(result['现价'].count())
+    ranked = int(result['偏离MA200'].count())
+    hpr_count = int(result['赔率状态'].isin(HPR_CALCULABLE).sum())
+    verified_count = audit['status_counts']['classified']
+    candidate_count = sum(audit['proposed_category_counts'].values()) - verified_count
+    hpr_quality_counts = result['赔率数据质量'].value_counts().to_dict()
+    hpr_full = int(hpr_quality_counts.get('FULL', 0))
+    hpr_partial = int(hpr_quality_counts.get('PARTIAL', 0))
+    hpr_truncated = int(hpr_quality_counts.get('TRUNCATED', 0))
+    hpr_gapped = int(hpr_quality_counts.get('GAPPED', 0))
+    hpr_unverified = int(hpr_quality_counts.get('UNVERIFIED', 0))
+    hpr_unavailable = int(hpr_quality_counts.get('UNAVAILABLE', 0))
+    hpr_invalid = int(hpr_quality_counts.get('INVALID_DATA', 0))
+    ma_counts = {
+        f'MA{window}': int(result[f'MA{window}'].notna().sum())
+        for window in (30, 50, 200, 250)
+    }
+    anchor_matches = int(result['复权现价校验'].eq('MATCH').sum())
+    price_quality_counts = result['价格质量状态'].value_counts().to_dict()
+    hpr_link = (
+        f'<a href="{data_url}/hpr.json">2年赔率计算结果</a> ·'
+        if hpr_output is not None else ''
+    )
+    return f"""<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>百万手 ETF 均线观察 · {target}</title>
+<style>
+:root{{font-family:system-ui,sans-serif;color:#16283e;background:#f2f5f9}}
+main{{max-width:1100px;margin:3rem auto;padding:0 1rem}} h1{{margin-bottom:.4rem}}
+p{{color:#42566b;line-height:1.6}} section{{overflow:auto;background:white;border:1px solid #dbe4ed;border-radius:.7rem}}
+table{{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}}
+th,td{{padding:.65rem .85rem;text-align:right;border-bottom:1px solid #edf1f5}}
+th{{background:#173651;color:white}} td:nth-child(-n+2),th:nth-child(-n+2){{text-align:left}}
+tr:hover td{{background:#edf5fc}} a{{color:#135c96}}
+[role=tablist]{{display:flex;gap:.4rem;overflow:auto;margin:1.2rem 0 .6rem;padding:4px}}
+[role=tab]{{font:inherit;font-weight:600;white-space:nowrap;cursor:pointer;color:#173651;
+  border:1px solid #bdcfe0;background:white;border-radius:.4rem;padding:.55rem .8rem}}
+[role=tab][aria-selected=true]{{background:#def1fc;border-color:#3281b3;box-shadow:inset 0 -3px #ff7a2f}}
+:focus-visible{{outline:2px solid #135c96;outline-offset:2px}}
+[role=tab] span,summary span{{font-variant-numeric:tabular-nums;color:#42566b;margin-left:.35em}}
+details{{margin-top:.7rem;background:white;border:1px solid #dbe4ed;border-radius:.7rem}}
+summary,.empty{{padding:.7rem .9rem}} summary{{cursor:pointer;font-weight:600}}
+details section{{border-radius:0;border-width:1px 0 0}}
+</style>
+<main><h1>百万手 ETF 均线观察</h1>
+<p>{target} 收盘 · 258 只固定样本 · 收盘 {current}/258 · 可排名 {ranked}/258</p>
+<p>样本为 2026-11-20 成交量至少 100 万手的 ETF。历史均线使用 AKsignal P3.3-A 观察池自主前复权收盘；现价与 MA1 使用新浪当日未复权收盘。MA30/50/200/250 均要求对应交易日窗口价格齐全，偏离率为现价 ÷ 对应均线 − 1，缺失值排在末尾。</p>
+<p>数据来源：历史 {adjusted_manifest['instruments'][0]['source']} · 价格口径 adjusted_etf_close/qfq；现价新浪 fund_etf_hist_sina · unadjusted_close。目标交易日 {target}，复权基准日 {target}；现价与复权基准日收盘一致 {anchor_matches}/258。MA30/50/200/250 可计算 {ma_counts['MA30']}/{ma_counts['MA50']}/{ma_counts['MA200']}/{ma_counts['MA250']}，质量状态 {json.dumps(price_quality_counts, ensure_ascii=False)}。状态列表示均线窗口覆盖，不代表交易信号。</p>
+<p>2年赔率按 ETF 自身复权日收盘计算：(窗口最高收盘 − 当前收盘) ÷ (当前收盘 − 窗口最低收盘)。历史不足两年的标的按可用区间计算，并在行情明细及 HPR 回执中保留实际窗口和质量状态；该指标仅描述历史区间位置，不代表上涨概率或交易建议。</p>
+<p>2年赔率可计算 {hpr_count}/258（完整 {hpr_full}，上市历史较短 {hpr_partial}，采集截断 {hpr_truncated}，有缺口 {hpr_gapped}，质量未核验 {hpr_unverified}，不可用 {hpr_unavailable}，数据无效 {hpr_invalid}）。MA、偏离率与 HPR 均读取同一目标日自主复权候选；缺少资产、身份不全或目标日不匹配时停止更新，不回退至未复权历史行情。HPR V1.4.1 公式保持不变。</p>
+<p>{audit['version']} 候选版 · 已核验 {verified_count}/{len(result)} · 待核验候选 {candidate_count}/{len(result)} · 规则冲突 {audit['rule_conflict_count']} 只。分类证据使用 2026-11-30 快照。</p>
+<p><a href="{data_url}/metrics.csv">行情明细</a> · {hpr_link}
+<a href="{data_url}/metrics_price_basis_diff.csv">新旧价格口径差异</a> ·
+<a href="{data_url}/price_basis_audit.json">复权口径验收</a> ·
+<a href="{candidate_url}">自主复权候选 Manifest</a> ·
+<a href="{data_url}/etf_faf_classification.csv">分类 CSV</a> ·
+<a href="{data_url}/etf_faf_review.csv">复核清单</a> ·
+<a href="{data_url}/etf_faf_audit.json">分类审计</a></p>
+<div role="tablist" aria-label="FAF 功能类别">{tabs}</div>
+{panels}
+{details}
+</main>
+<script>
+const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+function selectTab(active) {{
+  for (const tab of tabs) {{
+    const selected = tab === active;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
+  }}
+}}
+tabs.forEach((tab, index) => {{
+  tab.addEventListener('click', () => selectTab(tab));
+  tab.addEventListener('keydown', (event) => {{
+    const destination = {{
+      ArrowRight: (index + 1) % tabs.length,
+      ArrowLeft: (index + tabs.length - 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1
+    }}[event.key];
+    if (destination === undefined) return;
+    event.preventDefault();
+    selectTab(tabs[destination]);
+    tabs[destination].focus();
+  }});
+}});
+</script></html>
+"""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--date', required=True, type=date.fromisoformat)
@@ -626,92 +719,10 @@ def main():
         tabs, panels, details, audit = render_faf(cohort, result, stage, formats)
         data_url = f'../data/audits/etf_volume_watch/{target:%Y%m%d}'
         candidate_url = f'../{adjusted_manifest_path.relative_to(ROOT).as_posix()}'
-        verified_count = audit['status_counts']['classified']
-        candidate_count = sum(audit['proposed_category_counts'].values()) - verified_count
-        hpr_quality_counts = result['赔率数据质量'].value_counts().to_dict()
-        hpr_full = int(hpr_quality_counts.get('FULL', 0))
-        hpr_partial = int(hpr_quality_counts.get('PARTIAL', 0))
-        hpr_truncated = int(hpr_quality_counts.get('TRUNCATED', 0))
-        hpr_gapped = int(hpr_quality_counts.get('GAPPED', 0))
-        hpr_unverified = int(hpr_quality_counts.get('UNVERIFIED', 0))
-        hpr_unavailable = int(hpr_quality_counts.get('UNAVAILABLE', 0))
-        hpr_invalid = int(hpr_quality_counts.get('INVALID_DATA', 0))
-        ma_counts = {
-            f'MA{window}': int(result[f'MA{window}'].notna().sum())
-            for window in (30, 50, 200, 250)
-        }
-        anchor_matches = int(result['复权现价校验'].eq('MATCH').sum())
-        price_quality_counts = result['价格质量状态'].value_counts().to_dict()
-        hpr_link = (
-            f'<a href="{data_url}/hpr.json">2年赔率计算结果</a> ·'
-            if hpr_output is not None else ''
+        report = render_dashboard_html(
+            target, result, adjusted_manifest, audit, tabs, panels, details,
+            data_url=data_url, candidate_url=candidate_url, hpr_output=hpr_output,
         )
-        report = f"""<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>百万手 ETF 均线观察 · {target}</title>
-<style>
-:root{{font-family:system-ui,sans-serif;color:#16283e;background:#f2f5f9}}
-main{{max-width:1100px;margin:3rem auto;padding:0 1rem}} h1{{margin-bottom:.4rem}}
-p{{color:#42566b;line-height:1.6}} section{{overflow:auto;background:white;border:1px solid #dbe4ed;border-radius:.7rem}}
-table{{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}}
-th,td{{padding:.65rem .85rem;text-align:right;border-bottom:1px solid #edf1f5}}
-th{{background:#173651;color:white}} td:nth-child(-n+2),th:nth-child(-n+2){{text-align:left}}
-tr:hover td{{background:#edf5fc}} a{{color:#135c96}}
-[role=tablist]{{display:flex;gap:.4rem;overflow:auto;margin:1.2rem 0 .6rem;padding:4px}}
-[role=tab]{{font:inherit;font-weight:600;white-space:nowrap;cursor:pointer;color:#173651;
-  border:1px solid #bdcfe0;background:white;border-radius:.4rem;padding:.55rem .8rem}}
-[role=tab][aria-selected=true]{{background:#def1fc;border-color:#3281b3;box-shadow:inset 0 -3px #ff7a2f}}
-:focus-visible{{outline:2px solid #135c96;outline-offset:2px}}
-[role=tab] span,summary span{{font-variant-numeric:tabular-nums;color:#42566b;margin-left:.35em}}
-details{{margin-top:.7rem;background:white;border:1px solid #dbe4ed;border-radius:.7rem}}
-summary,.empty{{padding:.7rem .9rem}} summary{{cursor:pointer;font-weight:600}}
-details section{{border-radius:0;border-width:1px 0 0}}
-</style>
-<main><h1>百万手 ETF 均线观察</h1>
-<p>{target} 收盘 · 258 只固定样本 · 收盘 {current}/258 · 可排名 {ranked}/258</p>
-<p>样本为 2026-11-20 成交量至少 100 万手的 ETF。历史均线使用 AKsignal P3.3-A 观察池自主前复权收盘；现价与 MA1 使用新浪当日未复权收盘。MA30/50/200/250 均要求对应交易日窗口价格齐全，偏离率为现价 ÷ 对应均线 − 1，缺失值排在末尾。</p>
-<p>数据来源：历史 {adjusted_manifest['instruments'][0]['source']} · 价格口径 adjusted_etf_close/qfq；现价新浪 fund_etf_hist_sina · unadjusted_close。目标交易日 {target}，复权基准日 {target}；现价与复权基准日收盘一致 {anchor_matches}/258。MA30/50/200/250 可计算 {ma_counts['MA30']}/{ma_counts['MA50']}/{ma_counts['MA200']}/{ma_counts['MA250']}，质量状态 {json.dumps(price_quality_counts, ensure_ascii=False)}。状态列表示均线窗口覆盖，不代表交易信号。</p>
-<p>2年赔率按 ETF 自身复权日收盘计算：(窗口最高收盘 − 当前收盘) ÷ (当前收盘 − 窗口最低收盘)。历史不足两年的标的按可用区间计算，并在行情明细及 HPR 回执中保留实际窗口和质量状态；该指标仅描述历史区间位置，不代表上涨概率或交易建议。</p>
-<p>2年赔率可计算 {hpr_count}/258（完整 {hpr_full}，上市历史较短 {hpr_partial}，采集截断 {hpr_truncated}，有缺口 {hpr_gapped}，质量未核验 {hpr_unverified}，不可用 {hpr_unavailable}，数据无效 {hpr_invalid}）。MA、偏离率与 HPR 均读取同一目标日自主复权候选；缺少资产、身份不全或目标日不匹配时停止更新，不回退至未复权历史行情。HPR V1.4.1 公式保持不变。</p>
-<p>{audit['version']} 候选版 · 已核验 {verified_count}/{len(result)} · 待核验候选 {candidate_count}/{len(result)} · 规则冲突 {audit['rule_conflict_count']} 只。分类证据使用 2026-11-30 快照。</p>
-<p><a href="{data_url}/metrics.csv">行情明细</a> · {hpr_link}
-<a href="{data_url}/metrics_price_basis_diff.csv">新旧价格口径差异</a> ·
-<a href="{data_url}/price_basis_audit.json">复权口径验收</a> ·
-<a href="{candidate_url}">自主复权候选 Manifest</a> ·
-<a href="{data_url}/etf_faf_classification.csv">分类 CSV</a> ·
-<a href="{data_url}/etf_faf_review.csv">复核清单</a> ·
-<a href="{data_url}/etf_faf_audit.json">分类审计</a></p>
-<div role="tablist" aria-label="FAF 功能类别">{tabs}</div>
-{panels}
-{details}
-</main>
-<script>
-const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
-function selectTab(active) {{
-  for (const tab of tabs) {{
-    const selected = tab === active;
-    tab.setAttribute('aria-selected', String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
-  }}
-}}
-tabs.forEach((tab, index) => {{
-  tab.addEventListener('click', () => selectTab(tab));
-  tab.addEventListener('keydown', (event) => {{
-    const destination = {{
-      ArrowRight: (index + 1) % tabs.length,
-      ArrowLeft: (index + tabs.length - 1) % tabs.length,
-      Home: 0,
-      End: tabs.length - 1
-    }}[event.key];
-    if (destination === undefined) return;
-    event.preventDefault();
-    selectTab(tabs[destination]);
-    tabs[destination].focus();
-  }});
-}});
-</script></html>
-"""
         if not args.offline:
             os.replace(stage / snapshot.name, snapshot)
         if not baseline_path.exists():
@@ -740,11 +751,11 @@ tabs.forEach((tab, index) => {{
             'adjusted_metrics_sha256': fingerprint(batch / 'metrics.csv'),
             'price_basis_diff_sha256': fingerprint(batch / 'metrics_price_basis_diff.csv'),
             'price_basis_audit_sha256': fingerprint(batch / 'price_basis_audit.json'),
-            'current_close_anchor_match_count': anchor_matches,
-            'quality_status_counts': price_quality_counts,
+            'current_close_anchor_match_count': regression['current_close_anchor_matches'],
+            'quality_status_counts': result['价格质量状态'].value_counts().to_dict(),
             'hpr_manifest_sha256': candidate_manifest_sha256,
             'hpr_calculable_count': hpr_count,
-            'hpr_full_coverage_count': hpr_full,
+            'hpr_full_coverage_count': int(result['赔率数据质量'].eq('FULL').sum()),
             'metric_formula_changes': False,
             'hpr_formula_changes': False,
             'fallback_to_unadjusted_history': False,

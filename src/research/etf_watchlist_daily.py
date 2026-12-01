@@ -1,0 +1,805 @@
+"""Dated, resumable daily ETF watchlist acquisition and publication."""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta
+from decimal import Decimal, ROUND_HALF_UP
+from hashlib import sha256
+import json
+import fcntl
+import os
+from pathlib import Path
+import re
+import shutil
+from time import monotonic
+from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+import requests
+
+from scripts.validation import etf_watchlist_price_store as store
+from scripts.validation.etf_watchlist_evidence import (
+    DisclosureArchive, checked_archive, suspension_fact, suspension_status,
+)
+from src.common.batch_release import atomic_json, fingerprint, now
+from src.market_facts.calendar import SessionCalendar
+from src.market_facts.etf_adjusted import (
+    WATCHLIST_COLLECTION_VERSION, WATCHLIST_DATASET, WATCHLIST_PIPELINE_VERSION,
+    read_watchlist_adjusted_batch,
+)
+from src.market_facts.etf_adjusted_build import write_csv
+from src.market_facts.etf_watchlist import metric_snapshot
+
+ROOT = store.ROOT
+BASE_DATE = date(2026, 11, 27)
+BASE_MANIFEST = store.CANDIDATE / "manifest.json"
+BASE_SHA256 = "d614f708b9efd501d1dcdf8ab63d7092a1dd4fb624e22dde4ae056ffcc8f95df"
+BASE_AUDIT = ROOT / "data/audits/etf_volume_watch/20261127"
+STATE = ROOT / "data/sources/etf_adjusted/v1.1/watchlist_daily"
+CALENDAR = ROOT / "config/market_calendars/XSHG.json"
+SHANGHAI = ZoneInfo("Asia/Shanghai")
+CORRECTION = re.compile(r"(?:更正|取消|撤销|终止).*(?:分红|收益分配|折算|拆分|合并)|"
+                        r"(?:分红|收益分配|折算|拆分|合并).*(?:更正|取消|撤销|终止)")
+
+
+class RequestBudget:
+    def __init__(self, session, maximum, offline):
+        self.session = session
+        self.maximum = maximum
+        self.offline = offline
+        self.used = 0
+
+    def request(self, method, url, **kwargs):
+        if self.offline:
+            raise RuntimeError(f"offline capture missing: {url}")
+        if self.maximum is not None and self.used >= self.maximum:
+            raise RuntimeError("request budget exhausted")
+        self.used += 1
+        return self.session.request(method, url, **kwargs)
+
+    def get(self, url, **kwargs):
+        return self.request("GET", url, **kwargs)
+
+
+@contextmanager
+def lock_state(state):
+    state.mkdir(parents=True, exist_ok=True)
+    with (state / "run.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def session_plan(calendar, target, previous, clock):
+    today = clock.astimezone(SHANGHAI).date()
+    target = target or today
+    if not calendar.start <= target <= min(calendar.end, today):
+        raise ValueError("target outside calendar or in the future")
+    if target not in calendar.days:
+        return target, [], "NON_TRADING_DAY"
+    if clock < datetime.fromisoformat(calendar.closes[target.isoformat()]):
+        return target, [], "MARKET_NOT_CLOSED"
+    if target < BASE_DATE:
+        raise ValueError("target precedes the trusted bootstrap date")
+    return target, [day for day in calendar.days if previous < day <= target], "READY"
+
+
+def read_optional(path, default):
+    return store.read_json(path) if path.is_file() else default
+
+
+def checkpoint_request(out, context):
+    path = out / "request.json"
+    if path.exists() and store.read_json(path) != context:
+        raise ValueError("capture context changed; choose the original request window")
+    if not path.exists():
+        atomic_json(path, context)
+
+
+def capture_prices(out, symbols, start, target, transport, interval):
+    ledger = read_optional(out / "prices/transport.json", {})
+    prices = {}
+    volumes = {}
+    for symbol in symbols:
+        fields, entry = store.fetch_tencent(out, transport, ledger, symbol, "raw",
+                                            start, target, interval)
+        checked_archive(out, entry["response"], entry["sha256"])
+        if not store.price_attempt_ok(entry) or "day" not in fields:
+            raise ValueError(f"{symbol}: Tencent raw day field unavailable")
+        prices[symbol] = store.rows_to_closes(fields["day"], start, target)
+        volumes[symbol] = {bar[0] for bar in fields["day"]
+                           if start <= bar[0] <= target and Decimal(str(bar[5])) > 0}
+    return prices, volumes, fingerprint(out / "prices/transport.json")
+
+
+def capture_official(out, records, base_indexes, start, target, transport, interval):
+    path = out / "actions/transport.json"
+    ledger = read_optional(path, {})
+    indexes = {}
+    for record in records:
+        symbol, code = record["provider_symbol"], record["code"]
+        if record["exchange"] == "SZSE":
+            org = base_indexes[symbol]["identity"]["org_id"]
+            args = (out, transport, ledger, code, org, start, target, interval)
+            operation = store.cninfo_index
+        else:
+            args = (out, transport, ledger, code, start, target, interval)
+            operation = store.sse_index
+        notices, pages, reason = operation(*args)
+        if reason or any(not start <= notice["date"] <= target for notice in notices):
+            raise ValueError(f"{symbol}: official index incomplete: {reason}")
+        archive = DisclosureArchive(out, ledger)
+        replayed, _, reason = operation(*args, fetch=archive.fetch)
+        if reason or replayed != notices:
+            raise ValueError(f"{symbol}: archived official index differs from live result")
+        indexes[symbol] = {"announcements": notices, "pages": [{
+            "request": page["request"], "sha256": page["record"]["sha256"],
+            "response": page["record"]["response"],
+        } for page in pages]}
+    return indexes, ledger
+
+
+def capture_documents(out, indexes, known, ledger, transport, interval):
+    captures = {}
+    for symbol, index in indexes.items():
+        for notice in index["announcements"]:
+            url, title = notice["url"], notice["title"]
+            if url in known[symbol]:
+                if known[symbol][url] != notice:
+                    raise ValueError(f"{symbol}: official index revised notice {url}")
+                continue
+            action = (store.is_action_candidate(title, notice["source_kind"])
+                      or bool(CORRECTION.search(title)))
+            suspension = bool(re.search(r"停牌|复牌", title))
+            if not action and not suspension:
+                continue
+            key = f"doc.{symbol}.{sha256(url.encode()).hexdigest()}"
+            entry = store.fetch_http(out, transport, ledger, key, "GET", url,
+                                     headers=store.HEADERS, interval=interval, suffix=".pdf")
+            if entry.get("http_status") != 200 or entry["status"] != "OK":
+                raise ValueError(f"{symbol}: official document unavailable: {url}")
+            path = checked_archive(out, entry["response"], entry["sha256"])
+            captures[(symbol, url)] = (path, notice, action, suspension, entry)
+    documents = [value[0] for value in captures.values()]
+    for (symbol, url), entry, text in zip(captures, captures.values(),
+                                         store.replay_pdf_text(documents), strict=True):
+        _, notice, action, suspension, capture = entry
+        if not text:
+            raise ValueError(f"{symbol}: official PDF text unavailable: {url}")
+        yield symbol, notice, action, suspension, capture, text
+
+
+def merge_raw(symbol, previous, observed, overlap, expected):
+    revised = [day for day in overlap
+               if previous.get(day) != observed.get(day)]
+    if revised:
+        raise ValueError(f"{symbol}: historical raw price revision: {','.join(revised)}")
+    extra = set(observed) - set(overlap) - set(expected)
+    if extra:
+        raise ValueError(f"{symbol}: Tencent returned non-session rows: {sorted(extra)}")
+    return {**previous, **observed}
+
+
+def merge_event(events, fact):
+    key = tuple(fact[name] for name in ("symbol", "kind", "effective_date"))
+    matches = [event for event in events
+               if tuple(event[name] for name in ("symbol", "kind", "effective_date")) == key]
+    if not matches:
+        events.append(fact)
+        return "CONFIRMED_EVENT"
+    old = matches[0]
+    terms = ("cash_per_share", "new_to_old_ratio")
+    if any((Decimal(old[name]) if old.get(name) else None)
+           != (Decimal(fact[name]) if fact.get(name) else None) for name in terms):
+        raise ValueError(f"official event revision or conflicting terms: {key}")
+    return "DUPLICATE"
+
+
+def digest_entries(directory):
+    files = {}
+    for path in sorted(directory.rglob("*")):
+        if path.is_symlink():
+            raise ValueError(f"release contains an unexpected symbolic link: {path}")
+        if path.is_file():
+            files[path.relative_to(directory).as_posix()] = fingerprint(path)
+    return files
+
+
+def release_path(state):
+    pointer = state / "latest"
+    if not pointer.is_symlink():
+        if pointer.exists():
+            raise ValueError("watchlist latest must be a symbolic link")
+        return None
+    path = pointer.resolve()
+    if path.parent != (state / "versions").resolve():
+        raise ValueError("watchlist latest escapes versions directory")
+    return path
+
+
+def validate_release(path):
+    receipt = store.read_json(path / "release.json")
+    files = digest_entries(path)
+    del files["release.json"]
+    required = {"asset/manifest.json", "state.json", "metrics.csv", "hpr.json",
+                "etf_volume_watch.html", "price_basis_audit.json", "sina_daily.parquet"}
+    if (receipt["status"] != "ACCEPTED" or not required.issubset(files)
+            or files != receipt["files"]):
+        raise ValueError(f"release artifact inventory or digest mismatch: {path.name}")
+    target = date.fromisoformat(receipt["trade_date"])
+    _, series = read_watchlist_adjusted_batch(path / "asset/manifest.json", target)
+    if len(series) != 258:
+        raise ValueError("release does not contain the frozen 258-symbol cohort")
+    return receipt
+
+
+def verify_source_captures(state, path, receipt):
+    if receipt["source_version"] is None:
+        return
+    captures = (state / receipt["captures"]).resolve()
+    if not captures.is_relative_to((state / "captures").resolve()):
+        raise ValueError("release source capture path escapes state")
+    coverage = store.read_json(path / "asset/coverage.json")
+    for relative, key in (("prices/transport.json", "price_transport_sha256"),
+                          ("actions/transport.json", "official_transport_sha256")):
+        ledger = store.read_json(checked_archive(captures, relative, coverage[key]))
+        for attempts in ledger.values():
+            for attempt in attempts:
+                if "response" in attempt:
+                    checked_archive(captures, attempt["response"], attempt["sha256"])
+    checked_archive(captures, "request.json", coverage["request_sha256"])
+    spot = state / "captures" / str(receipt["trade_date"]).replace("-", "") / (
+        coverage["from_trade_date"].replace("-", "")
+    ) / "sina"
+    for code, digest in coverage["spot_receipt_sha256"].items():
+        entry = store.read_json(checked_archive(spot, f"{code}.json", digest))
+        checked_archive(spot, f"{code}.parquet", entry["sha256"])
+
+
+def point_latest(state, path):
+    receipt = validate_release(path)
+    if receipt.get("source_version") is not None:
+        verify_source_captures(state, path, receipt)
+    temporary = state / f".latest.{uuid4().hex}"
+    try:
+        temporary.symlink_to(Path("versions") / path.name, target_is_directory=True)
+        os.replace(temporary, state / "latest")
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def collect_facts(out, indexes, history, ledger, transport, interval, sessions,
+                  raw, volumes, target):
+    events = list(history["events"])
+    suspensions = {symbol: dict(items) for symbol, items in history["suspensions"].items()}
+    archive = dict(history["notices"])
+    known = {symbol: {item["url"]: item for item in archive.get(symbol, [])}
+             for symbol in indexes}
+    dispositions = []
+    pending_suspensions = []
+    for symbol, notice, action, suspension, capture, text in capture_documents(
+        out, indexes, known, ledger, transport, interval
+    ):
+        evidence = {"symbol": symbol, "announcement_date": notice["date"],
+                    "url": notice["url"], "document": capture["response"],
+                    "sha256": capture["sha256"],
+                    "text_sha256": sha256(text.encode()).hexdigest(),
+                    "fetched_at": capture["started_at"]}
+        if action:
+            if CORRECTION.search(notice["title"]):
+                raise ValueError(f"{symbol}: unresolved action correction: {notice['url']}")
+            fact, reason = store.fact_from_candidate_without_prices(
+                symbol, {**notice, **evidence}, text, sessions)
+            if reason and not store.matches_joint_notice(text, symbol, events):
+                raise ValueError(f"{symbol}: {reason}: {notice['url']}")
+            status = "DUPLICATE" if reason else merge_event(events, {**evidence, **fact})
+            dispositions.append({**evidence, "status": status})
+        if suspension:
+            pending_suspensions.append((symbol, evidence, text))
+
+    for symbol, evidence, text in pending_suspensions:
+        code = symbol.split(".")[0]
+        fact = suspension_fact(text, code)
+        corroboration = None
+        if fact is None:
+            for prior_symbol, prior_evidence, prior_text in pending_suspensions:
+                if prior_symbol == symbol and prior_evidence["url"] != evidence["url"]:
+                    fact = suspension_fact(text, code, corroborating_text=prior_text)
+                    if fact is not None:
+                        corroboration = prior_evidence
+                        break
+        status = suspension_status(fact, volumes[symbol])
+        if fact is not None:
+            day = fact["suspension_date"]
+            if day <= target:
+                if day in raw[symbol]:
+                    raise ValueError(f"{symbol}: conflicting official suspension and bar: {day}")
+                suspensions.setdefault(symbol, {})[day] = {
+                    **evidence, **fact, "status": status, "corroboration": corroboration,
+                }
+            if status == "OFFICIAL_SUSPENSION_VOLUME_CONFLICT":
+                raise ValueError(f"{symbol}: {status}: {day}")
+        dispositions.append({**evidence, "status": status})
+    for symbol, index in indexes.items():
+        known[symbol].update({notice["url"]: notice for notice in index["announcements"]})
+        archive[symbol] = list(known[symbol].values())
+    return {"events": events, "suspensions": suspensions, "notices": archive}, dispositions
+
+
+def build_asset(path, previous, raw, history, sessions, target, coverage):
+    path.mkdir()
+    (path / "prices").mkdir()
+    events_path, coverage_path = path / "events.json", path / "coverage.json"
+    atomic_json(events_path, {"events": history["events"]})
+    atomic_json(coverage_path, coverage)
+    calendar_days = [day for day in sessions if day <= target]
+    write_csv(path / "sessions.csv", [("trade_date",), *((day,) for day in calendar_days)])
+    instruments = []
+    for previous_item in previous["instruments"]:
+        symbol = previous_item["provider_symbol"]
+        prices = raw[symbol]
+        source_start = previous_item["source_window_start"]
+        expected = {day for day in calendar_days if day >= source_start}
+        missing = sorted(expected - prices.keys())
+        evidence = history["suspensions"].get(symbol, {})
+        if target not in prices or set(missing) - evidence.keys() or prices.keys() - expected:
+            raise ValueError(f"{symbol}: missing target, unexplained gap or non-session bars: {missing}")
+        events = [event for event in history["events"]
+                  if event["symbol"] == symbol and source_start < event["effective_date"] <= target]
+        actions, joint, reasons = store.action_facts_for(symbol, events, calendar_days, prices)
+        if reasons:
+            raise ValueError(f"{symbol}: unresolved corporate action application: {reasons}")
+        values = store.engine.adjust_affine(prices, actions, target, same_day_order=joint)
+        unrounded = {day: store.engine.decimal_value(v[0]) for day, v in values.items()}
+        quotes = {day: close.quantize(store.TICK, rounding=ROUND_HALF_UP)
+                  for day, close in unrounded.items()}
+        if quotes[target] != prices[target] or any(close <= 0 for close in quotes.values()):
+            raise ValueError(f"{symbol}: invalid adjusted anchor or quote")
+        relative = f"prices/{symbol}.adjusted.csv"
+        write_csv(path / relative, [
+            ("trade_date", "close", "adjusted_close_unrounded", "raw_close",
+             "scale_exact", "offset_exact", "price_basis", "adjustment_method"),
+            *((day, quotes[day], unrounded[day], prices[day], values[day][1], values[day][2],
+               "adjusted_etf_close", "qfq") for day in sorted(quotes)),
+        ])
+        days = sorted(quotes)
+        metrics = metric_snapshot(days, [quotes[day] for day in days], target)
+        for window in (30, 50, 200, 250):
+            if any(day not in quotes for day in calendar_days[-window:]):
+                metrics[f"ma{window}"] = None
+                metrics[f"deviation_ma{window}"] = None
+        quality = ("ACCEPTED_OFFICIAL_SUSPENSION" if missing else
+                   "LISTING_LIMITED" if metrics["ma200"] is None else "ACCEPTED")
+        identity = {name: previous_item[name] for name in (
+            "symbol", "provider_symbol", "exchange", "name", "series_mode", "currency",
+            "source", "source_endpoint", "price_basis", "adjustment_method", "listing_date",
+            "listing_date_verified", "source_window_start", "point_in_time_verified",
+            "validation_scope",
+        )}
+        instruments.append({
+            **identity, "target_date": target, "anchor_date": target, "source_window_end": target,
+            "corporate_action_status": "CONFIRMED_ACTION" if events else "CONFIRMED_NO_ACTION",
+            "corporate_action_history_complete": True, "raw_capture": {"field": "day"},
+            "quality_status": quality, "prices_csv": relative, "prices_sha256": fingerprint(path / relative),
+            "first_trade_date": days[0], "last_trade_date": days[-1], "trade_days": len(days),
+            "metrics": metrics, "missing_trade_dates": missing,
+            "suspension_evidence": [evidence[day] for day in missing],
+            "applied_actions": [{"kind": action.kind, "effective_date": action.effective,
+                                 "amount": str(action.amount)} for action in actions],
+        })
+    hashes = {"events_sha256": fingerprint(events_path), "coverage_sha256": fingerprint(coverage_path)}
+    audit_path = path / "evidence_audit.json"
+    atomic_json(audit_path, {"status": "CORPORATE_ACTION_EVIDENCE_VERIFIED",
+                             "target": target, **hashes, **coverage})
+    manifest = {
+        "dataset": WATCHLIST_DATASET, "pipeline_version": WATCHLIST_PIPELINE_VERSION,
+        "collection_version": WATCHLIST_COLLECTION_VERSION, "daily_version": "1.0",
+        "as_of": target, "completed_through": target, "lookback_years": 2, "generated_at": now(),
+        "watchlist_manifest_sha256": previous["watchlist_manifest_sha256"],
+        "corporate_action_store": hashes,
+        "adjustment_engine": {"version": "0.1", "anchor_date": target,
+                              "quote_tick": str(store.TICK), "rounding": "ROUND_HALF_UP",
+                              "implementation_sha256": fingerprint(Path(store.engine.__file__))},
+        "calendar": {"csv": "sessions.csv", "csv_sha256": fingerprint(path / "sessions.csv"),
+                     "start": calendar_days[0], "end": target},
+        "evidence_audit": {"file": audit_path.name, "sha256": fingerprint(audit_path)},
+        "quality": {"status": "WATCHLIST_ACCEPTED_WITH_DECLARED_LIMITATIONS"},
+        "instruments": instruments,
+    }
+    atomic_json(path / "manifest.json", manifest)
+
+
+def collect_spot(out, codes, target, transport, interval):
+    from src.etf_signal.data_source import fetch_etf_hist_sina_batch
+
+    out.mkdir(parents=True, exist_ok=True)
+    day = target.replace("-", "")
+    frames = []
+    for code in codes:
+        path = out / f"{code}.parquet"
+        receipt = out / f"{code}.json"
+        if not path.exists():
+            if transport.offline:
+                raise ValueError(f"{code}: offline Sina close unavailable")
+            # The adapter retries once internally. Reserve its two possible fetches.
+            if transport.maximum is not None and transport.used + 2 > transport.maximum:
+                raise RuntimeError("request budget exhausted before Sina close")
+            transport.used += 2
+            frame = fetch_etf_hist_sina_batch([(code, day, day)], workers=1).get(code)
+            if frame is None or frame.empty:
+                raise ValueError(f"{code}: Sina unadjusted close unavailable")
+            temporary = path.with_suffix(".tmp")
+            frame.assign(fund_code=code).to_parquet(temporary, index=False)
+            os.replace(temporary, path)
+            store.time.sleep(interval)
+        expected = {"code": code, "trade_date": target, "sha256": fingerprint(path),
+                    "source": "sina:fund_etf_hist_sina"}
+        if receipt.exists() and store.read_json(receipt) != expected:
+            raise ValueError(f"{code}: Sina capture SHA-256 mismatch")
+        if not receipt.exists():
+            atomic_json(receipt, expected)
+        frames.append(pd.read_parquet(path))
+    return pd.concat(frames, ignore_index=True)
+
+
+def render_release(path, previous_path, target, bars, sessions):
+    from scripts.exploration import etf_volume_watch as dashboard
+
+    cohort = pd.read_csv(dashboard.COHORT, dtype={"fund_code": str})
+    symbols = set(cohort["fund_code"])
+    candidate = path / "asset/manifest.json"
+    manifest, series = read_watchlist_adjusted_batch(candidate, target, symbols)
+    if len(series) != 258 or len(cohort) != 258 or len(manifest["instruments"]) != 258:
+        raise ValueError("dashboard cohort mismatch")
+    result = dashboard.calculate_adjusted_metrics(cohort, bars, sessions, target, series)
+    records, hpr = dashboard.load_hpr(candidate, target, symbols, require_store=True)
+    dashboard.add_hpr_columns(result, records)
+    if (set(records) != symbols
+            or not result["赔率状态"].isin(dashboard.HPR_CALCULABLE).all()
+            or not result["赔率数据质量"].isin({"FULL", "PARTIAL", "GAPPED"}).all()):
+        raise ValueError("HPR quality gate failed")
+    result["HPR来源"] = "观察池自主前复权行情 · HPR V1.4.1"
+    result["HPR价格口径"] = "adjusted_etf_close"
+    result = result.sort_values(["偏离MA200", "代码"], ascending=[False, True])
+    result.to_csv(path / "metrics.csv", index=False, encoding="utf-8-sig")
+    old = pd.read_csv(previous_path / "metrics.csv", dtype={"代码": str})
+    fields = ["现价", *(f"MA{window}" for window in dashboard.WINDOWS),
+              *(f"偏离MA{window}" for window in dashboard.WINDOWS if window > 1), "2年赔率"]
+    diff = old.set_index("代码")[fields].join(
+        result.set_index("代码")[fields], how="outer", lsuffix="_previous", rsuffix="_current",
+        validate="one_to_one",
+    )
+    for field in fields:
+        diff[f"{field}_delta"] = diff[f"{field}_current"] - diff[f"{field}_previous"]
+    diff.to_csv(path / "metrics_price_basis_diff.csv", encoding="utf-8-sig")
+    atomic_json(path / "hpr.json", hpr)
+    atomic_json(path / "price_basis_audit.json", {
+        "status": "PASS", "trade_date": str(target), "anchor_matches": len(result),
+        "current_price_source": "sina:fund_etf_hist_sina",
+        "asset_sha256": manifest["manifest_sha256"],
+        "previous_metrics_sha256": fingerprint(previous_path / "metrics.csv"),
+        "hpr_quality": result["赔率数据质量"].value_counts().to_dict(),
+    })
+    formats = {name: "{:.4f}".format for name in ("现价", *(f"MA{n}" for n in dashboard.WINDOWS))}
+    formats.update({f"偏离MA{n}": "{:+.2%}".format for n in dashboard.WINDOWS})
+    formats["2年赔率"] = "{:.2f}".format
+    tabs, panels, details, audit = dashboard.render_faf(cohort, result, path, formats)
+    html = dashboard.render_dashboard_html(
+        target, result, manifest, audit, tabs, panels, details,
+        data_url=".", candidate_url="asset/manifest.json", hpr_output=hpr,
+    )
+    (path / "etf_volume_watch.html").write_text(html, encoding="utf-8")
+    bars.to_parquet(path / "sina_daily.parquet", index=False)
+
+
+def finish_version(state, stage, target, parent, **metadata):
+    receipt = {"version": "1.0", "status": "ACCEPTED", "trade_date": str(target),
+               "source_version": parent, "generated_at": now(),
+               "files": digest_entries(stage), **metadata}
+    atomic_json(stage / "release.json", receipt)
+    final = state / "versions" / f"{target:%Y%m%d}-{fingerprint(stage / 'release.json')[:16]}"
+    validate_release(stage)
+    if final.exists():
+        if validate_release(final) != receipt:
+            raise ValueError("release version already exists with different content")
+    else:
+        os.rename(stage, final)
+    return final
+
+
+def bootstrap(state, calendar):
+    root = state / "versions"
+    for path in sorted(root.glob(f"{BASE_DATE:%Y%m%d}-*")):
+        receipt = validate_release(path)
+        if receipt.get("bootstrap_sha256") == BASE_SHA256:
+            return path
+    checked_archive(BASE_MANIFEST.parent, BASE_MANIFEST.name, BASE_SHA256)
+    manifest, series = read_watchlist_adjusted_batch(BASE_MANIFEST, BASE_DATE)
+    frozen = store.load_watchlist(store.OUT)
+    events, coverage, indexes, dispositions = store.verify_action_evidence(
+        store.OUT, frozen, str(BASE_DATE))
+    prices = store.read_json(store.OUT / "prices/transport.json")
+    for row in frozen["records"]:
+        symbol = row["provider_symbol"]
+        raw, _ = store.read_tencent_capture(store.OUT, prices, symbol, "raw",
+                                          frozen["window_start"], str(BASE_DATE))
+        served = {str(bar["trade_date"]): bar["raw_close"] for bar in series[row["code"]]["prices"]}
+        if raw != served:
+            raise ValueError(f"{symbol}: bootstrap raw prices differ from approved asset")
+    frozen_suspensions = store.load_suspension_evidence(
+        store.OUT, indexes, prices, frozen["window_start"], str(BASE_DATE))
+    history = {
+        "events": events,
+        "suspensions": {symbol: {item["suspension_date"]: item for item in facts}
+                        for symbol, facts in frozen_suspensions.items()},
+        "notices": {symbol: index["announcements"] for symbol, index in indexes.items()},
+    }
+    if (any(fact["conflict"] for facts in frozen_suspensions.values() for fact in facts)
+            or len(coverage) != len(series) or len(series) != 258):
+        raise ValueError("bootstrap identity or suspension evidence incomplete")
+    stage = root / f".stage-{uuid4().hex}"
+    stage.mkdir(parents=True)
+    try:
+        shutil.copytree(BASE_MANIFEST.parent, stage / "asset")
+        atomic_json(stage / "state.json", history)
+        render_release(stage, BASE_AUDIT, BASE_DATE,
+                       pd.read_parquet(BASE_AUDIT / "sina_daily.parquet"),
+                       [day for day in calendar.days if day <= BASE_DATE])
+        return finish_version(state, stage, BASE_DATE, None, bootstrap_sha256=BASE_SHA256,
+                              evidence_count=len(dispositions))
+    finally:
+        if stage.exists():
+            shutil.rmtree(stage)
+
+
+def read_parent(path):
+    receipt = validate_release(path)
+    target = date.fromisoformat(receipt["trade_date"])
+    manifest, series = read_watchlist_adjusted_batch(path / "asset/manifest.json", target)
+    raw = {item["provider_symbol"]: {
+        str(bar["trade_date"]): bar["raw_close"]
+        for bar in series[item["symbol"]]["prices"]
+    } for item in manifest["instruments"]}
+    return target, manifest, raw, store.read_json(path / "state.json")
+
+
+def safe_version(state, name):
+    if not re.fullmatch(r"\d{8}-[a-f0-9]{16}", name):
+        raise ValueError(f"invalid release version: {name}")
+    path = state / "versions" / name
+    if path.is_symlink() or not path.is_dir():
+        raise ValueError(f"release version unavailable: {name}")
+    return path
+
+
+def current_date(path):
+    return date.fromisoformat(validate_release(path)["trade_date"]) if path else BASE_DATE
+
+
+def latest_completed(calendar, clock):
+    today = clock.astimezone(SHANGHAI).date()
+    if today > calendar.end or today < calendar.start:
+        raise ValueError("calendar does not cover the current Shanghai date")
+    return max(day for day in calendar.days
+               if day <= today and datetime.fromisoformat(calendar.closes[str(day)]) <= clock)
+
+
+def report_status(state, calendar, clock):
+    latest = release_path(state)
+    use_target = latest_completed(calendar, clock)
+    date_published = current_date(latest) if latest else None
+    return {"data_trade_date": str(date_published) if date_published else None,
+            "expected_trade_date": str(use_target),
+            "stale": not date_published or date_published < use_target,
+            "latest_version": latest.name if latest else None}
+
+
+def run_version(state, target, parent, calendar, args, transport, expected_replay=None):
+    previous, manifest, prior_raw, history = read_parent(parent)
+    recent = [day for day in calendar.days if day <= previous][-5:]
+    review_from = args.review_from or recent[0]
+    if review_from < date.fromisoformat(min(item["source_window_start"] for item in manifest["instruments"])):
+        raise ValueError("revision window precedes the archived price window")
+    if review_from > previous:
+        raise ValueError("revision window must overlap the prior completed batch")
+    overlap = [str(day) for day in calendar.days if review_from <= day <= previous]
+    pending = [str(day) for day in calendar.days if previous < day <= target]
+    if not pending:
+        raise ValueError("target does not advance the source version")
+    if len(overlap) + len(pending) > 640:
+        raise ValueError("Tencent output limit exceeded; catch up with an intermediate target")
+    notice_start = min(previous - timedelta(days=30), review_from)
+    capture_root = state / "captures" / f"{target:%Y%m%d}" / f"{previous:%Y%m%d}"
+    default_review = review_from == recent[0]
+    out = capture_root if default_review else capture_root / f"from-{review_from:%Y%m%d}"
+    context = {"target": str(target), "prices_from": str(review_from), "notices_from": str(notice_start),
+               "calendar_sha256": calendar.digest, "bootstrap_sha256": BASE_SHA256}
+    checkpoint_request(out, context)
+    records = store.load_watchlist(store.OUT)["records"]
+    base = store.read_json(checked_archive(BASE_MANIFEST.parent, BASE_MANIFEST.name, BASE_SHA256))
+    audit = base["evidence_audit"]
+    base_audit = store.read_json(checked_archive(BASE_MANIFEST.parent, audit["file"], audit["sha256"]))
+    base_indexes = {}
+    for row in records:
+        symbol = row["provider_symbol"]
+        index = checked_archive(store.OUT, f"actions/indexes/{symbol}.json",
+                                base_audit["indexes"][symbol])
+        base_indexes[symbol] = store.read_json(index)
+    bars = collect_spot(capture_root / "sina", [row["code"] for row in records],
+                        str(target), transport, args.interval)
+    symbols = [row["provider_symbol"] for row in records]
+    observed, volumes, price_digest = capture_prices(out, symbols, str(review_from), str(target),
+                                                     transport, args.interval)
+    raw = {}
+    for item in manifest["instruments"]:
+        symbol = item["provider_symbol"]
+        eligible = [day for day in overlap if day >= item["source_window_start"]]
+        raw[symbol] = merge_raw(symbol, prior_raw[symbol], observed[symbol], eligible, pending)
+    indexes, ledger = capture_official(out, records, base_indexes, str(notice_start),
+                                       str(target), transport, args.interval)
+    session_strings = [str(day) for day in calendar.days]
+    history, dispositions = collect_facts(
+        out, indexes, history, ledger, transport, args.interval, session_strings,
+        raw, volumes, str(target),
+    )
+    new_event_urls = {item["url"] for item in dispositions if item["status"] == "CONFIRMED_EVENT"}
+    coverage = {
+        "from_trade_date": str(previous), "pending_sessions": pending,
+        "revision_check_sessions": overlap, "price_transport_sha256": price_digest,
+        "official_transport_sha256": fingerprint(out / "actions/transport.json"),
+        "request_sha256": fingerprint(out / "request.json"), "dispositions": dispositions,
+        "official_indexes": indexes,
+        "counts": {"raw_series": len(observed), "official_indexes": len(indexes),
+                   "candidate_dispositions": len(dispositions), "sina_closes": len(bars)},
+        "late_applicable_events": [
+            event for event in history["events"]
+            if event["url"] in new_event_urls and event["effective_date"] <= str(previous)
+        ],
+        "spot_receipt_sha256": {
+            row["code"]: fingerprint(capture_root / "sina" / f"{row['code']}.json")
+            for row in records
+        },
+    }
+    stage = state / "versions" / f".stage-{uuid4().hex}"
+    stage.mkdir(parents=True)
+    try:
+        build_asset(stage / "asset", manifest, raw, history, session_strings, str(target), coverage)
+        atomic_json(stage / "state.json", history)
+        render_release(stage, parent, target, bars, calendar.days)
+        if expected_replay:
+            verified = validate_release(expected_replay)
+            hashes = digest_entries(stage)
+            for name, sha in verified["files"].items():
+                if name.startswith("asset/prices/") or name in {"metrics.csv", "hpr.json"}:
+                    if hashes.get(name) != sha:
+                        raise ValueError(f"offline replay differs: {name}")
+        return finish_version(
+            state, stage, target, parent.name, context=context,
+            captures=out.relative_to(state).as_posix(),
+            implementation_sha256=fingerprint(Path(__file__)),
+        )
+    finally:
+        if stage.exists():
+            shutil.rmtree(stage)
+
+
+def execute(args, clock, state=STATE):
+    calendar = SessionCalendar.load(CALENDAR)
+    if args.status:
+        return {"status": "STATUS", **report_status(state, calendar, clock)}
+    if args.dry_run:
+        previous = current_date(release_path(state))
+        target, pending, status = session_plan(calendar, args.date, previous, clock)
+        return {"status": status, "dry_run": True, "target": str(target),
+                "pending_sessions": [str(day) for day in pending]}
+    with lock_state(state):
+        started = monotonic()
+        transport = RequestBudget(requests.Session(), args.max_requests, args.offline or args.replay)
+        target = args.date or clock.astimezone(SHANGHAI).date()
+        result = {}
+        try:
+            latest = release_path(state)
+            if args.rollback:
+                if latest is None:
+                    raise ValueError("no published release to roll back")
+                previous = validate_release(latest)["source_version"]
+                if previous is None:
+                    raise ValueError("bootstrap release has no predecessor")
+                point_latest(state, safe_version(state, previous))
+                result = {"status": "ROLLED_BACK", "version": previous}
+                return result
+            if args.publish_version:
+                release = safe_version(state, args.publish_version)
+                receipt = validate_release(release)
+                target = date.fromisoformat(receipt["trade_date"])
+                if args.date and args.date != target:
+                    raise ValueError("publish target does not match release date")
+                if latest and release == latest:
+                    result = {"status": "ALREADY_PUBLISHED", "version": latest.name}
+                    return result
+                parent = latest or bootstrap(state, calendar)
+                if receipt["source_version"] != parent.name and release != parent:
+                    raise ValueError("shadow release does not extend current publication")
+                point_latest(state, release)
+                result = {"status": "PUBLISHED", "version": release.name}
+                return result
+            replay = safe_version(state, args.replay) if args.replay else None
+            if replay:
+                receipt = validate_release(replay)
+                target = date.fromisoformat(receipt["trade_date"])
+                if args.date and args.date != target:
+                    raise ValueError("replay target does not match release date")
+                if receipt["source_version"] is None:
+                    raise ValueError("bootstrap uses the original frozen archive replay command")
+                args.review_from = date.fromisoformat(receipt["context"]["prices_from"])
+                latest = safe_version(state, receipt["source_version"])
+            previous = current_date(latest)
+            target, pending, status = session_plan(calendar, target, previous, clock)
+            if status != "READY":
+                result = {"status": status}
+                return result
+            if target < previous:
+                raise ValueError("historical target requires --replay against its archived release")
+            if target == previous and latest:
+                result = {"status": "ALREADY_PUBLISHED", "version": latest.name}
+                return result
+            parent = latest or bootstrap(state, calendar)
+            if not pending:
+                path = parent
+            else:
+                version = None
+                if not replay and not args.review_from:
+                    for candidate in sorted((state / "versions").glob(f"{target:%Y%m%d}-*")):
+                        receipt = validate_release(candidate)
+                        if receipt["source_version"] == parent.name:
+                            version = candidate
+                            break
+                path = version or run_version(state, target, parent, calendar, args, transport, replay)
+            if args.publish:
+                point_latest(state, path)
+            result = {"status": "PUBLISHED" if args.publish else "REPLAYED" if replay else "SHADOW_ACCEPTED",
+                      "version": path.name, "pending_sessions": [str(day) for day in pending]}
+            return result
+        except Exception as exc:
+            result = {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}"}
+            return result
+        finally:
+            transport.session.close()
+            result.update({"target": str(target), "network_requests_budgeted": transport.used,
+                           "elapsed_seconds": round(monotonic() - started, 3)})
+            try:
+                result.update(report_status(state, calendar, clock))
+            except (OSError, ValueError, KeyError) as exc:
+                result["publication_status_error"] = str(exc)
+            atomic_json(state / "last_run.json", result)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--date", type=date.fromisoformat)
+    parser.add_argument("--review-from", type=date.fromisoformat,
+                        help="include older archived raw sessions in revision detection")
+    parser.add_argument("--interval", type=float, default=0.35)
+    parser.add_argument("--max-requests", type=int, default=1500)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument("--status", action="store_true")
+    mode.add_argument("--rollback", action="store_true")
+    mode.add_argument("--replay", metavar="VERSION")
+    mode.add_argument("--publish", action="store_true")
+    mode.add_argument("--publish-version", metavar="VERSION")
+    parser.add_argument("--offline", action="store_true")
+    args = parser.parse_args()
+    if args.interval < 0 or args.max_requests < 0:
+        parser.error("interval and request budget must be nonnegative")
+    try:
+        result = execute(args, datetime.now(SHANGHAI))
+    except (OSError, ValueError) as exc:
+        result = {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}"}
+    print(json.dumps(result, ensure_ascii=False))
+    raise SystemExit(1 if result["status"] == "FAILED" else 0)
+
+
+if __name__ == "__main__":
+    main()
