@@ -43,3 +43,7 @@ closes = read_adjusted_closes(path, target, "520700")
 5. GridTrading 使用独立未复权执行价与公司行为输入，不以本研究 close-only 序列代替成交价。
 
 当前 P2 只是可复用读取接口与 HPR 首个消费端接入，不宣称生产采集、全市场覆盖、统一 MA 或跨仓库迁移完成。
+
+## P3 候选采集
+
+P3.1/P3.2 使用独立的 V1.1 pilot run 目录；沿用 V1.0 Manifest 消费契约但不改变正式入口。详见 [P3 shadow pilot](validation/ETF_ADJUSTED_PRICE_PIPELINE_V1.1_PILOT.md)。

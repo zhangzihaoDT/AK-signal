@@ -6,12 +6,13 @@ from decimal import InvalidOperation
 import fcntl
 import hashlib
 import json
+import math
 from pathlib import Path
 import time
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from scripts.validation.build_etf_adjusted_manifest import (
+from .etf_adjusted_build import (
     ENDPOINT, atomic_write, build, digest, read_segment,
 )
 from .calendar import SessionCalendar
@@ -68,7 +69,7 @@ class SDKSource:
 
 class RequestBudget:
     def __init__(self, max_requests, interval, failure_limit, sleep=time.sleep, clock=time.monotonic):
-        if max_requests < 1 or interval < 0 or failure_limit < 1:
+        if max_requests < 1 or not math.isfinite(interval) or interval < 0 or failure_limit < 1:
             raise ValueError("invalid request budget")
         self.limit, self.interval, self.failure_limit = max_requests, interval, failure_limit
         self.sleep, self.clock = sleep, clock
@@ -132,6 +133,21 @@ def _bars(batch, receipt, symbol, calendar, listing, target):
 
 def _capture(batch, entry, phase, request, call, validate, budget, attempts, backoff, save, clock_now):
     """Record every attempt; successful archived responses are immutable files."""
+    # Recover a response whose checksum was committed before an interruption.
+    # STARTED without a recorded checksum is deliberately not trusted.
+    for previous in reversed(entry["attempts"]):
+        if previous["phase"] != phase or previous["request"] != request:
+            continue
+        if previous["status"] in {"ARCHIVED", "VALIDATED"}:
+            receipt = {key: previous[key] for key in ("request", "response", "saved_at", "sha256")}
+            value = validate(receipt)  # Fail closed if a recorded archive changed.
+            previous["status"] = "VALIDATED"
+            save()
+            return (receipt, value, previous), None
+        if previous["status"] == "STARTED":
+            previous["status"] = "INTERRUPTED"
+            save()
+        break
     for attempt in range(attempts):
         blocked = budget.blocked()
         if blocked:
@@ -169,7 +185,7 @@ def _capture(batch, entry, phase, request, call, validate, budget, attempts, bac
             return None, "INVALID_RESPONSE"
         attempt_record["status"] = "VALIDATED"
         save()
-        return (receipt, value), None
+        return (receipt, value, attempt_record), None
     return None, budget.blocked() or "RETRIES_EXHAUSTED"
 
 
@@ -185,7 +201,7 @@ def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts
     current = clock_now()
     if current.tzinfo is None or current < datetime.fromisoformat(calendar.closes[target.isoformat()]):
         raise ValueError("target session is not complete")
-    if not 1 <= attempts <= 5 or backoff < 0:
+    if not 1 <= attempts <= 5 or not math.isfinite(backoff) or backoff < 0:
         raise ValueError("invalid retry settings")
     signature = {"plan_sha256": hashlib.sha256(canonical(plan)).hexdigest(),
                  "calendar_sha256": digest(calendar_path), "collection_version": PLAN_VERSION}
@@ -246,6 +262,7 @@ def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts
                 save()
                 continue
             entry["identity"] = captured[0]
+            captured[2]["status"] = "CONSUMED"
             save()
         captured, reason = _capture(
             batch, entry, "history", history_request, lambda: source.bars(symbol, start, target),
@@ -253,10 +270,13 @@ def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts
             budget, attempts, backoff, save, clock_now)
         if reason:
             entry["status"] = reason
+            for key in ("actual_sessions", "expected_sessions", "missing_dates"):
+                entry.pop(key, None)
         else:
-            entry["bars"], (status, actual, expected, missing) = captured
+            entry["bars"], (status, actual, expected, missing), attempt_record = captured
             entry.update(status=status, actual_sessions=actual, expected_sessions=expected,
                          missing_dates=[day.isoformat() for day in missing])
+            attempt_record["status"] = "CONSUMED"
         save()
 
     accepted = []
@@ -267,7 +287,9 @@ def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts
         symbol = item["provider_symbol"]
         entry = state["records"][symbol]
         coverage.append({"provider_symbol": symbol, "primary_stratum": item["primary_stratum"],
-                         "status": entry["status"], "actual_sessions": entry.get("actual_sessions"),
+                         "status": entry["status"], "event_date": item["event_date"],
+                         "stratum_evidence": item["stratum_evidence"],
+                         "actual_sessions": entry.get("actual_sessions"),
                          "expected_sessions": entry.get("expected_sessions"),
                          "missing_dates": entry.get("missing_dates", []),
                          "attempt_count": len(entry["attempts"])})
