@@ -1,5 +1,5 @@
 {
-  "engine_version": "1.4",
+  "engine_version": "1.4.1",
   "requested_as_of": "2025-02-28",
   "lookback_years": 2,
   "summary": {
@@ -28,7 +28,7 @@
   },
   "results": [
     {
-      "algorithm_version": "1.4",
+      "algorithm_version": "1.4.1",
       "symbol": "EXAMPLE_ETF",
       "requested_as_of": "2025-02-28",
       "as_of": "2025-02-28",
