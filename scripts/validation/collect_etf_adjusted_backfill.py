@@ -22,7 +22,10 @@ def main():
     run = sub.add_parser("collect")
     run.add_argument("--plan", required=True, type=Path)
     run.add_argument("--run-id", required=True)
-    run.add_argument("--max-requests", required=True, type=int)
+    run.add_argument("--max-requests", required=True, type=int,
+                     help="SDK budget for this invocation; use 0 to assemble verified archives offline")
+    run.add_argument("--reuse-from", type=Path, action="append", default=[])
+    run.add_argument("--interval", type=float, default=1.0)
     args = parser.parse_args()
     if args.action == "prepare":
         plan = freeze_backfill(args.target, args.roster_manifest, args.listing_evidence)
@@ -40,7 +43,8 @@ def main():
     target, _, _ = validate_backfill(plan)
     batch = ROOT / "data/sources/etf_adjusted/v1.1/backfill" / target.strftime("%Y%m%d") / args.run_id
     report = collect(batch, plan, ROOT / "config/market_calendars/XSHG.json", SDKSource(ROOT),
-                     max_requests=args.max_requests, allow_incomplete=True)
+                     max_requests=args.max_requests, interval=args.interval, allow_incomplete=True,
+                     reuse_batches=args.reuse_from)
     print(json.dumps({key: report[key] for key in ("status", "planned_slots", "evidenced_symbols",
                                                    "available_symbols", "run")}))
     return 0 if report["status"] == "COMPLETE" else 2

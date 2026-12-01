@@ -65,9 +65,9 @@ def validate_backfill(plan):
     seen = set()
     for row in plan["records"]:
         symbol = row["provider_symbol"]
-        if not re.fullmatch(r"[0-9]{6}\.(SH|SZ)", symbol) or symbol in seen:
+        if not re.fullmatch(r"[0-9]{6}\.(SH|SZ)", symbol) or symbol[:6] in seen:
             raise ValueError("invalid or duplicate exchange roster identity")
-        seen.add(symbol)
+        seen.add(symbol[:6])
         listing = row["listing_date"]
         if not listing:
             blocked.append({"provider_symbol": symbol, "status": MISSING_LISTING})

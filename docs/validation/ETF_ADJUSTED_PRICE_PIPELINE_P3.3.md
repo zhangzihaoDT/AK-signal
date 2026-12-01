@@ -49,3 +49,33 @@ The [SSE 2025 statistical yearbook, fund listing table](https://www.sse.com.cn/a
 provided 571 additional listing dates matched to the same roster. They are
 included in the separately frozen local plan `plan_20261127_yearbook.json`.
 That plan has 1,355 eligible identities and 364 remaining listing gaps.
+
+## Cross-plan reuse and account quota
+
+Supply each potential reusable batch explicitly with `--reuse-from`. Accepted
+archives require the same target, exact daily ForwardAdjust request window,
+exchange identity, verified listing date, calendar file and complete effective
+session coverage. The reader checks the candidate Manifest and its file hashes
+and the collector revalidates the archived SDK responses. Validated archives
+are copied into the new candidate batch with provenance. Different dates,
+unverified sources, gaps and conflicting candidate price versions require
+separate treatment. A zero SDK budget assembles only eligible archives offline.
+
+The expanded live run reused all 40 initial windows without new SDK operations
+and obtained 36 additional windows. Longbridge returned code `301607` (monthly
+unique-symbol quota) on two independent diagnostic requests after the collector
+stopped on consecutive errors. The collector now stops immediately when it
+receives that code. The [Longbridge history endpoint reference](https://open.longbridge.cn/docs/quote/pull/history-candlestick)
+documents the error and distinguishes it from request frequency limits.
+
+The [SSE fund archive](https://etf.sse.com.cn/fundlist/funddetail/index.shtml)
+supplied the 364 remaining official listing dates. The frozen denominator and
+the fully evidenced acquisition plan both contain 1,719 ETFs. An offline batch
+assembled all 76 qualified windows under the final plan with zero SDK operations.
+The local acceptance receipt is PARTIAL pending account quota. HPR V1.4.1 reads
+a roster-sized input with 76 verified price series and 1,643 unavailable rows.
+
+Use `scripts.validation.audit_etf_adjusted_backfill` with the final plan and
+batch, and pass each prior `collection_report.json` as an `--earlier-report`
+to retain request history. The audit verifies the candidate and reports every
+roster identity, session coverage, missing dates and HPR status counts.
