@@ -79,3 +79,13 @@ Use `scripts.validation.audit_etf_adjusted_backfill` with the final plan and
 batch, and pass each prior `collection_report.json` as an `--earlier-report`
 to retain request history. The audit verifies the candidate and reports every
 roster identity, session coverage, missing dates and HPR status counts.
+
+## P3.3-A watchlist subset
+
+The user's 258-ETF watchlist has a separate shadow candidate and acceptance
+receipt. It does not wait for the 1,719-row market backfill and does not change
+the production route. See [Watchlist Adjusted Price Store V1.0](ETF_WATCHLIST_PRICE_STORE_V1.0.md).
+
+The fixed 258-ETF volume-watch dashboard now consumes that candidate through
+the shared adjusted-price reader. Its P3.3-A close and MA/HPR price basis audit
+is documented in [Dashboard Price Basis Repair](ETF_WATCHLIST_DASHBOARD_PRICE_BASIS_REPAIR.md).

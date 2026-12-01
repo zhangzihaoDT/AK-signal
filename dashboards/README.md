@@ -23,7 +23,7 @@
 
 ## 百万手 ETF 均线观察
 
-[独立报告](etf_volume_watch.html) 使用固定的 258 只样本，按现价相对 MA200 的偏离率降序展示。表格仅展示代码、简称、现价、相对 MA30/50/200 的偏离值、2 年赔率和分类子类；审计字段保留在行情明细 CSV。HPR V1.4 使用 ETF 自身复权收盘价，历史不足两年的标的按可用区间计算并保留数据质量状态，不依赖 Benchmark Master 或 FAF 分类。缺少当日 V1.4 manifest 时显示不可用，不回退到看板使用的未复权行情；可用 `--hpr-manifest <manifest.json>` 指定 manifest，默认读取 `data/audits/historical_payoff_ratio/v1.4/<YYYYMMDD>/manifest.json`。追加 `--offline` 可用该日已保存的 ETF 行情快照重建。各交易日输入、明细和来源摘要保存在 `data/audits/etf_volume_watch/`。
+[独立报告](etf_volume_watch.html) 使用固定的 258 只样本，按现价相对 MA200 的偏离率降序展示。表格仅展示代码、简称、现价、相对 MA30/50/200 的偏离值、2 年赔率和分类子类；审计字段（含 MA250）保留在行情明细 CSV。历史 MA 与 HPR V1.4.1 使用目标日 P3.3-A 观察池自主前复权候选，现价继续使用新浪不复权收盘，并校验现价与复权基准日价格一致。目标日缺少候选 Manifest、身份不全或价格缺失时停止更新，不回退到未复权历史行情。可用 `--adjusted-manifest <manifest.json>` 指定候选（旧参数 `--hpr-manifest` 保留为别名）；追加 `--offline` 可用该日已保存的新浪快照重建。目标日输入、明细、价格口径差异审计和来源摘要保存在 `data/audits/etf_volume_watch/`。
 
 ## 刷新目录
 
