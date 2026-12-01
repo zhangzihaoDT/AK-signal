@@ -83,6 +83,9 @@ def build(batch, calendar_path):
     catalog = json.loads(catalog_path.read_bytes())
     if catalog["source"] != "longbridge" or catalog["source_endpoint"] != ENDPOINT:
         raise ValueError("unsupported capture source")
+    adapter = catalog.get("source_adapter", "longbridge_mcp")
+    if adapter not in {"longbridge_mcp", "longbridge_sdk"}:
+        raise ValueError("unsupported capture adapter")
     calendar = SessionCalendar.load(calendar_path)
     target = date.fromisoformat(catalog["as_of"])
     if target not in calendar.days:
@@ -143,7 +146,7 @@ def build(batch, calendar_path):
         instruments.append(dict(
             symbol=code, provider_symbol=symbol, exchange=exchange,
             name=identity["name_cn"], series_mode="etf", currency="CNY",
-            source="longbridge", source_adapter="longbridge_mcp", source_endpoint=ENDPOINT,
+            source="longbridge", source_adapter=adapter, source_endpoint=ENDPOINT,
             price_basis=BASIS, price_basis_verified=False, adjustment_method=METHOD,
             source_adjustment="ForwardAdjust", point_in_time_verified=False,
             validation_scope="close_only", prices_csv=prices, calendar_csv="sessions.csv",
@@ -171,6 +174,10 @@ def build(batch, calendar_path):
                       source_sha256=calendar.digest, csv_sha256=digest(calendar_csv)),
         instruments=instruments,
     )
+    if catalog.get("collection_version"):
+        manifest["collection_version"] = catalog["collection_version"]
+        manifest["plan_sha256"] = catalog["plan_sha256"]
+        manifest["identity_source_captures"] = catalog["identity_source_captures"]
     atomic_write(batch / "manifest.json",
                  lambda stream: json.dump(manifest, stream, ensure_ascii=False, indent=2))
 
