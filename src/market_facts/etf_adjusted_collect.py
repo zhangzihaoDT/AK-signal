@@ -17,6 +17,7 @@ from .etf_adjusted_build import (
 )
 from .calendar import SessionCalendar
 from .etf_adjusted import read_adjusted_manifest
+from .etf_adjusted_backfill import SCOPE, validate_backfill
 from .etf_adjusted_plan import PLAN_VERSION, canonical, validate_plan, window_start
 from .longbridge_source import quote_context
 
@@ -191,8 +192,16 @@ def _capture(batch, entry, phase, request, call, validate, budget, attempts, bac
 
 def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts,
          backoff, failure_limit, sleep, monotonic, clock_now, allow_incomplete):
-    target, instruments = validate_plan(plan)
-    if not plan["complete"] and not allow_incomplete:
+    backfill = plan.get("scope") == SCOPE
+    if backfill:
+        target, instruments, blocked = validate_backfill(plan)
+        missing_slots = {"listing_evidence": len(blocked)}
+    else:
+        target, instruments = validate_plan(plan)
+        blocked = []
+        missing_slots = plan["missing_slots"]
+    complete = not any(missing_slots.values())
+    if not complete and not allow_incomplete:
         raise ValueError("cohort evidence incomplete; explicit partial-pilot opt-in required")
     calendar = SessionCalendar.load(calendar_path)
     if (calendar.exchange != "XSHG" or target not in calendar.days
@@ -297,7 +306,7 @@ def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts
             identities.append(_identity(batch, entry["identity"], symbol))
             identity_receipts.append(entry["identity"])
             accepted.append({**item, "captures": [entry["bars"]]})
-    status = ("COMPLETE" if plan["complete"] and len(accepted) == len(instruments)
+    status = ("COMPLETE" if complete and len(accepted) == len(instruments)
               and all(row["status"] != "GAPPED" for row in coverage)
               else "PARTIAL" if accepted else "UNAVAILABLE")
     run = {"started_at": started, "finished_at": clock_now().isoformat(),
@@ -307,10 +316,12 @@ def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts
     save()
     report = {"collection_version": PLAN_VERSION, "candidate_only": True,
               "target": str(target), "signature": signature, "status": status,
-              "planned_slots": sum(plan["quotas"].values()), "evidenced_symbols": len(instruments),
-              "missing_slots": plan["missing_slots"], "available_symbols": len(accepted),
+              "planned_slots": len(plan["records"]) if backfill else sum(plan["quotas"].values()),
+              "evidenced_symbols": len(instruments), "missing_slots": missing_slots, "available_symbols": len(accepted),
               "complete_session_symbols": sum(row["status"] in {"FULL", "PARTIAL_LISTING"} for row in coverage),
-              "coverage": coverage, "run": run, "candidate_manifest": None}
+              "coverage": coverage + blocked, "run": run, "candidate_manifest": None}
+    if backfill:
+        report.update(scope=SCOPE, roster_date=plan["roster_date"])
     # Never advertise an earlier candidate as the output of a failed rebuild.
     write_json(batch / "collection_report.json", {**report, "status": "BUILD_PENDING"})
     if accepted:
