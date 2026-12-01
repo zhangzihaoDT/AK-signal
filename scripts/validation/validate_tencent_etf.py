@@ -121,8 +121,12 @@ def build_plan():
 
 
 def decode(body, tx_symbol):
-    module = inspect.getmodule(akshare.stock_zh_a_hist_tx)
-    envelope = module.demjson.decode(body.split("=", 1)[1])
+    payload = body.split("=", 1)[1].strip().rstrip(";")
+    try:
+        envelope = json.loads(payload)
+    except json.JSONDecodeError:
+        module = inspect.getmodule(akshare.stock_zh_a_hist_tx)
+        envelope = module.demjson.decode(payload)
     code = envelope.get("code")
     if code != 0:
         raise ValueError(f"Tencent response code {code!r}")
