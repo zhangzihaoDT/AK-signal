@@ -2,7 +2,7 @@
 
 # AKsignal Canonical Architecture Map
 
-> 当前能力的 canonical 状态图。职责收敛版本：2026-11-25；应用版本仍以 `VERSION` 为准。
+> 当前能力的 canonical 状态图。职责收敛版本：2026-12-01；应用版本仍以 `VERSION` 为准。
 
 ## 完整定位与项目目标
 
@@ -29,7 +29,27 @@ GridTrading ─────── 策略开发、回测、交易信号、账本�
 | Serving | 下游如何稳定复现输入？ | 本地文件、固定路径清单、快照摘要；目前没有独立服务/API |
 | Research | 数据描述了什么市场事实？ | 统一日报、Basket Compare、Holdings Dashboard 与专题研究；不输出交易 action |
 
-**市场事实与交易策略严格分离。** GridTrading 不应依赖 AKsignal 可变内部目录；跨项目输入应通过明确的日期、口径、版本和质量契约冻结。本轮只审计并设计文件契约，不部署服务。
+## AKsignal 与 GridTrading 职责边界
+
+**GridTrading = Quantitative Strategy & Execution Platform（量化策略与执行平台）。** 负责策略开发、参数优化、策略回测、交易信号、交易账本和策略自动化。
+
+| 能力 | 所属项目 |
+|---|---|
+| ETF 复权与未复权行情资产 | AKsignal |
+| HPR 历史赔率 | AKsignal |
+| MA200 / MA250 趋势指标 | AKsignal |
+| 历史价格通道 | AKsignal |
+| 通用组合风险指标 | AKsignal |
+| NTWR-A、等额网格策略 | GridTrading |
+| SMA200 趋势交易策略 | GridTrading |
+| 策略回测与绩效评估 | GridTrading |
+| 交易信号与实盘账本 | GridTrading |
+
+MA200 是研究指标。SMA200 趋势交易策略属于策略应用，可以消费同一计算结果，由 GridTrading 定义交易规则。表中归属用于约束实现范围，当前可用能力以本文能力清单为准。
+
+### Data Serving Contract
+
+AKsignal 通过版本化数据契约交付标准化行情和约定的指标产物，并提供 Manifest、版本和质量状态。交付应注明交易日、来源、价格口径和快照信息，以便下游复现策略输入。双方只通过公开的数据契约集成，不直接依赖对方内部代码或目录，不重复建设同类行情资产。
 
 ## 研究分工
 
