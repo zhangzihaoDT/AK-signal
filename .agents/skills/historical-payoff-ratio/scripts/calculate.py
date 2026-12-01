@@ -13,7 +13,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 
 DEFAULT_LOOKBACK_YEARS = 2
-ENGINE_VERSION = '1.4'
+ENGINE_VERSION = '1.4.1'
 CALCULABLE = {'OK', 'AT_HIGH', 'AT_LOW'}
 QUALITY_STATUSES = (
     'FULL', 'PARTIAL', 'TRUNCATED', 'GAPPED', 'UNVERIFIED',
@@ -315,7 +315,8 @@ def calculate(spec, requested_as_of, lookback_years=DEFAULT_LOOKBACK_YEARS, base
             result['warnings'].append('requested date mapped to previous calendar session')
         if not calendar_complete:
             result['warnings'].append('full-window trading-calendar coverage not verified')
-        if source_start and source_start > expected_start:
+        required_first = min(expected) if expected else expected_start
+        if source_start and source_start > required_first:
             result['warnings'].append(
                 'source collection began after the required history start'
             )
@@ -376,7 +377,9 @@ def _data_quality(
     sessions, calendar_complete, expected, missing,
 ):
     flags = []
-    if source_start and source_start > expected_start:
+    # Compare with the first required session, not a weekend/holiday boundary.
+    required_first = min(expected) if expected else expected_start
+    if source_start and source_start > required_first:
         flags.append('SOURCE_TRUNCATED')
         return 'TRUNCATED', flags
     if first is None or last is None:
@@ -389,7 +392,7 @@ def _data_quality(
         if internal_missing:
             flags.append('MISSING_EXPECTED_SESSIONS')
             return 'GAPPED', flags
-        if first > expected_start:
+        if first > required_first:
             flags.append('MISSING_HISTORY_AT_WINDOW_START')
             if listing_date is None:
                 return 'UNVERIFIED', flags
@@ -402,10 +405,7 @@ def _data_quality(
         return 'UNVERIFIED', flags
     if listing_date and listing_date > start:
         return 'PARTIAL', ['SHORTER_HISTORY_CONFIRMED_BY_LISTING_DATE']
-    if first > expected_start:
-        if source_start and source_start <= expected_start:
-            return 'GAPPED', ['MISSING_HISTORY_BEFORE_FIRST_OBSERVATION']
-        return 'UNVERIFIED', ['HISTORY_START_REASON_UNVERIFIED']
+    # A complete expected-session set with zero missing dates proves coverage.
     if last < target:
         return 'UNVERIFIED', ['LATEST_OBSERVATION_BEFORE_TARGET']
     return 'FULL', flags

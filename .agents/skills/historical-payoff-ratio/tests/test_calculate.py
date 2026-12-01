@@ -79,7 +79,7 @@ class HPRTests(unittest.TestCase):
     def test_default_is_two_years_without_mapping_requirements(self):
         self.prices([100, 200, 120])
         result = calculate(self.spec, self.target, base_dir=self.root)
-        self.assertEqual(result['algorithm_version'], '1.4')
+        self.assertEqual(result['algorithm_version'], '1.4.1')
         self.assertEqual(result['lookback_years'], 2)
         self.assertEqual(result['calculation_status'], 'OK')
         self.assertNotIn('benchmark_id', result)
@@ -184,6 +184,50 @@ class HPRTests(unittest.TestCase):
         self.assertEqual(result['data_quality_status'], 'GAPPED')
         self.assertEqual(result['missing_dates'], ['2025-12-01'])
 
+    def test_weekend_window_start_is_full(self):
+        days = ['2024-12-02', '2025-06-02', '2026-11-30']
+        self.target = days[-1]
+        self.write('calendar.csv', ['trade_date'], [[d] for d in days])
+        self.spec.update(calendar_start='2024-11-30', calendar_end=self.target,
+                         source_window_start=days[0])
+        self.prices([100, 200, 120], dates=days)
+        for listing in (None, '2024-10-14'):
+            with self.subTest(listing=listing):
+                result = self.calc(listing_date=listing, listing_date_verified=bool(listing))
+                self.assertEqual(result['window_start'], '2024-11-30')
+                self.assertEqual(result['effective_window_start'], days[0])
+                self.assertEqual(result['data_quality_status'], 'FULL')
+                self.assertEqual(result['missing_observations'], 0)
+                self.assertEqual(result['hpr'], 4)
+                self.assertNotIn('SOURCE_TRUNCATED', result['data_quality_flags'])
+
+    def test_missing_first_session_is_not_masked_by_weekend(self):
+        days = ['2024-12-02', '2025-06-02', '2025-12-01', '2026-11-30']
+        self.target = days[-1]
+        self.write('calendar.csv', ['trade_date'], [[d] for d in days])
+        self.spec.update(calendar_start='2024-11-30', calendar_end=self.target,
+                         source_window_start='2024-11-30', listing_date='2024-10-14',
+                         listing_date_verified=True)
+        self.prices([100, 200, 120], dates=days[1:])
+        result = self.calc()
+        self.assertEqual(result['data_quality_status'], 'GAPPED')
+        self.assertEqual(result['missing_dates'], [days[0]])
+        self.assertEqual(result['hpr'], 4)
+        truncated = self.calc(source_window_start=days[1])
+        self.assertEqual(truncated['data_quality_status'], 'TRUNCATED')
+
+    def test_holiday_window_start_is_full(self):
+        days = ['2024-10-08', '2025-06-02', '2026-10-01']
+        # Use a synthetic target session to isolate the historical holiday boundary.
+        self.target = days[-1]
+        self.write('calendar.csv', ['trade_date'], [[d] for d in days])
+        self.spec.update(calendar_start='2024-10-01', calendar_end=self.target,
+                         source_window_start=days[0])
+        self.prices([100, 200, 120], dates=days)
+        result = self.calc()
+        self.assertEqual(result['data_quality_status'], 'FULL')
+        self.assertEqual(result['missing_observations'], 0)
+
     def test_unverified_calendar_does_not_block_calculation(self):
         self.prices([100, 200, 120])
         result = self.calc(calendar_csv=None, calendar_start=None, calendar_end=None)
@@ -260,7 +304,7 @@ class HPRTests(unittest.TestCase):
         )
         result = json.loads(output.read_text(encoding='utf-8'))
         self.assertEqual(result['results'][0]['hpr'], 4)
-        self.assertEqual(result['engine_version'], '1.4')
+        self.assertEqual(result['engine_version'], '1.4.1')
         self.assertEqual(result['lookback_years'], 2)
 
 

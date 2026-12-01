@@ -3,7 +3,7 @@ name: historical-payoff-ratio
 description: Calculate deterministic historical price-range payoff ratios from an ETF's own adjusted close series. Uses the latest two-year window by default and shorter available listing history when necessary. Not an expected-return, probability, valuation, or trading-signal model.
 ---
 
-# Historical Payoff Ratio（历史价格区间赔率）V1.4
+# Historical Payoff Ratio（历史价格区间赔率）V1.4.1
 
 ## 1. 目标与边界
 
@@ -42,7 +42,7 @@ HPR = (H - P) / (P - L)
 - 名义窗口为 `[as_of - lookback_years, as_of]`，含目标日；闰日减年映射到目标月末。
 - HPR 使用名义窗口内所有有效价格；目标日必须有有效收盘价。
 - 不要求两年历史，不设最低历史年限。若已核验的上市日落在窗口内，使用上市日至目标日的有效序列。
-- `source_window_start` 记录本次行情采集实际请求起点；若采集起点晚于应有起点，不得把缺失前段误判成上市时间短，质量标记为 `TRUNCATED`。
+- `source_window_start` 记录本次行情采集实际请求起点；可信日历完整覆盖窗口时，以首个应有交易日（考虑上市日）判定采集截断，而非自然日边界。若采集起点晚于首个应有交易日，质量标记为 `TRUNCATED`；无完整日历时保留原有保守判定。
 - `listing_date` 只有同时声明 `listing_date_verified=true` 才用于确认短历史确由上市时间造成。未核验的上市日只作为原始元数据输出，不改变实际观察范围。若缺少可信上市日/采集范围，不能臆断历史较短的原因，应标记 `UNVERIFIED`。
 - 历史覆盖不足、缺口、日历缺失和时点来源未核验只影响数据质量状态，不阻止可计算的 HPR 值。
 
@@ -92,7 +92,7 @@ HPR = (H - P) / (P - L)
 
 ```json
 {
-  "algorithm_version": "1.4",
+  "algorithm_version": "1.4.1",
   "symbol": "EXAMPLE_ETF",
   "requested_as_of": "2026-11-27",
   "as_of": "2026-11-27",
@@ -151,7 +151,7 @@ HPR = (H - P) / (P - L)
 - 缺采集起点、缺上市日时不得把短数据自动标为上市历史短。
 - `FULL`、`PARTIAL`、`TRUNCATED`、`GAPPED`、`UNVERIFIED` 的判定及质量状态不阻止有效值排名。
 - 未复权行情拒绝作为 `adjusted_etf_close`；同序列内 qfq/hfq 不得混合。
-- 目标日缺失、周末映射、闰日、重复冲突、非法价格、未来行情和 JSON 序列化。
+- 目标日缺失、周末映射、窗口起点休市但应有交易日齐全、首个应有交易日真实缺失、闰日、重复冲突、非法价格、未来行情和 JSON 序列化。
 - 序列整体乘以任意正常数后 HPR 不变；固定 H/L 时 P 上升，HPR 严格下降。
 
 ## 8. 解释约束
