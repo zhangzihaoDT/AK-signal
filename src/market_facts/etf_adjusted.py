@@ -18,7 +18,7 @@ BASIS = "adjusted_etf_close"
 METHOD = "qfq"
 PIPELINE_VERSION = "1.0"
 WATCHLIST_PIPELINE_VERSION = "1.1"
-WATCHLIST_COLLECTION_VERSION = "p3.3a-watchlist-1.0"
+WATCHLIST_COLLECTION_VERSION = "p3.3a-watchlist-1.1"
 WATCHLIST_DATASET = "etf_watchlist_adjusted_price"
 WATCHLIST_ACCEPTED_QUALITY = {
     "ACCEPTED", "ACCEPTED_OFFICIAL_SUSPENSION", "LISTING_LIMITED",
@@ -41,7 +41,7 @@ def watchlist_adjusted_manifest_path(root: Path, target: date) -> Path:
     """Resolve the exact P3.3-A watchlist candidate for a trade date."""
     return (
         Path(root) / "data/sources/etf_adjusted/v1.1/watchlist"
-        / target.strftime("%Y%m%d") / "p33a-watchlist-01" / "manifest.json"
+        / target.strftime("%Y%m%d") / "p33a-watchlist-02" / "manifest.json"
     )
 
 
@@ -75,6 +75,17 @@ def read_watchlist_adjusted_manifest(path: Path, target: date, symbols=None) -> 
     if (manifest.get("as_of") != target.isoformat()
             or manifest.get("completed_through") != target.isoformat()):
         raise ValueError("watchlist adjusted candidate target mismatch")
+    if (manifest.get("quality") or {}).get("status") != "WATCHLIST_ACCEPTED_WITH_DECLARED_LIMITATIONS":
+        raise ValueError("watchlist batch quality is not accepted")
+    evidence = manifest.get("evidence_audit") or {}
+    evidence_path = _checked_file(batch, evidence.get("file"), evidence.get("sha256"))
+    audit = json.loads(evidence_path.read_text(encoding="utf-8"))
+    store = manifest.get("corporate_action_store") or {}
+    if (audit.get("status") != "CORPORATE_ACTION_EVIDENCE_VERIFIED"
+            or audit.get("target") != target.isoformat()
+            or any(not audit.get(key) or audit[key] != store.get(key)
+                   for key in ("events_sha256", "coverage_sha256"))):
+        raise ValueError("watchlist corporate action evidence receipt mismatch")
     engine = manifest.get("adjustment_engine") or {}
     if (engine.get("anchor_date") != target.isoformat()
             or engine.get("quote_tick") != "0.001"

@@ -10,11 +10,11 @@
 - 不覆盖看板原表格字段、标签页、排序和交互。MA250 与详细来源信息写入数据明细和审计，不新增表格列。
 - 本看板的 `状态` 表示 MA200 窗口是否可计算，不是趋势交易信号；看板目前没有独立趋势状态指标，因此不添加新规则。
 
-候选读取和完整性验证由 `src.market_facts.etf_adjusted.read_watchlist_adjusted_batch` 提供，探索看板不实现第二套复权或文件校验逻辑。目标日候选缺失、覆盖不足、摘要错误、公司行为证据不完整或现价锚点不匹配均 fail closed；不允许回退到新浪历史不复权价格。
+候选读取和完整性验证由 `src.market_facts.etf_adjusted.read_watchlist_adjusted_batch` 提供，探索看板不实现第二套复权或文件校验逻辑。目标日候选缺失、覆盖不足、摘要错误、证据核验回执缺失或校验失败、公司行为证据不完整或现价锚点不匹配均 fail closed；不允许回退到新浪历史不复权价格。
 
 ## 2026-11-27 验收
 
-本次更新使用 `data/sources/etf_adjusted/v1.1/watchlist/20261127/p33a-watchlist-01/manifest.json`。交易日与复权基准日均为 2026-11-27。
+本次更新使用 `data/sources/etf_adjusted/v1.1/watchlist/20261127/p33a-watchlist-02/manifest.json`。交易日与复权基准日均为 2026-11-27。
 
 | 验收项 | 结果 |
 |---|---:|

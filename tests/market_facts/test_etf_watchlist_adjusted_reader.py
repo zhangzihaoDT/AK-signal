@@ -62,9 +62,18 @@ def make_candidate(tmp_path):
         "applied_actions": [],
         "reasons": [],
     }
+    audit_file = tmp_path / "evidence_audit.json"
+    evidence_hashes = {"events_sha256": "a" * 64, "coverage_sha256": "b" * 64}
+    audit_file.write_text(json.dumps({
+        "status": "CORPORATE_ACTION_EVIDENCE_VERIFIED", "target": target.isoformat(),
+        **evidence_hashes,
+    }), encoding="utf-8")
     manifest = {
+        "quality": {"status": "WATCHLIST_ACCEPTED_WITH_DECLARED_LIMITATIONS"},
+        "corporate_action_store": evidence_hashes,
+        "evidence_audit": {"file": audit_file.name, "sha256": _sha(audit_file)},
         "pipeline_version": "1.1",
-        "collection_version": "p3.3a-watchlist-1.0",
+        "collection_version": "p3.3a-watchlist-1.1",
         "dataset": "etf_watchlist_adjusted_price",
         "as_of": target.isoformat(),
         "completed_through": target.isoformat(),
@@ -133,3 +142,13 @@ def test_watchlist_reader_rejects_unaccepted_quality(tmp_path):
     path.write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="quality is not accepted"):
         read_watchlist_adjusted_manifest(path, target, {"510300"})
+
+
+def test_watchlist_rejects_missing_manifest_and_damaged_evidence_receipt(tmp_path):
+    path, target, _ = make_candidate(tmp_path)
+    (tmp_path / "evidence_audit.json").write_text("{}")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        read_watchlist_adjusted_batch(path, target)
+    path.unlink()
+    with pytest.raises(FileNotFoundError):
+        read_watchlist_adjusted_batch(path, target)

@@ -528,7 +528,7 @@ def main():
     if len(cohort) != 258 or not cohort.fund_code.is_unique:
         parser.error('固定清单应为 258 个唯一基金代码')
     symbols = set(cohort.fund_code)
-    adjusted_manifest_path = args.adjusted_manifest or watchlist_adjusted_manifest_path(ROOT, target)
+    adjusted_manifest_path = (args.adjusted_manifest or watchlist_adjusted_manifest_path(ROOT, target)).resolve()
     if not adjusted_manifest_path.is_file():
         parser.error(
             f'目标日缺少已验收观察池自主复权资产，拒绝使用未复权历史行情: '
@@ -625,10 +625,7 @@ def main():
         formats['2年赔率'] = '{:.2f}'.format
         tabs, panels, details, audit = render_faf(cohort, result, stage, formats)
         data_url = f'../data/audits/etf_volume_watch/{target:%Y%m%d}'
-        candidate_url = (
-            f'../data/sources/etf_adjusted/v1.1/watchlist/{target:%Y%m%d}/'
-            f'p33a-watchlist-01/manifest.json'
-        )
+        candidate_url = f'../{adjusted_manifest_path.relative_to(ROOT).as_posix()}'
         verified_count = audit['status_counts']['classified']
         candidate_count = sum(audit['proposed_category_counts'].values()) - verified_count
         hpr_quality_counts = result['赔率数据质量'].value_counts().to_dict()
