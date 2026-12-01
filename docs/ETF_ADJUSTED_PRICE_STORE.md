@@ -47,3 +47,19 @@ closes = read_adjusted_closes(path, target, "520700")
 ## P3 候选采集
 
 P3.1/P3.2 使用独立的 V1.1 pilot run 目录；沿用 V1.0 Manifest 消费契约但不改变正式入口。详见 [P3 shadow pilot](validation/ETF_ADJUSTED_PRICE_PIPELINE_V1.1_PILOT.md)。
+
+## 公司行为与自主复权研究
+
+公司行为按标的和生效日独立建档，记录公告原文、每份现金或新旧份额比、覆盖窗口和质量状态。自主复权按明确锚点从未复权收盘价生成候选序列，同时归档计算规则、累计因子及现金偏移。V0.1 研究产物在独立审计批次，通过显式审计入口读取。详见 [Corporate Action Store V0.1](validation/ETF_CORPORATE_ACTION_STORE_V0.1.md) 和 [自主复权概念验证](validation/ETF_ADJUSTMENT_ENGINE_V0.1.md)。
+
+## P3.3-A 观察池候选
+
+P3.3-A 已通过 258 只冻结批次验收。新版本从归档公告分页和 PDF 原件复核公司行为台账，并以实际停复牌时段核验全天缺口。候选和新浪快照保存在本地数据归档，重放步骤见下文的看板口径修复报告。
+
+258 只用户观察池 ETF 已独立完成身份冻结、公司行为取证、腾讯未复权日线回补、自主复权和参考交叉验证。候选 Manifest 位于 `data/sources/etf_adjusted/v1.1/watchlist/20261127/p33a-watchlist-02/`，证据与回执位于 `data/audits/etf_watchlist_price_store/v1.0/20261127/`。该批次只服务影子研究，不改变正式路由、HPR 公式或生产发布。详见 [Watchlist Adjusted Price Store V1.0](validation/ETF_WATCHLIST_PRICE_STORE_V1.0.md)。
+
+百万手 ETF 均线观察看板已作为该候选的影子消费者：历史均线从统一的 watchlist adjusted reader 读取，现价仍来自目标日未复权收盘并核对锚点；缺少目标日资产时拒绝生成，绝不在看板层自行复权或静默降级。差异审计和回归结果见 [Dashboard Price Basis Repair](validation/ETF_WATCHLIST_DASHBOARD_PRICE_BASIS_REPAIR.md)。
+
+## P3.3-B 全市场回补
+
+全市场回补未完成。2026-11-27 冻结名册含 1,719 只 ETF，现有回执记录 76 只具备完整行情窗口。P3.3-A 独立验收，合并评审以观察池代码与数据契约为准。全市场覆盖和配额回执见 [P3.3 shadow backfill](validation/ETF_ADJUSTED_PRICE_PIPELINE_P3.3.md)。

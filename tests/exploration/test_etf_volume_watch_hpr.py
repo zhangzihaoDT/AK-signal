@@ -1,5 +1,7 @@
 import hashlib
 import json
+from datetime import date
+from decimal import Decimal
 
 import pandas as pd
 import pytest
@@ -8,6 +10,9 @@ from scripts.exploration.etf_volume_watch import (
     TABLE_COLUMNS,
     add_hpr_columns,
     add_ma_deviations,
+    audit_price_basis,
+    build_price_basis_diff,
+    calculate_adjusted_metrics,
     load_hpr,
 )
 
@@ -206,3 +211,168 @@ def test_store_manifest_projects_full_market_to_cohort_and_checks_hash(tmp_path)
     (tmp_path / instruments[0]['prices_csv']).write_text('corrupt')
     with pytest.raises(ValueError, match='SHA-256 mismatch'):
         load_hpr(path, target, {'510300'}, require_store=True)
+
+
+def _adjusted_asset(code, dates, closes, quality='ACCEPTED', actions=None):
+    return {
+        'quality_status': quality,
+        'source': 'tencent_raw_day+aksignal_affine_engine',
+        'source_endpoint': 'newfqkline_get',
+        'price_basis': 'adjusted_etf_close',
+        'anchor_date': dates[-1],
+        'corporate_action_status': 'CONFIRMED_ACTION' if actions else 'CONFIRMED_NO_ACTION',
+        'corporate_actions': actions or [],
+        'source_window_start': dates[0],
+        'prices': tuple({
+            'trade_date': date.fromisoformat(day),
+            'close': close,
+        } for day, close in zip(dates, closes)),
+    }
+
+
+def test_dashboard_uses_adjusted_history_and_raw_anchor_for_all_ma_windows():
+    sessions = pd.bdate_range(end='2026-11-27', periods=250)
+    session_strings = [day.date().isoformat() for day in sessions]
+    closes = [Decimal('5.000')] * 249 + [Decimal('10.000')]
+    target = date.fromisoformat(session_strings[-1])
+    cohort = pd.DataFrame([{'fund_code': '510300', 'fund_name': '沪深300ETF'}])
+    bars = pd.DataFrame([{
+        'date': pd.Timestamp(target), 'close': 10.0, 'fund_code': '510300',
+        'price_provider': 'sina', 'price_endpoint': 'fund_etf_hist_sina',
+        'series_price_basis': 'unadjusted',
+    }])
+    asset = _adjusted_asset(
+        '510300', session_strings, closes,
+        actions=[{'effective_date': '2026-01-01', 'kind': 'split', 'amount': '2'}],
+    )
+
+    result = calculate_adjusted_metrics(
+        cohort, bars, session_strings, target, {'510300': asset}
+    )
+
+    assert result.loc[0, '现价'] == 10.0
+    assert result.loc[0, 'MA1'] == 10.0
+    assert result.loc[0, 'MA30'] == pytest.approx((29 * 5 + 10) / 30)
+    assert result.loc[0, 'MA50'] == pytest.approx((49 * 5 + 10) / 50)
+    assert result.loc[0, 'MA200'] == pytest.approx((199 * 5 + 10) / 200)
+    assert result.loc[0, 'MA250'] == pytest.approx((249 * 5 + 10) / 250)
+    assert result.loc[0, '偏离MA200'] == pytest.approx(10 / ((199 * 5 + 10) / 200) - 1)
+    assert result.loc[0, '复权现价校验'] == 'MATCH'
+    assert result.loc[0, '公司行为数'] == 1
+    assert result.loc[0, '历史价格口径'] == 'adjusted_etf_close'
+
+
+def test_dashboard_rejects_raw_anchor_mismatch_and_missing_adjusted_history():
+    target = date(2026, 11, 27)
+    sessions = pd.bdate_range(end=target, periods=250)
+    session_strings = [day.date().isoformat() for day in sessions]
+    asset = _adjusted_asset(
+        '510300', session_strings, [Decimal('1.000')] * 250
+    )
+    cohort = pd.DataFrame([{'fund_code': '510300', 'fund_name': '沪深300ETF'}])
+    bars = pd.DataFrame([{
+        'date': pd.Timestamp(target), 'close': 1.001, 'fund_code': '510300',
+        'price_provider': 'sina', 'price_endpoint': 'fund_etf_hist_sina',
+        'series_price_basis': 'unadjusted',
+    }])
+    with pytest.raises(ValueError, match='不一致'):
+        calculate_adjusted_metrics(cohort, bars, session_strings, target, {'510300': asset})
+    with pytest.raises(ValueError, match='自主复权资产缺失'):
+        calculate_adjusted_metrics(cohort, bars, session_strings, target, {})
+
+
+def test_dashboard_preserves_short_listing_ma200_unavailable():
+    target = date(2026, 11, 27)
+    sessions = pd.bdate_range(end=target, periods=250)
+    session_strings = [day.date().isoformat() for day in sessions]
+    short_dates = session_strings[-150:]
+    closes = [Decimal('1.000')] * 149 + [Decimal('1.100')]
+    cohort = pd.DataFrame([{'fund_code': '159247', 'fund_name': '短历史ETF'}])
+    bars = pd.DataFrame([{
+        'date': pd.Timestamp(target), 'close': 1.1, 'fund_code': '159247',
+        'price_provider': 'sina', 'price_endpoint': 'fund_etf_hist_sina',
+        'series_price_basis': 'unadjusted',
+    }])
+    asset = _adjusted_asset(
+        '159247', short_dates, closes, quality='LISTING_LIMITED'
+    )
+
+    result = calculate_adjusted_metrics(
+        cohort, bars, session_strings, target, {'159247': asset}
+    )
+
+    assert pd.notna(result.loc[0, 'MA30'])
+    assert pd.notna(result.loc[0, 'MA50'])
+    assert pd.isna(result.loc[0, 'MA200'])
+    assert pd.isna(result.loc[0, 'MA250'])
+    assert result.loc[0, '状态'] == '200日窗口缺价'
+    assert result.loc[0, '价格质量状态'] == 'LISTING_LIMITED'
+
+
+def test_price_basis_diff_audit_covers_44_event_etfs_and_588290():
+    codes = [f'{500001 + index:06d}' for index in range(258)]
+    codes[20] = '588290'
+    event_codes = set(codes[13:57])
+    event_codes.add('588290')
+    adjusted_rows = []
+    old_rows = []
+    assets = {}
+    for index, code in enumerate(codes):
+        limited = index < 10
+        current = 1.0
+        ma30, ma50 = 1.0, 1.0
+        ma200 = None if limited else 1.0
+        ma250 = None if index < 13 else 1.0
+        dev30 = dev50 = 0.0
+        dev200 = None if limited else 0.0
+        dev250 = None if index < 13 else 0.0
+        candidate_metrics = {
+            'current_close': '1.0',
+            'ma30': str(ma30),
+            'ma50': str(ma50),
+            'ma200': str(ma200) if ma200 is not None else None,
+            'ma250': str(ma250) if ma250 is not None else None,
+            'deviation_ma30': str(dev30),
+            'deviation_ma50': str(dev50),
+            'deviation_ma200': str(dev200) if dev200 is not None else None,
+            'deviation_ma250': str(dev250) if dev250 is not None else None,
+        }
+        actions = ([{'kind': 'split', 'effective_date': '2026-08-24'}]
+                   if code in event_codes else [])
+        assets[code] = {
+            'quality_status': 'LISTING_LIMITED' if limited else 'ACCEPTED',
+            'candidate_metrics': candidate_metrics,
+            'corporate_actions': actions,
+            'prices': [{'close': Decimal('1.0')}],
+        }
+        adjusted_rows.append({
+            '代码': code, 'ETF简称': code, '现价': current,
+            'MA30': ma30, 'MA50': ma50, 'MA200': ma200, 'MA250': ma250,
+            '偏离MA30': dev30, '偏离MA50': dev50,
+            '偏离MA200': dev200, '偏离MA250': dev250,
+            '复权现价校验': 'MATCH', '价格质量状态': assets[code]['quality_status'],
+            '公司行为证据状态': 'CONFIRMED_ACTION' if actions else 'CONFIRMED_NO_ACTION',
+            '公司行为数': len(actions), '目标交易日': '2026-11-27',
+            '复权基准日': '2026-11-27', '状态': '200日窗口缺价' if limited else '完整',
+        })
+        old_rows.append({
+            '代码': code, 'ETF简称': code, '现价': current,
+            'MA30': ma30, 'MA50': ma50,
+            'MA200': None if limited else (2.0 if code in event_codes else 1.0),
+            '偏离MA200': None if limited else (
+                current / (2.0 if code in event_codes else 1.0) - 1
+            ),
+            '状态': '200日窗口缺价' if limited else '完整',
+        })
+    adjusted = pd.DataFrame(adjusted_rows)
+    old = pd.DataFrame(old_rows)
+    diff = build_price_basis_diff(old, adjusted, assets)
+
+    report = audit_price_basis(old, adjusted, diff, assets)
+
+    assert report['status'] == 'PASS'
+    assert report['ma200_changed_total'] == 44
+    assert report['ma200_changed_without_corporate_action'] == 0
+    assert report['ma200_unavailable_listing_limited'] == 10
+    assert report['588290']['old_ma200'] == 2.0
+    assert report['588290']['new_ma200'] == 1.0

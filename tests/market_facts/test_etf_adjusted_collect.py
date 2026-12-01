@@ -179,3 +179,71 @@ def test_target_close_guard_before_network(tmp_path):
         run(batch, plan, calendar, source,
             clock_now=lambda: datetime(2026, 11, 30, 6, tzinfo=timezone.utc))
     assert source.calls == []
+
+
+def test_backfill_keeps_missing_listing_in_denominator(tmp_path):
+    from src.market_facts.etf_adjusted_backfill import freeze_backfill
+
+    batch, _, calendar = fixture(tmp_path)
+    roster = tmp_path / "roster.csv"
+    roster.write_text("exchange,fund_code,listing_date\nSZSE,159001,2020-01-02\nSSE,510050,\n")
+    roster_manifest = tmp_path / "roster.json"
+    roster_manifest.write_text(json.dumps({
+        "snapshot_date": TARGET.isoformat(), "total": 2,
+        "sha256": {"roster.csv": hashlib.sha256(roster.read_bytes()).hexdigest()},
+        "sources": {"SZSE": "https://example.org/roster"},
+    }))
+    plan = freeze_backfill(TARGET, roster_manifest)
+    source = Source()
+    report = run(batch, plan, calendar, source)
+    assert report["planned_slots"] == 2
+    assert report["available_symbols"] == 1
+    assert report["status"] == "PARTIAL"
+    assert report["coverage"][-1] == {
+        "provider_symbol": "510050.SH", "status": "LISTING_DATE_UNVERIFIED",
+    }
+    assert source.calls == [("identity", "159001.SZ"), ("history", "159001.SZ")]
+
+    roster.write_text(roster.read_text() + "SSE,510300,\n")
+    with pytest.raises(ValueError, match="SHA-256"):
+        freeze_backfill(TARGET, roster_manifest)
+
+
+def test_reuse_same_target_without_sdk_operations(tmp_path):
+    from src.market_facts.etf_adjusted_backfill import SCOPE
+    from src.market_facts.etf_adjusted_plan import window_start
+
+    batch, plan, calendar = fixture(tmp_path, ("159001.SZ",))
+    first = run(batch, plan, calendar, Source())
+    assert first["available_symbols"] == 1
+    roster_plan = {
+        "scope": SCOPE, "target": str(TARGET), "roster_date": str(TARGET),
+        "window_start": str(window_start(TARGET)),
+        "records": [{"provider_symbol": "159001.SZ", "listing_date": "2020-01-02",
+                     "listing_evidence": "https://example.org/listing"}],
+    }
+    source = Source()
+    result = run(tmp_path / "backfill", roster_plan, calendar, source, reuse_batches=[batch])
+    assert result["status"] == "COMPLETE"
+    assert result["coverage"][0]["attempt_count"] == 0
+    assert result["coverage"][0]["reused_from"]["batch"] == str(batch)
+    assert result["reuse_candidates"][0]["status"] == "VERIFIED"
+    assert source.calls == []
+
+
+def test_provider_monthly_quota_stops_without_retry(tmp_path):
+    from longbridge.openapi import ErrorKind, OpenApiException
+
+    class QuotaSource(Source):
+        def bars(self, symbol, start, target):
+            self.calls.append(("history", symbol))
+            raise OpenApiException(ErrorKind.OpenApi, 301607, "fixture-trace", "sensitive message")
+
+    batch, plan, calendar = fixture(tmp_path)
+    source = QuotaSource()
+    result = run(batch, plan, calendar, source)
+    assert source.calls == [("identity", "159001.SZ"), ("history", "159001.SZ")]
+    assert result["run"]["stop_reason"] == "MONTHLY_HISTORY_QUOTA_EXHAUSTED"
+    assert all(row["status"] == result["run"]["stop_reason"] for row in result["coverage"])
+    assert result["coverage"][0]["attempts"][-1]["provider_code"] == 301607
+    assert "sensitive message" not in (batch / "collection_report.json").read_text()

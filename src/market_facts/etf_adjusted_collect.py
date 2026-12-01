@@ -17,11 +17,14 @@ from .etf_adjusted_build import (
 )
 from .calendar import SessionCalendar
 from .etf_adjusted import read_adjusted_manifest
+from .etf_adjusted_backfill import SCOPE, validate_backfill
 from .etf_adjusted_plan import PLAN_VERSION, canonical, validate_plan, window_start
 from .longbridge_source import quote_context
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 SUCCESS = {"FULL", "PARTIAL_LISTING", "GAPPED"}
+MONTHLY_QUOTA_CODE = 301607
+MONTHLY_QUOTA_STOP = "MONTHLY_HISTORY_QUOTA_EXHAUSTED"
 
 
 def write_json(path, data):
@@ -69,14 +72,17 @@ class SDKSource:
 
 class RequestBudget:
     def __init__(self, max_requests, interval, failure_limit, sleep=time.sleep, clock=time.monotonic):
-        if max_requests < 1 or not math.isfinite(interval) or interval < 0 or failure_limit < 1:
+        if max_requests < 0 or not math.isfinite(interval) or interval < 0 or failure_limit < 1:
             raise ValueError("invalid request budget")
         self.limit, self.interval, self.failure_limit = max_requests, interval, failure_limit
         self.sleep, self.clock = sleep, clock
         self.count = self.errors = 0
         self.last = None
+        self.stop_reason = None
 
     def blocked(self):
+        if self.stop_reason:
+            return self.stop_reason
         if self.errors >= self.failure_limit:
             return "CIRCUIT_OPEN"
         if self.count >= self.limit:
@@ -160,11 +166,24 @@ def _capture(batch, entry, phase, request, call, validate, budget, attempts, bac
                           "started_at": clock_now().isoformat(), "status": "STARTED"}
         entry["attempts"].append(attempt_record)
         save()
+        attempt_started = budget.clock()
         try:
             data = call()
         except Exception as exc:
             budget.record(False)
-            attempt_record.update(status="REQUEST_FAILED", error_type=type(exc).__name__)
+            attempt_record.update(status="REQUEST_FAILED", error_type=type(exc).__name__,
+                                  finished_at=clock_now().isoformat(),
+                                  elapsed_seconds=round(budget.clock() - attempt_started, 3))
+            from longbridge.openapi import OpenApiException
+
+            if isinstance(exc, OpenApiException):
+                code = getattr(exc, "code", None)
+                if type(code) is not int:
+                    code = next((arg for arg in exc.args if type(arg) is int), None)
+                if code is not None:
+                    attempt_record["provider_code"] = code
+                if code == MONTHLY_QUOTA_CODE:
+                    budget.stop_reason = MONTHLY_QUOTA_STOP
             save()
             continue
         budget.record(True)
@@ -175,12 +194,14 @@ def _capture(batch, entry, phase, request, call, validate, budget, attempts, bac
                                                                                  allow_nan=False)}]})
         receipt = {"request": request, "response": name, "saved_at": saved_at,
                    "sha256": digest(batch / name)}
-        attempt_record.update(receipt, status="ARCHIVED")
+        attempt_record.update(receipt, status="ARCHIVED", finished_at=saved_at,
+                              elapsed_seconds=round(budget.clock() - attempt_started, 3))
         save()
         try:
             value = validate(receipt)
         except (ValueError, TypeError, KeyError, InvalidOperation, OSError) as exc:
-            attempt_record.update(status="INVALID_RESPONSE", error_type=type(exc).__name__)
+            attempt_record.update(status="INVALID_RESPONSE", error_type=type(exc).__name__,
+                                  failure_reason=str(exc))
             save()
             return None, "INVALID_RESPONSE"
         attempt_record["status"] = "VALIDATED"
@@ -189,10 +210,97 @@ def _capture(batch, entry, phase, request, call, validate, budget, attempts, bac
     return None, budget.blocked() or "RETRIES_EXHAUSTED"
 
 
+def _reuse_candidates(batch, target, calendar_path, candidates):
+    """Index same-target, hash-verified SDK receipts from explicit batches."""
+    indexed = {}
+    audit = []
+    for candidate in map(Path, candidates):
+        check = {"batch": str(candidate), "status": "REJECTED"}
+        audit.append(check)
+        try:
+            manifest_path = candidate / "manifest.json"
+            manifest = read_adjusted_manifest(manifest_path, target)
+            manifest_hash = digest(manifest_path)
+            report = json.loads((candidate / "collection_report.json").read_text())
+            checkpoint = json.loads((candidate / "checkpoint.json").read_text())
+            source_plan = json.loads((candidate / "plan.json").read_text())
+            calendar_hash = digest(calendar_path)
+            if (candidate.resolve() == batch.resolve()
+                    or manifest.get("collection_version") != PLAN_VERSION
+                    or report.get("candidate_manifest") != {"path": "manifest.json", "sha256": manifest_hash}
+                    or checkpoint["signature"] != report["signature"]
+                    or checkpoint["signature"]["plan_sha256"] != hashlib.sha256(canonical(source_plan)).hexdigest()
+                    or checkpoint["signature"]["calendar_sha256"] != calendar_hash
+                    or digest(candidate / "calendar.source.json") != calendar_hash):
+                raise ValueError("candidate target, version, receipt or calendar mismatch")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            check["reason"] = str(exc)
+            continue
+        check.update(status="VERIFIED", manifest_sha256=manifest_hash, symbols=len(manifest["instruments"]))
+        for spec in manifest["instruments"]:
+            symbol = spec["provider_symbol"]
+            entry = checkpoint["records"].get(symbol, {})
+            indexed.setdefault(symbol, []).append((candidate, manifest_hash, spec, entry))
+    return indexed, audit
+
+
+def _reuse_entry(batch, indexed, item, calendar, target, identity_request, history_request):
+    symbol = item["provider_symbol"]
+    receipts = []
+    rejected = []
+    for candidate, manifest_hash, spec, entry in indexed.get(symbol, []):
+        try:
+            if (entry.get("status") not in {"FULL", "PARTIAL_LISTING"}
+                    or spec.get("source_adapter") != "longbridge_sdk"
+                    or spec.get("source_endpoint") != ENDPOINT
+                    or spec.get("listing_date_verified") is not True
+                    or spec.get("listing_date") != item["listing_date"]
+                    or entry["identity"]["request"] != identity_request
+                    or entry["bars"]["request"] != history_request
+                    or spec.get("captures") != [entry["bars"]]):
+                raise ValueError("identity, listing, quality or exact request differs")
+            _identity(candidate, entry["identity"], symbol)
+            result = _bars(candidate, entry["bars"], symbol, calendar,
+                           date.fromisoformat(item["listing_date"]), target)
+            if result[0] != entry["status"]:
+                raise ValueError("archived coverage differs")
+        except (OSError, ValueError, KeyError, TypeError, InvalidOperation) as exc:
+            rejected.append({"batch": str(candidate), "reason": str(exc)})
+            continue
+        receipts.append((candidate, manifest_hash, spec, entry, result))
+    if not receipts:
+        return None, rejected
+    if len({spec["prices_sha256"] for _, _, spec, _, _ in receipts}) != 1:
+        return None, rejected + [{"reason": "candidate price versions disagree"}]
+    candidate, manifest_hash, _, entry, (status, actual, expected, missing) = receipts[0]
+    imported = {"symbol": symbol, "attempts": [], "status": status,
+                "actual_sessions": actual, "expected_sessions": expected, "missing_dates": missing,
+                "reused_from": {"batch": str(candidate), "manifest_sha256": manifest_hash}}
+    for phase in ("identity", "bars"):
+        receipt = entry[phase]
+        payload = candidate.joinpath(receipt["response"]).read_bytes()
+        if hashlib.sha256(payload).hexdigest() != receipt["sha256"]:
+            raise ValueError("reuse source archive changed while importing")
+        destination = batch / receipt["response"]
+        if destination.parent != batch / "raw":
+            raise ValueError("unsupported reuse archive location")
+        atomic_write(destination, lambda stream: stream.write(payload.decode("utf-8")))
+        imported[phase] = receipt
+    return imported, rejected
+
+
 def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts,
-         backoff, failure_limit, sleep, monotonic, clock_now, allow_incomplete):
-    target, instruments = validate_plan(plan)
-    if not plan["complete"] and not allow_incomplete:
+         backoff, failure_limit, sleep, monotonic, clock_now, allow_incomplete, reuse_batches):
+    backfill = plan.get("scope") == SCOPE
+    if backfill:
+        target, instruments, blocked = validate_backfill(plan)
+        missing_slots = {"listing_evidence": len(blocked)}
+    else:
+        target, instruments = validate_plan(plan)
+        blocked = []
+        missing_slots = plan["missing_slots"]
+    complete = not any(missing_slots.values())
+    if not complete and not allow_incomplete:
         raise ValueError("cohort evidence incomplete; explicit partial-pilot opt-in required")
     calendar = SessionCalendar.load(calendar_path)
     if (calendar.exchange != "XSHG" or target not in calendar.days
@@ -228,6 +336,7 @@ def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts
     save()
     budget = RequestBudget(max_requests, interval, failure_limit, sleep, monotonic)
     started = current.isoformat()
+    indexed, reuse_audit = _reuse_candidates(batch, target, calendar_path, reuse_batches)
     for item in instruments:
         symbol = item["provider_symbol"]
         listing = date.fromisoformat(item["listing_date"])
@@ -249,9 +358,17 @@ def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts
             if result[0] != entry["status"]:
                 raise ValueError("cached history quality changed")
             continue
+        if symbol in indexed and not entry["attempts"]:
+            imported, rejected = _reuse_entry(batch, indexed, item, calendar, target,
+                                              identity_request, history_request)
+            if rejected:
+                entry["reuse_rejections"] = rejected
+            if imported is not None:
+                entry.update(imported)
+                save()
+                continue
         if budget.blocked():
             entry["status"] = budget.blocked()
-            save()
             continue
         if "identity" not in entry:
             captured, reason = _capture(
@@ -292,12 +409,17 @@ def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts
                          "actual_sessions": entry.get("actual_sessions"),
                          "expected_sessions": entry.get("expected_sessions"),
                          "missing_dates": entry.get("missing_dates", []),
-                         "attempt_count": len(entry["attempts"])})
+                         "attempt_count": len(entry["attempts"]),
+                         "attempts": [{key: attempt[key] for key in ("phase", "status", "started_at",
+                                       "finished_at", "elapsed_seconds", "error_type", "provider_code", "failure_reason")
+                                       if key in attempt} for attempt in entry["attempts"]],
+                         "reused_from": entry.get("reused_from"),
+                         "reuse_rejections": entry.get("reuse_rejections", [])})
         if entry["status"] in SUCCESS:
             identities.append(_identity(batch, entry["identity"], symbol))
             identity_receipts.append(entry["identity"])
             accepted.append({**item, "captures": [entry["bars"]]})
-    status = ("COMPLETE" if plan["complete"] and len(accepted) == len(instruments)
+    status = ("COMPLETE" if complete and len(accepted) == len(instruments)
               and all(row["status"] != "GAPPED" for row in coverage)
               else "PARTIAL" if accepted else "UNAVAILABLE")
     run = {"started_at": started, "finished_at": clock_now().isoformat(),
@@ -307,10 +429,13 @@ def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts
     save()
     report = {"collection_version": PLAN_VERSION, "candidate_only": True,
               "target": str(target), "signature": signature, "status": status,
-              "planned_slots": sum(plan["quotas"].values()), "evidenced_symbols": len(instruments),
-              "missing_slots": plan["missing_slots"], "available_symbols": len(accepted),
+              "planned_slots": len(plan["records"]) if backfill else sum(plan["quotas"].values()),
+              "evidenced_symbols": len(instruments), "missing_slots": missing_slots, "available_symbols": len(accepted),
               "complete_session_symbols": sum(row["status"] in {"FULL", "PARTIAL_LISTING"} for row in coverage),
-              "coverage": coverage, "run": run, "candidate_manifest": None}
+              "coverage": coverage + blocked, "run": run, "candidate_manifest": None}
+    if backfill:
+        report.update(scope=SCOPE, roster_date=plan["roster_date"], runs=state["runs"],
+                      reuse_candidates=reuse_audit)
     # Never advertise an earlier candidate as the output of a failed rebuild.
     write_json(batch / "collection_report.json", {**report, "status": "BUILD_PENDING"})
     if accepted:
@@ -337,7 +462,7 @@ def _run(batch, plan, calendar_path, source, *, max_requests, interval, attempts
 
 def collect(batch, plan, calendar_path, source, *, max_requests=80, interval=1.0, attempts=3,
             backoff=2.0, failure_limit=3, sleep=time.sleep, monotonic=time.monotonic,
-            clock_now=now, allow_incomplete=False):
+            clock_now=now, allow_incomplete=False, reuse_batches=()):
     """Serial, per-run bounded requests. Resume the same frozen plan and calendar."""
     batch = Path(batch)
     batch.mkdir(parents=True, exist_ok=True)
@@ -348,4 +473,5 @@ def collect(batch, plan, calendar_path, source, *, max_requests=80, interval=1.0
             raise ValueError("pilot run is already locked") from exc
         return _run(batch, plan, Path(calendar_path), source, max_requests=max_requests,
                     interval=interval, attempts=attempts, backoff=backoff, failure_limit=failure_limit,
-                    sleep=sleep, monotonic=monotonic, clock_now=clock_now, allow_incomplete=allow_incomplete)
+                    sleep=sleep, monotonic=monotonic, clock_now=clock_now, allow_incomplete=allow_incomplete,
+                    reuse_batches=reuse_batches)
