@@ -1,0 +1,49 @@
+[
+  {
+    "benchmark_id": "CSI:000510",
+    "methodology_revision": "20261130-v1",
+    "functional_category": "broad_market",
+    "functional_subcategory": "综合宽基",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "从各行业选取 500 只具代表性且流动性较好的证券，构建跨行业市值基准。"
+  },
+  {
+    "benchmark_id": "CSI:000852",
+    "methodology_revision": "20261130-v1",
+    "functional_category": "broad_market",
+    "functional_subcategory": "小盘",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "从中证800之外筛选规模偏小、流动性较好的 1,000 只证券。"
+  },
+  {
+    "benchmark_id": "NASDAQ:NDX",
+    "methodology_revision": "20261130-v1",
+    "functional_category": "broad_market",
+    "functional_subcategory": "美国宽基",
+    "functional_tags": [
+      "科技偏重"
+    ],
+    "classification_version": "FAF V1.3",
+    "reason": "按市值筛选纳斯达克上市的大型非金融企业，跨多个行业。"
+  },
+  {
+    "benchmark_id": "HSIL:HSIII",
+    "methodology_revision": "20261130-v1",
+    "functional_category": "technology",
+    "functional_subcategory": "数字经济与互联网",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "从恒生综合指数范围内识别符合指定互联网及资讯科技业务分类的香港上市公司。"
+  },
+  {
+    "benchmark_id": "CNI:399441",
+    "methodology_revision": "20261130-v1",
+    "functional_category": "sector",
+    "functional_subcategory": "生物医药",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "按生物医药行业范围、市值与流动性筛选，覆盖行业整体。"
+  }
+]

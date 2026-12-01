@@ -130,6 +130,30 @@ def basket_entry() -> dict:
     }
 
 
+def etf_volume_entry() -> dict:
+    candidate = CATALOG.with_name("etf_volume_watch.html")
+    report = candidate if candidate.is_file() else None
+    data_date = None
+    if report:
+        title = re.search(r"<title>百万手 ETF 均线观察 · (\d{4}-\d{2}-\d{2})</title>",
+                          report.read_text(encoding="utf-8"))
+        if title:
+            data_date = title.group(1)
+    return {
+        "id": "etf-volume-watch",
+        "title": "百万手 ETF 均线观察",
+        "subtitle": "FAF 候选分类 · MA200 偏离率",
+        "kind": "专题研究",
+        "description": "查看 258 只固定样本的收盘价、均线和偏离率，按 FAF 功能类别浏览。",
+        "thumbnail": "etf",
+        "report": report,
+        "data_date": data_date,
+        "updated": modified_label(report) if report else None,
+        "updated_at": modified_time(report),
+        "command": ".venv/bin/python -m scripts.exploration.etf_volume_watch --date YYYY-MM-DD",
+    }
+
+
 def ic500_entry() -> dict:
     report = ROOT / "data/audits/ic500_trend/ic500_trend_full.html"
     data_date = None
@@ -266,6 +290,16 @@ def az_position_entry() -> dict:
 
 
 def thumbnail(kind: str) -> str:
+    if kind == "etf":
+        return '''<svg viewBox="0 0 640 260" role="img" aria-label="ETF 分类表格示意">
+          <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
+          <rect x="48" y="28" width="96" height="28" rx="6" fill="#7ECDEB"/>
+          <path d="M160 42h96m16 0h96m16 0h96m16 0h96" stroke="#DDEFF8" stroke-width="28"/>
+          <rect x="48" y="70" width="544" height="160" rx="8" fill="#FFF" stroke="#E4EDF2" stroke-width="2"/>
+          <path d="M48 110h544M48 150h544M48 190h544M230 70v160M412 70v160" stroke="#E4EDF2" stroke-width="2"/>
+          <path d="M70 90h96m88 0h64m114 0h108" stroke="#174A7C" stroke-width="7" stroke-linecap="round"/>
+          <path d="M432 130h126m-126 40h90m-90 40h54" stroke="#2D8BBF" stroke-width="7" stroke-linecap="round"/>
+        </svg>'''
     if kind == "channel":
         return '''<svg viewBox="0 0 640 260" role="img" aria-label="指数价格轨道图预览">
           <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
@@ -473,6 +507,7 @@ def main() -> None:
         holdings_entry(),
         az_position_entry(),
         csi500_entry(),
+        etf_volume_entry(),
         basket_entry(),
         ic500_entry(),
         ashape_entry(),

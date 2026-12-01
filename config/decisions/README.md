@@ -9,4 +9,6 @@
 - [2026-11-25 业务职责收敛](20261125-business-scope-retirement.md)：定位为金融数据资产与专题研究平台；ETF 策略链、SW RPS 运行链与 Basket legacy 退役，数据资产保留。
 - [原候选架构与可行性思考](archive/20261016_market_data_feasibility.md)：已被正式决策替代，不是运行规则。
 
+待实施评审的提案见 [ETF 数据底座 V2 计划](20261130-etf-data-foundation-v2.md)，涵盖市场名册、Longbridge 日常交叉验证及行情补采准入。
+
 工程模块、命令、存储路径和测试说明放在 `docs/`；数据存储架构从 `data/README.md`进入。决策记录不会被机器配置loader当作参数读取。

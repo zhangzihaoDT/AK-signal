@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "metrics": {
+    "total_return": 0.026503833747429262,
+    "cagr": 2.915422303992227,
+    "annualized_volatility": 0.08845606249526211,
+    "sharpe_ratio": 18.7246460598068,
+    "sortino_ratio": null,
+    "max_drawdown": 0.0,
+    "calmar_ratio": null,
+    "beta": 0.3416691300055169,
+    "correlation": 0.7679692210779682
+  },
+  "metadata": {
+    "benchmark": "HS300",
+    "weights": {
+      "ETF_A": 0.6,
+      "ETF_B": 0.4
+    },
+    "rebalance": "daily",
+    "requested_start": null,
+    "requested_end": null,
+    "start": "2026-11-23",
+    "end": "2026-11-30",
+    "calendar_days": 7,
+    "observations": 4,
+    "input_price_rows": 5,
+    "aligned_price_rows": 5,
+    "dropped_price_rows": 0,
+    "missing_counts": {
+      "ETF_A": 0,
+      "ETF_B": 0,
+      "HS300": 0
+    },
+    "missing_policy": "error",
+    "periods_per_year": 252,
+    "risk_free_rate": 0.0,
+    "target_return": 0.0,
+    "cagr_day_basis": 365.25,
+    "costs_included": false,
+    "warnings": [
+      "Less than one trading year; annualized metrics are extrapolations.",
+      "No calendar completeness, FX, distribution or session-close timing validation; verify inputs upstream."
+    ],
+    "undefined_metrics": [
+      "sortino_ratio",
+      "calmar_ratio"
+    ]
+  }
+}

@@ -10,6 +10,14 @@ __pycache__/
 
 data/*
 !data/README.md
+!data/reference/
+data/reference/*
+!data/reference/etf_universe/
+data/reference/etf_universe/*
+!data/reference/etf_universe/longbridge_candidate_v1.0/
+data/reference/etf_universe/longbridge_candidate_v1.0/*
+!data/reference/etf_universe/longbridge_candidate_v1.0/longbridge_etf_candidates_1824.csv
+!data/reference/etf_universe/longbridge_candidate_v1.0/manifest.json
 outputs/
 outputs
 .outputs-*

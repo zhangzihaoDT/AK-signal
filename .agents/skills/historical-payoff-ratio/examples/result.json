@@ -1,0 +1,76 @@
+{
+  "engine_version": "1.4",
+  "requested_as_of": "2025-02-28",
+  "lookback_years": 2,
+  "summary": {
+    "total": 1,
+    "calculable": 1,
+    "finite_hpr": 1,
+    "ranked": 1,
+    "data_quality_counts": {
+      "FULL": 0,
+      "PARTIAL": 1,
+      "TRUNCATED": 0,
+      "GAPPED": 0,
+      "UNVERIFIED": 0,
+      "UNAVAILABLE": 0,
+      "INVALID_DATA": 0
+    },
+    "calculation_status_counts": {
+      "OK": 1,
+      "AT_HIGH": 0,
+      "AT_LOW": 0,
+      "FLAT_RANGE": 0,
+      "STALE": 0,
+      "INVALID_DATA": 0,
+      "UNAVAILABLE": 0
+    }
+  },
+  "results": [
+    {
+      "algorithm_version": "1.4",
+      "symbol": "EXAMPLE_ETF",
+      "requested_as_of": "2025-02-28",
+      "as_of": "2025-02-28",
+      "lookback_years": 2,
+      "window_start": "2023-02-28",
+      "window_end": "2025-02-28",
+      "effective_window_start": "2024-03-01",
+      "effective_window_end": "2025-02-28",
+      "effective_lookback_days": 365,
+      "effective_lookback_years": 0.9966,
+      "series_mode": "etf",
+      "price_basis": "adjusted_etf_close",
+      "source": "synthetic_fixture",
+      "source_endpoint": "fixture_csv",
+      "adjustment_method": "qfq",
+      "listing_date": "2024-03-01",
+      "listing_date_verified": true,
+      "source_window_start": "2023-02-28",
+      "history_start_reason": "listing",
+      "first_observed_date": "2024-03-01",
+      "last_observed_date": "2025-02-28",
+      "n_observations": 3,
+      "expected_observations": 3,
+      "missing_observations": 0,
+      "missing_dates": [],
+      "point_in_time_verified": true,
+      "current_close": 120.0,
+      "window_high": 200.0,
+      "window_high_date": "2024-06-03",
+      "window_low": 100.0,
+      "window_low_date": "2024-03-01",
+      "hpr": 4.0,
+      "calculation_status": "OK",
+      "data_quality_status": "PARTIAL",
+      "data_quality_flags": [
+        "SHORTER_HISTORY_CONFIRMED_BY_LISTING_DATE"
+      ],
+      "comparison_group": null,
+      "rank": 1,
+      "warnings": [
+        "history window shortened by declared listing date"
+      ]
+    }
+  ]
+}

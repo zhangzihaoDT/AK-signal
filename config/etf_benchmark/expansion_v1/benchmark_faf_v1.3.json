@@ -1,0 +1,235 @@
+[
+  {
+    "benchmark_id": "CSI:000510",
+    "methodology_revision": "20261130-v1",
+    "functional_category": "broad_market",
+    "functional_subcategory": "综合宽基",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "从各行业选取 500 只具代表性且流动性较好的证券，构建跨行业市值基准。"
+  },
+  {
+    "benchmark_id": "CSI:000852",
+    "methodology_revision": "20261130-v1",
+    "functional_category": "broad_market",
+    "functional_subcategory": "小盘",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "从中证800之外筛选规模偏小、流动性较好的 1,000 只证券。"
+  },
+  {
+    "benchmark_id": "NASDAQ:NDX",
+    "methodology_revision": "20261130-v1",
+    "functional_category": "broad_market",
+    "functional_subcategory": "美国宽基",
+    "functional_tags": [
+      "科技偏重"
+    ],
+    "classification_version": "FAF V1.3",
+    "reason": "按市值筛选纳斯达克上市的大型非金融企业，跨多个行业。"
+  },
+  {
+    "benchmark_id": "HSIL:HSIII",
+    "methodology_revision": "20261130-v1",
+    "functional_category": "technology",
+    "functional_subcategory": "数字经济与互联网",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "从恒生综合指数范围内识别符合指定互联网及资讯科技业务分类的香港上市公司。"
+  },
+  {
+    "benchmark_id": "CNI:399441",
+    "methodology_revision": "20261130-v1",
+    "functional_category": "sector",
+    "functional_subcategory": "生物医药",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "按生物医药行业范围、市值与流动性筛选，覆盖行业整体。"
+  },
+  {
+    "benchmark_id": "CNI:399266",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "technology",
+    "functional_subcategory": "新能源科技",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "创业板新能源及新能源汽车选样，并考察研发强度、营收增长、流动性及市值。"
+  },
+  {
+    "benchmark_id": "SPDJI:SPSIOP",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "commodities",
+    "functional_subcategory": "能源",
+    "functional_tags": [
+      "资源企业权益"
+    ],
+    "classification_version": "FAF V1.3",
+    "reason": "从美国股票中选取油气勘探及生产等行业公司，使用修正等权。"
+  },
+  {
+    "benchmark_id": "CSI:930604",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "technology",
+    "functional_subcategory": "数字经济与互联网",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "从香港及其他海外交易所选取30只中国互联网企业证券。"
+  },
+  {
+    "benchmark_id": "CNI:987008",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "technology",
+    "functional_subcategory": "综合科技",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "考察市值、研发投入和营收增速，选取30只港股通科技龙头。"
+  },
+  {
+    "benchmark_id": "CNI:980030",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "technology",
+    "functional_subcategory": "消费电子",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "选取业务涉及消费电子产业的代表性上市公司。"
+  },
+  {
+    "benchmark_id": "CSI:931643",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "technology",
+    "functional_subcategory": "综合科技",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "选取科创板及创业板市值较大的50只新兴产业公司。"
+  },
+  {
+    "benchmark_id": "NIKKEI:NKY",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "broad_market",
+    "functional_subcategory": "国际宽基",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "选自东京证券交易所Prime市场的225只股票，采用价格加权。"
+  },
+  {
+    "benchmark_id": "HSIL:HSI",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "broad_market",
+    "functional_subcategory": "港股宽基",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "按资格、流动性、规模与行业代表性筛选及调整权重。"
+  },
+  {
+    "benchmark_id": "SSE:000001",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "broad_market",
+    "functional_subcategory": "综合宽基",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "覆盖上交所符合资格股票及存托凭证。最新修订增加单样本权重上限并调整风险警示剔除时点。"
+  },
+  {
+    "benchmark_id": "CSI:931052",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "multi_strategy",
+    "functional_subcategory": "价值",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "根据价值增长潜力、盈利能力及较低估值选择100只证券。"
+  },
+  {
+    "benchmark_id": "CSI:399967",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "sector",
+    "functional_subcategory": "军工国防",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "覆盖主营业务与军工相关的集团控股公司和其他军工代表性公司。"
+  },
+  {
+    "benchmark_id": "CSI:399973",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "sector",
+    "functional_subcategory": "军工国防",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "按军工集团归属、国防设备业务或实际合同资格筛选国防产业公司。"
+  },
+  {
+    "benchmark_id": "CSI:931066",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "sector",
+    "functional_subcategory": "军工国防",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "从军工产品与服务业务公司中选取30只代表性证券。"
+  },
+  {
+    "benchmark_id": "CSI:930709",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "sector",
+    "functional_subcategory": "证券",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "选取证券投资主题上市公司，主要敞口为港股证券行业权益。"
+  },
+  {
+    "benchmark_id": "HSIL:HSSCT",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "technology",
+    "functional_subcategory": "港股科技",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "覆盖港股通可交易的香港上市中国内地科技企业。"
+  },
+  {
+    "benchmark_id": "SPDJI:DJI",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "broad_market",
+    "functional_subcategory": "美国宽基",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "筛选30只具代表性的美国蓝筹股，采用股价加权。"
+  },
+  {
+    "benchmark_id": "SPDJI:SPX",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "broad_market",
+    "functional_subcategory": "美国宽基",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "代表美国大盘股的约500家公司，按自由流通市值加权。"
+  },
+  {
+    "benchmark_id": "SPDJI:SPAHLVHT",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "cash_flow",
+    "functional_subcategory": "红利低波",
+    "functional_tags": [
+      "低波因子"
+    ],
+    "classification_version": "FAF V1.3",
+    "reason": "在合资格港股通股票中按高股息和低波动筛选。"
+  },
+  {
+    "benchmark_id": "CSI:950180",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "technology",
+    "functional_subcategory": "人工智能",
+    "functional_tags": [],
+    "classification_version": "FAF V1.3",
+    "reason": "选择业务覆盖人工智能基础资源、技术与应用的30只规模较大股票。"
+  },
+  {
+    "benchmark_id": "SHFE:IMCI",
+    "methodology_revision": "20261130-expansion-v1",
+    "functional_category": "commodities",
+    "functional_subcategory": "工业金属",
+    "functional_tags": [
+      "直接商品"
+    ],
+    "classification_version": "FAF V1.3",
+    "reason": "期货合约直接敞口。"
+  }
+]

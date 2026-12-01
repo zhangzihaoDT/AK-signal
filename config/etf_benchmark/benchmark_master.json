@@ -1,0 +1,98 @@
+[
+  {
+    "benchmark_id": "CSI:000510",
+    "index_provider": "中证指数",
+    "index_code": "000510",
+    "index_name": "中证A500指数",
+    "documented_names": [
+      "中证A500指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "从各行业选取 500 只具代表性且流动性较好的证券，构建跨行业市值基准。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/000510_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数概述及样本选取方法",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-v1"
+  },
+  {
+    "benchmark_id": "CSI:000852",
+    "index_provider": "中证指数",
+    "index_code": "000852",
+    "index_name": "中证1000指数",
+    "documented_names": [
+      "中证1000指数"
+    ],
+    "alternate_codes": [
+      "399852"
+    ],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "从中证800之外筛选规模偏小、流动性较好的 1,000 只证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208175402-000852_Index_Methodology_cn.pdf",
+    "methodology_locator": "第 1 页，名称及代码、样本选取方法（V1.1）",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-v1"
+  },
+  {
+    "benchmark_id": "NASDAQ:NDX",
+    "index_provider": "Nasdaq",
+    "index_code": "NDX",
+    "index_name": "纳斯达克100指数",
+    "documented_names": [
+      "纳斯达克100指数",
+      "纳斯达克100",
+      "Nasdaq-100 Index"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "纳斯达克上市非金融股票",
+    "methodology_summary": "按市值筛选纳斯达克上市的大型非金融企业，跨多个行业。",
+    "methodology_source": "https://indexes.nasdaq.com/index/Overview/NDX",
+    "methodology_locator": "Index Description",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-v1"
+  },
+  {
+    "benchmark_id": "HSIL:HSIII",
+    "index_provider": "恒生指数公司",
+    "index_code": "HSIII",
+    "index_name": "恒生互联网科技业指数",
+    "documented_names": [
+      "恒生互联网科技业指数",
+      "恒生互聯網科技業指數",
+      "Hang Seng Internet & Information Technology Index"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "香港上市股票",
+    "methodology_summary": "从恒生综合指数范围内识别符合指定互联网及资讯科技业务分类的香港上市公司。",
+    "methodology_source": "https://www.hsi.com.hk/content/dam/wpb/hsil/index/methodologies/en_hk/hsiii/IM_hsiii.pdf",
+    "methodology_locator": "第 1–2 页，Objective、Universe、Sector Requirements",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-v1"
+  },
+  {
+    "benchmark_id": "CNI:399441",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "399441",
+    "index_name": "国证生物医药指数",
+    "documented_names": [
+      "国证生物医药指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深北股票及红筹存托凭证",
+    "methodology_summary": "按生物医药行业范围、市值与流动性筛选，覆盖行业整体。",
+    "methodology_source": "https://www.cnindex.com.cn/docs/gz_399441.pdf",
+    "methodology_locator": "第 1–2 页，代码、选样空间及选样方法",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-v1"
+  }
+]

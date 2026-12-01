@@ -1,0 +1,599 @@
+{
+  "中证全指": {
+    "canonical": "中证全指",
+    "category": "broad_market",
+    "id": "P5.01",
+    "subcategory": "全市场"
+  },
+  "国证A指": {
+    "canonical": "国证A指",
+    "category": "broad_market",
+    "id": "P5.01",
+    "subcategory": "全市场"
+  },
+  "万得全A": {
+    "canonical": "万得全A",
+    "category": "broad_market",
+    "id": "P5.01",
+    "subcategory": "全市场"
+  },
+  "MSCI中国A股": {
+    "canonical": "MSCI中国A股",
+    "category": "broad_market",
+    "id": "P5.01",
+    "subcategory": "全市场"
+  },
+  "上证50": {
+    "canonical": "上证50",
+    "category": "broad_market",
+    "id": "P5.02",
+    "subcategory": "超大盘"
+  },
+  "中证A50": {
+    "canonical": "中证A50",
+    "category": "broad_market",
+    "id": "P5.02",
+    "subcategory": "超大盘"
+  },
+  "MSCI A50互联互通": {
+    "canonical": "MSCI A50互联互通",
+    "category": "broad_market",
+    "id": "P5.02",
+    "subcategory": "超大盘"
+  },
+  "MSCI中国A50互联互通": {
+    "canonical": "MSCI中国A50互联互通",
+    "category": "broad_market",
+    "id": "P5.02",
+    "subcategory": "超大盘"
+  },
+  "沪深300": {
+    "canonical": "沪深300",
+    "category": "broad_market",
+    "id": "P5.03",
+    "subcategory": "大盘"
+  },
+  "中证100": {
+    "canonical": "中证100",
+    "category": "broad_market",
+    "id": "P5.03",
+    "subcategory": "大盘"
+  },
+  "中证A100": {
+    "canonical": "中证A100",
+    "category": "broad_market",
+    "id": "P5.03",
+    "subcategory": "大盘"
+  },
+  "CSI 300": {
+    "canonical": "沪深300",
+    "category": "broad_market",
+    "id": "P5.03",
+    "subcategory": "大盘"
+  },
+  "中证A500": {
+    "canonical": "中证A500",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "中证800": {
+    "canonical": "中证800",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "中证A股": {
+    "canonical": "中证A股",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "上证180": {
+    "canonical": "上证180",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "深证100": {
+    "canonical": "深证100",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "深证成指": {
+    "canonical": "深证成指",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "CSI A500": {
+    "canonical": "中证A500",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "CSI 800": {
+    "canonical": "中证800",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "中证500": {
+    "canonical": "中证500",
+    "category": "broad_market",
+    "id": "P5.05",
+    "subcategory": "中盘"
+  },
+  "CSI 500": {
+    "canonical": "中证500",
+    "category": "broad_market",
+    "id": "P5.05",
+    "subcategory": "中盘"
+  },
+  "中证1000": {
+    "canonical": "中证1000",
+    "category": "broad_market",
+    "id": "P5.06",
+    "subcategory": "小盘"
+  },
+  "CSI 1000": {
+    "canonical": "中证1000",
+    "category": "broad_market",
+    "id": "P5.06",
+    "subcategory": "小盘"
+  },
+  "中证2000": {
+    "canonical": "中证2000",
+    "category": "broad_market",
+    "id": "P5.07",
+    "subcategory": "微盘"
+  },
+  "国证2000": {
+    "canonical": "国证2000",
+    "category": "broad_market",
+    "id": "P5.07",
+    "subcategory": "微盘"
+  },
+  "CSI 2000": {
+    "canonical": "中证2000",
+    "category": "broad_market",
+    "id": "P5.07",
+    "subcategory": "微盘"
+  },
+  "创业板指": {
+    "canonical": "创业板指",
+    "category": "broad_market",
+    "id": "P5.08",
+    "subcategory": "创业板宽基",
+    "tags": [
+      "成长偏重"
+    ]
+  },
+  "创业板指数": {
+    "canonical": "创业板指",
+    "category": "broad_market",
+    "id": "P5.08",
+    "subcategory": "创业板宽基",
+    "tags": [
+      "成长偏重"
+    ]
+  },
+  "创业板50": {
+    "canonical": "创业板50",
+    "category": "broad_market",
+    "id": "P5.08",
+    "subcategory": "创业板宽基",
+    "tags": [
+      "成长偏重"
+    ]
+  },
+  "创业板综指": {
+    "canonical": "创业板综指",
+    "category": "broad_market",
+    "id": "P5.08",
+    "subcategory": "创业板宽基",
+    "tags": [
+      "成长偏重"
+    ]
+  },
+  "创业板": {
+    "canonical": "创业板指",
+    "category": "broad_market",
+    "id": "P5.08",
+    "subcategory": "创业板宽基",
+    "tags": [
+      "成长偏重"
+    ]
+  },
+  "恒生指数": {
+    "canonical": "恒生指数",
+    "category": "broad_market",
+    "id": "P5.09",
+    "subcategory": "港股宽基"
+  },
+  "恒生中国企业指数": {
+    "canonical": "恒生中国企业指数",
+    "category": "broad_market",
+    "id": "P5.09",
+    "subcategory": "港股宽基"
+  },
+  "恒生国企指数": {
+    "canonical": "恒生中国企业指数",
+    "category": "broad_market",
+    "id": "P5.09",
+    "subcategory": "港股宽基"
+  },
+  "恒生国企": {
+    "canonical": "恒生中国企业指数",
+    "category": "broad_market",
+    "id": "P5.09",
+    "subcategory": "港股宽基"
+  },
+  "Hang Seng Index": {
+    "canonical": "恒生指数",
+    "category": "broad_market",
+    "id": "P5.09",
+    "subcategory": "港股宽基"
+  },
+  "Hang Seng China Enterprises Index": {
+    "canonical": "恒生中国企业指数",
+    "category": "broad_market",
+    "id": "P5.09",
+    "subcategory": "港股宽基"
+  },
+  "标普500": {
+    "canonical": "标普500",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "道琼斯工业平均指数": {
+    "canonical": "道琼斯工业平均指数",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "纳斯达克100": {
+    "canonical": "纳斯达克100",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "S&P 500": {
+    "canonical": "标普500",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "Nasdaq 100": {
+    "canonical": "纳斯达克100",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "Nasdaq-100": {
+    "canonical": "纳斯达克100",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "Dow Jones Industrial Average": {
+    "canonical": "道琼斯工业平均指数",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "日经225": {
+    "canonical": "日经225",
+    "category": "broad_market",
+    "id": "P5.11",
+    "subcategory": "国际宽基"
+  },
+  "德国DAX": {
+    "canonical": "德国DAX",
+    "category": "broad_market",
+    "id": "P5.11",
+    "subcategory": "国际宽基"
+  },
+  "法国CAC40": {
+    "canonical": "法国CAC40",
+    "category": "broad_market",
+    "id": "P5.11",
+    "subcategory": "国际宽基"
+  },
+  "英国富时100": {
+    "canonical": "英国富时100",
+    "category": "broad_market",
+    "id": "P5.11",
+    "subcategory": "国际宽基"
+  },
+  "Nikkei 225": {
+    "canonical": "Nikkei 225",
+    "category": "broad_market",
+    "id": "P5.11",
+    "subcategory": "国际宽基"
+  },
+  "DAX": {
+    "canonical": "DAX",
+    "category": "broad_market",
+    "id": "P5.11",
+    "subcategory": "国际宽基"
+  },
+  "CAC 40": {
+    "canonical": "CAC 40",
+    "category": "broad_market",
+    "id": "P5.11",
+    "subcategory": "国际宽基"
+  },
+  "FTSE 100": {
+    "canonical": "FTSE 100",
+    "category": "broad_market",
+    "id": "P5.11",
+    "subcategory": "国际宽基"
+  },
+  "MSCI全球": {
+    "canonical": "MSCI全球",
+    "category": "broad_market",
+    "id": "P5.12",
+    "subcategory": "全球宽基"
+  },
+  "MSCI发达市场": {
+    "canonical": "MSCI发达市场",
+    "category": "broad_market",
+    "id": "P5.12",
+    "subcategory": "全球宽基"
+  },
+  "MSCI World": {
+    "canonical": "MSCI World",
+    "category": "broad_market",
+    "id": "P5.12",
+    "subcategory": "全球宽基"
+  },
+  "MSCI ACWI": {
+    "canonical": "MSCI ACWI",
+    "category": "broad_market",
+    "id": "P5.12",
+    "subcategory": "全球宽基"
+  },
+  "MSCI新兴市场": {
+    "canonical": "MSCI新兴市场",
+    "category": "broad_market",
+    "id": "P5.12",
+    "subcategory": "全球宽基"
+  },
+  "纳指": {
+    "canonical": "纳斯达克100",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "纳指100": {
+    "canonical": "纳斯达克100",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "纳斯达克": {
+    "canonical": "纳斯达克100",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "NASDAQ100": {
+    "canonical": "纳斯达克100",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "NDX": {
+    "canonical": "纳斯达克100",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "道琼斯": {
+    "canonical": "道琼斯工业平均指数",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "道指": {
+    "canonical": "道琼斯工业平均指数",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "DJIA": {
+    "canonical": "道琼斯工业平均指数",
+    "category": "broad_market",
+    "id": "P5.10",
+    "subcategory": "美国宽基"
+  },
+  "日经": {
+    "canonical": "日经225",
+    "category": "broad_market",
+    "id": "P5.11",
+    "subcategory": "国际宽基"
+  },
+  "Nikkei225": {
+    "canonical": "日经225",
+    "category": "broad_market",
+    "id": "P5.11",
+    "subcategory": "国际宽基"
+  },
+  "恒生": {
+    "canonical": "恒生指数",
+    "category": "broad_market",
+    "id": "P5.09",
+    "subcategory": "港股宽基"
+  },
+  "恒指": {
+    "canonical": "恒生指数",
+    "category": "broad_market",
+    "id": "P5.09",
+    "subcategory": "港股宽基"
+  },
+  "HSI": {
+    "canonical": "恒生指数",
+    "category": "broad_market",
+    "id": "P5.09",
+    "subcategory": "港股宽基"
+  },
+  "上证综合指数": {
+    "canonical": "上证综合指数",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "上证综指": {
+    "canonical": "上证综合指数",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "上证综合": {
+    "canonical": "上证综合指数",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "综指": {
+    "canonical": "上证综合指数",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "A500": {
+    "canonical": "中证A500",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "A500E": {
+    "canonical": "中证A500",
+    "category": "broad_market",
+    "id": "P5.04",
+    "subcategory": "综合宽基"
+  },
+  "中证科创创业50": {
+    "category": "technology",
+    "id": "P6.10",
+    "canonical": "中证科创创业50"
+  },
+  "科创创业": {
+    "category": "technology",
+    "id": "P6.10",
+    "canonical": "中证科创创业50"
+  },
+  "科创创业50": {
+    "category": "technology",
+    "id": "P6.10",
+    "canonical": "中证科创创业50"
+  },
+  "双创50": {
+    "category": "technology",
+    "id": "P6.10",
+    "canonical": "中证科创创业50"
+  },
+  "科创板人工智能": {
+    "category": "technology",
+    "id": "P6.01",
+    "canonical": "科创板人工智能"
+  },
+  "科创智能": {
+    "category": "technology",
+    "id": "P6.01",
+    "canonical": "科创板人工智能"
+  },
+  "科创AI": {
+    "category": "technology",
+    "id": "P6.01",
+    "canonical": "科创板人工智能"
+  },
+  "上证科创板人工智能": {
+    "category": "technology",
+    "id": "P6.01",
+    "canonical": "科创板人工智能"
+  },
+  "科创板新材料": {
+    "category": "technology",
+    "id": "P6.13",
+    "canonical": "科创板新材料"
+  },
+  "科创新材": {
+    "category": "technology",
+    "id": "P6.13",
+    "canonical": "科创板新材料"
+  },
+  "上证科创板新材料": {
+    "category": "technology",
+    "id": "P6.13",
+    "canonical": "科创板新材料"
+  },
+  "中证海外中国互联网30": {
+    "category": "technology",
+    "id": "P6.04",
+    "canonical": "中证海外中国互联网30"
+  },
+  "中概互联": {
+    "category": "technology",
+    "id": "P6.04",
+    "canonical": "中证海外中国互联网30"
+  },
+  "中国互联网": {
+    "category": "technology",
+    "id": "P6.04",
+    "canonical": "中证海外中国互联网30"
+  },
+  "海外中国互联网": {
+    "category": "technology",
+    "id": "P6.04",
+    "canonical": "中证海外中国互联网30"
+  },
+  "中国互联网30": {
+    "category": "technology",
+    "id": "P6.04",
+    "canonical": "中证海外中国互联网30"
+  },
+  "标普石油天然气勘探及生产精选行业": {
+    "category": "commodities",
+    "id": "P7.03",
+    "canonical": "标普石油天然气勘探及生产精选行业"
+  },
+  "油气": {
+    "category": "commodities",
+    "id": "P7.03",
+    "canonical": "标普石油天然气勘探及生产精选行业"
+  },
+  "标普油气": {
+    "category": "commodities",
+    "id": "P7.03",
+    "canonical": "标普石油天然气勘探及生产精选行业"
+  },
+  "标普石油天然气上游股票": {
+    "category": "commodities",
+    "id": "P7.03",
+    "canonical": "标普石油天然气勘探及生产精选行业"
+  },
+  "标普石油天然气勘探及生产精选行业指数": {
+    "category": "commodities",
+    "id": "P7.03",
+    "canonical": "标普石油天然气勘探及生产精选行业"
+  },
+  "中证国信价值": {
+    "category": "multi_strategy",
+    "id": "P4.01",
+    "canonical": "中证国信价值"
+  },
+  "国信价值": {
+    "category": "multi_strategy",
+    "id": "P4.01",
+    "canonical": "中证国信价值"
+  },
+  "中证价值": {
+    "category": "multi_strategy",
+    "id": "P4.01",
+    "canonical": "中证国信价值"
+  }
+}

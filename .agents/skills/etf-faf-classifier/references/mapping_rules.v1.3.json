@@ -1,0 +1,480 @@
+{
+  "version": "FAF V1.3",
+  "categories": {
+    "cash_flow": "现金流",
+    "technology": "科技",
+    "multi_strategy": "多策略",
+    "interest_rate_hedge": "利率对冲",
+    "commodities": "商品",
+    "broad_market": "宽基",
+    "sector": "行业"
+  },
+  "rules": [
+    {
+      "id": "P1a.01",
+      "category": "commodities",
+      "subcategory": "贵金属",
+      "pattern": "黄金(?:现货|实物|ETF|交易型)|上海金|白银期货|gold bullion|physical gold",
+      "exclude": "黄金股|黄金产业|黄金股票|gold miner",
+      "exposure_type": "commodity_direct"
+    },
+    {
+      "id": "P1a.02",
+      "category": "commodities",
+      "subcategory": "工业金属",
+      "pattern": "有色金属期货|铜期货|铝期货|industrial metals futures|有色期货",
+      "exposure_type": "commodity_direct"
+    },
+    {
+      "id": "P1a.03",
+      "category": "commodities",
+      "subcategory": "能源",
+      "pattern": "原油期货|天然气期货|oil futures|natural gas futures",
+      "exposure_type": "commodity_direct"
+    },
+    {
+      "id": "P1a.04",
+      "category": "commodities",
+      "subcategory": "农产品",
+      "pattern": "豆粕期货|农产品期货|粮食期货|soybean meal futures|豆粕(?:ETF|交易型)|大商所豆粕",
+      "exposure_type": "commodity_direct"
+    },
+    {
+      "id": "P1a.05",
+      "category": "commodities",
+      "subcategory": "化工资源",
+      "pattern": "能源化工期货|化工期货|能化ETF|能源化工ETF|易盛郑商所能源化工",
+      "exposure_type": "commodity_direct"
+    },
+    {
+      "id": "P1a.06",
+      "category": "commodities",
+      "subcategory": "综合商品",
+      "pattern": "商品期货|大宗商品期货|commodity futures",
+      "exposure_type": "commodity_direct"
+    },
+    {
+      "id": "P1b.01",
+      "category": "interest_rate_hedge",
+      "subcategory": "可转债",
+      "pattern": "可转债|转债|可转换债券|convertible bond",
+      "tags": [
+        "权益敏感性"
+      ]
+    },
+    {
+      "id": "P1b.02",
+      "category": "interest_rate_hedge",
+      "subcategory": "现金管理",
+      "pattern": "货币基金|货币市场|货币ETF|交易型货币|现金管理|华宝添益|money market",
+      "tags": [
+        "流动性管理"
+      ]
+    },
+    {
+      "id": "P1b.03",
+      "category": "interest_rate_hedge",
+      "subcategory": "超长久期",
+      "pattern": "30年(?:期)?国债|超长期国债|30.year treasury",
+      "tags": [
+        "久期风险"
+      ]
+    },
+    {
+      "id": "P1b.04",
+      "category": "interest_rate_hedge",
+      "subcategory": "长久期",
+      "pattern": "(?:7|10|20)年(?:期)?国债|长期国债|10.year treasury",
+      "tags": [
+        "久期风险"
+      ]
+    },
+    {
+      "id": "P1b.05",
+      "category": "interest_rate_hedge",
+      "subcategory": "中久期",
+      "pattern": "(?:3|5)年(?:期)?国债|中期国债|5.year treasury"
+    },
+    {
+      "id": "P1b.06",
+      "category": "interest_rate_hedge",
+      "subcategory": "短久期",
+      "pattern": "短融|短债|短期国债|(?:1|2)年(?:期)?国债|short.term bond"
+    },
+    {
+      "id": "P1b.07",
+      "category": "interest_rate_hedge",
+      "subcategory": "政策性金融债",
+      "pattern": "国开债|政金债|政策性金融债"
+    },
+    {
+      "id": "P1b.08",
+      "category": "interest_rate_hedge",
+      "subcategory": "信用债",
+      "pattern": "信用债|公司债|企业债|科创债|城投债|corporate bond|credit bond",
+      "tags": [
+        "信用风险"
+      ]
+    },
+    {
+      "id": "P1b.09",
+      "category": "interest_rate_hedge",
+      "subcategory": "其他债券",
+      "pattern": "债券|国债|利率债|固定收益|bond|fixed income",
+      "exclude": "中证香港证券投资主题|香港证券ETF|Hongkong Bond Investment Theme"
+    },
+    {
+      "id": "P2.01",
+      "category": "multi_strategy",
+      "subcategory": "指数增强",
+      "pattern": "指数增强|增强(?:策略|型|ETF|交易型)|enhanced|A500增强$"
+    },
+    {
+      "id": "P2.02",
+      "category": "multi_strategy",
+      "subcategory": "主动策略",
+      "pattern": "主动管理|主动(?:型|ETF)|量化策略|多策略|active managed|multi.strategy"
+    },
+    {
+      "id": "P3.01",
+      "category": "cash_flow",
+      "subcategory": "自由现金流",
+      "pattern": "自由现金流|free cash flow"
+    },
+    {
+      "id": "P3.02",
+      "category": "cash_flow",
+      "subcategory": "红利低波",
+      "pattern": "红利.*低波|股息.*低波|dividend.*low volatility|低波.*(?:红利|股息)|low volatility.*dividend",
+      "tags": [
+        "低波因子"
+      ]
+    },
+    {
+      "id": "P3.03",
+      "category": "cash_flow",
+      "subcategory": "红利质量",
+      "pattern": "红利.*质量|股息.*质量|dividend.*quality"
+    },
+    {
+      "id": "P3.04",
+      "category": "cash_flow",
+      "subcategory": "股东回报",
+      "pattern": "股东回报|股息回购|shareholder yield"
+    },
+    {
+      "id": "P3.05",
+      "category": "cash_flow",
+      "subcategory": "高股息",
+      "pattern": "红利|高股息|股息|dividend"
+    },
+    {
+      "id": "P4.01",
+      "category": "multi_strategy",
+      "subcategory": "价值",
+      "pattern": "价值因子|(?<!净)价值指数|(?:沪深300|中证500|中证1000|上证50|中证800)价值|价值ETF|value factor|value index"
+    },
+    {
+      "id": "P4.02",
+      "category": "multi_strategy",
+      "subcategory": "成长",
+      "pattern": "成长因子|成长指数|(?:沪深300|中证500|中证1000|上证50|中证800)成长|成长ETF|growth factor|growth index"
+    },
+    {
+      "id": "P4.03",
+      "category": "multi_strategy",
+      "subcategory": "质量",
+      "pattern": "质量因子|盈利质量|质量指数|quality factor|quality index"
+    },
+    {
+      "id": "P4.04",
+      "category": "multi_strategy",
+      "subcategory": "动量",
+      "pattern": "动量|momentum"
+    },
+    {
+      "id": "P4.05",
+      "category": "multi_strategy",
+      "subcategory": "低波",
+      "pattern": "低波|最小方差|low volatility|minimum variance"
+    },
+    {
+      "id": "P4.06",
+      "category": "multi_strategy",
+      "subcategory": "权重策略",
+      "pattern": "等权|基本面加权|基本面指数|equal weight|fundamental weight"
+    },
+    {
+      "id": "P4.07",
+      "category": "multi_strategy",
+      "subcategory": "多因子",
+      "pattern": "多因子|smart beta|multi.factor"
+    },
+    {
+      "id": "P4.08",
+      "category": "multi_strategy",
+      "subcategory": "ESG",
+      "pattern": "ESG|可持续发展指数"
+    },
+    {
+      "id": "P6.01",
+      "category": "technology",
+      "subcategory": "人工智能",
+      "pattern": "人工智能|算力|大模型|artificial intelligence|\\bAI\\b"
+    },
+    {
+      "id": "P6.02",
+      "category": "technology",
+      "subcategory": "半导体",
+      "pattern": "半导体|芯片|集成电路|semiconductor"
+    },
+    {
+      "id": "P6.03",
+      "category": "technology",
+      "subcategory": "信息技术",
+      "pattern": "信息技术|软件|计算机|信创|information technology|software",
+      "exclude": "恒生互联网科技业"
+    },
+    {
+      "id": "P6.04",
+      "category": "technology",
+      "subcategory": "数字经济与互联网",
+      "pattern": "数字经济|云计算|大数据|互联网|cloud computing|internet"
+    },
+    {
+      "id": "P6.05",
+      "category": "technology",
+      "subcategory": "通信技术",
+      "pattern": "通信|通讯|5G|6G|telecommunication"
+    },
+    {
+      "id": "P6.06",
+      "category": "technology",
+      "subcategory": "先进制造",
+      "pattern": "机器人|工业母机|高端装备|智能制造|robotics"
+    },
+    {
+      "id": "P6.07",
+      "category": "technology",
+      "subcategory": "新能源科技",
+      "pattern": "电池|光伏|储能|新能源车|新能源汽车|锂电|battery|solar|electric vehicle|创业板新能源"
+    },
+    {
+      "id": "P6.08",
+      "category": "technology",
+      "subcategory": "生物科技",
+      "pattern": "创新药|生物科技|生物技术|biotech|生物医药指数",
+      "exclude": "国证生物医药"
+    },
+    {
+      "id": "P6.09",
+      "category": "technology",
+      "subcategory": "航空航天",
+      "pattern": "航天|卫星|航空装备|aerospace"
+    },
+    {
+      "id": "P6.10",
+      "category": "technology",
+      "subcategory": "综合科技",
+      "pattern": "科技龙头|恒生科技|科创(?:板)?(?:50|100|综指|综合指数)|双创50|科创创业50|科技创新|科技ETF|technology index|Hang Seng Tech|STAR 50|国证港股通科技|港股通科技30"
+    },
+    {
+      "id": "P7.01",
+      "category": "commodities",
+      "subcategory": "贵金属",
+      "pattern": "黄金股|黄金产业|黄金股票|金矿|gold miner",
+      "exposure_type": "commodity_equity"
+    },
+    {
+      "id": "P7.02",
+      "category": "commodities",
+      "subcategory": "工业金属",
+      "pattern": "有色金属|稀土|铜产业|铝产业|工业金属",
+      "exclude": "期货",
+      "exposure_type": "commodity_equity"
+    },
+    {
+      "id": "P7.03",
+      "category": "commodities",
+      "subcategory": "能源",
+      "pattern": "煤炭|油气产业|石油石化|油气资源|油气开采|石油开采|石油天然气勘探|石油天然气上游|油气勘探",
+      "exclude": "期货",
+      "exposure_type": "commodity_equity"
+    },
+    {
+      "id": "P7.04",
+      "category": "commodities",
+      "subcategory": "资源权益",
+      "pattern": "矿业|资源产业|资源股|资源主题|mining index",
+      "exposure_type": "commodity_equity"
+    },
+    {
+      "id": "P6.11",
+      "category": "technology",
+      "subcategory": "消费电子",
+      "pattern": "消费电子"
+    },
+    {
+      "id": "P6.12",
+      "category": "technology",
+      "subcategory": "电网设备",
+      "pattern": "电网设备|电网装备"
+    },
+    {
+      "id": "P6.13",
+      "category": "technology",
+      "subcategory": "先进材料",
+      "pattern": "科创板新材料|先进材料"
+    },
+    {
+      "id": "P6.14",
+      "category": "technology",
+      "subcategory": "国防科技",
+      "pattern": "国防科技|军工科技|军工电子|军工信息化"
+    },
+    {
+      "id": "P6.15",
+      "category": "technology",
+      "subcategory": "港股科技",
+      "pattern": "恒生港股通中国科技|^(?:科技30|港股科技)(?:ETF)?$"
+    },
+    {
+      "id": "P6.16",
+      "category": "technology",
+      "subcategory": "生物科技",
+      "pattern": "国证生物医药|生物医药ETF",
+      "requires_scope_verification": true,
+      "exclude": "国证生物医药"
+    },
+    {
+      "id": "P6.17",
+      "category": "technology",
+      "subcategory": "国防科技",
+      "pattern": "军工龙头|中证军工|中证国防|军工ETF|国防ETF",
+      "requires_scope_verification": true,
+      "exclude": "中证(?:军工龙头|军工|国防)(?:指数|ETF|交易型|$)"
+    },
+    {
+      "id": "P8.01",
+      "category": "sector",
+      "subcategory": "银行",
+      "pattern": "银行(?:ETF|指数)|(?:中证|国证|港股通).*银行"
+    },
+    {
+      "id": "P8.02",
+      "category": "sector",
+      "subcategory": "非银金融",
+      "pattern": "非银|证券保险"
+    },
+    {
+      "id": "P8.03",
+      "category": "sector",
+      "subcategory": "证券",
+      "pattern": "证券公司|证券ETF|券商|中证证券|香港证券"
+    },
+    {
+      "id": "P8.04",
+      "category": "sector",
+      "subcategory": "综合金融",
+      "pattern": "内地金融|H股金融|金融ETF|金融行业"
+    },
+    {
+      "id": "P8.05",
+      "category": "sector",
+      "subcategory": "医疗器械",
+      "pattern": "医疗器械"
+    },
+    {
+      "id": "P8.06",
+      "category": "sector",
+      "subcategory": "医药",
+      "pattern": "(?:300|香港|港股)医药|医药卫生|医药ETF",
+      "exclude": "国证生物医药"
+    },
+    {
+      "id": "P8.07",
+      "category": "sector",
+      "subcategory": "医疗健康",
+      "pattern": "医疗|健康"
+    },
+    {
+      "id": "P8.08",
+      "category": "sector",
+      "subcategory": "食品饮料",
+      "pattern": "食品饮料"
+    },
+    {
+      "id": "P8.09",
+      "category": "sector",
+      "subcategory": "酒类",
+      "pattern": "白酒|酒类|酒ETF|中证酒"
+    },
+    {
+      "id": "P8.10",
+      "category": "sector",
+      "subcategory": "旅游",
+      "pattern": "旅游"
+    },
+    {
+      "id": "P8.11",
+      "category": "sector",
+      "subcategory": "综合消费",
+      "pattern": "主要消费|消费精选|消费ETF|消费行业|消费主题|必选消费|可选消费"
+    },
+    {
+      "id": "P8.12",
+      "category": "sector",
+      "subcategory": "电力",
+      "pattern": "全指电力|电力ETF|电力指数|公用事业"
+    },
+    {
+      "id": "P8.13",
+      "category": "sector",
+      "subcategory": "游戏",
+      "pattern": "动漫游戏|游戏ETF|游戏指数"
+    },
+    {
+      "id": "P8.14",
+      "category": "sector",
+      "subcategory": "传媒影视",
+      "pattern": "影视|传媒"
+    },
+    {
+      "id": "P8.15",
+      "category": "sector",
+      "subcategory": "农业养殖",
+      "pattern": "农业|畜牧|养殖"
+    },
+    {
+      "id": "P8.16",
+      "category": "sector",
+      "subcategory": "房地产",
+      "pattern": "房地产|地产ETF"
+    },
+    {
+      "id": "P8.17",
+      "category": "sector",
+      "subcategory": "化工",
+      "pattern": "化工"
+    },
+    {
+      "id": "P8.18",
+      "category": "sector",
+      "subcategory": "汽车",
+      "pattern": "汽车产业|汽车ETF|汽车指数"
+    },
+    {
+      "id": "P8.19",
+      "category": "sector",
+      "subcategory": "生物医药",
+      "pattern": "国证生物医药"
+    },
+    {
+      "id": "P8.20",
+      "category": "sector",
+      "subcategory": "军工国防",
+      "pattern": "中证(?:军工龙头|军工|国防)(?:指数|ETF|交易型|$)"
+    }
+  ],
+  "notes": "以规则优先级决定候选类别，以独立证据状态决定是否确认。宽基仅匹配完整标准指数或锚定别名。"
+}

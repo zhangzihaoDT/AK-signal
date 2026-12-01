@@ -1,0 +1,19 @@
+{
+  "name": "Longbridge ETF Candidate Universe V1.0",
+  "frozen_on": "2026-11-30",
+  "source_file": "longbridge_etf_candidates_1824.csv",
+  "selection": "User-provided Longbridge export. Chinese or English security name contains ETF.",
+  "purpose": "Raw universe for subsequent five asset-allocation function classes.",
+  "sha256": "a9c89b3127b3e8752fb5ea36ed2e8fb6f5b9c6e8e3c1393068c873f82bafded8",
+  "unique_symbols": 1824,
+  "verification_status": {
+    "pending_product_verification": 1798,
+    "review_nonstandard_prefix": 26
+  },
+  "exchange_roster_comparison": {
+    "snapshot": "20261127",
+    "matched": 1706,
+    "candidate_only": 118,
+    "exchange_only": 13
+  }
+}

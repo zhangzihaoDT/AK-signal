@@ -1,0 +1,1448 @@
+[
+  {
+    "benchmark_id": "CSI:000510",
+    "index_provider": "中证指数",
+    "index_code": "000510",
+    "index_name": "中证A500指数",
+    "documented_names": [
+      "中证A500指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "从各行业选取 500 只具代表性且流动性较好的证券，构建跨行业市值基准。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/000510_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数概述及样本选取方法",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-v1"
+  },
+  {
+    "benchmark_id": "CSI:000852",
+    "index_provider": "中证指数",
+    "index_code": "000852",
+    "index_name": "中证1000指数",
+    "documented_names": [
+      "中证1000指数"
+    ],
+    "alternate_codes": [
+      "399852"
+    ],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "从中证800之外筛选规模偏小、流动性较好的 1,000 只证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208175402-000852_Index_Methodology_cn.pdf",
+    "methodology_locator": "第 1 页，名称及代码、样本选取方法（V1.1）",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-v1"
+  },
+  {
+    "benchmark_id": "NASDAQ:NDX",
+    "index_provider": "Nasdaq",
+    "index_code": "NDX",
+    "index_name": "纳斯达克100指数",
+    "documented_names": [
+      "纳斯达克100指数",
+      "纳斯达克100",
+      "Nasdaq-100 Index"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "纳斯达克上市非金融股票",
+    "methodology_summary": "按市值筛选纳斯达克上市的大型非金融企业，跨多个行业。",
+    "methodology_source": "https://indexes.nasdaq.com/index/Overview/NDX",
+    "methodology_locator": "Index Description",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-v1"
+  },
+  {
+    "benchmark_id": "HSIL:HSIII",
+    "index_provider": "恒生指数公司",
+    "index_code": "HSIII",
+    "index_name": "恒生互联网科技业指数",
+    "documented_names": [
+      "恒生互联网科技业指数",
+      "恒生互聯網科技業指數",
+      "Hang Seng Internet & Information Technology Index"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "香港上市股票",
+    "methodology_summary": "从恒生综合指数范围内识别符合指定互联网及资讯科技业务分类的香港上市公司。",
+    "methodology_source": "https://www.hsi.com.hk/content/dam/wpb/hsil/index/methodologies/en_hk/hsiii/IM_hsiii.pdf",
+    "methodology_locator": "第 1–2 页，Objective、Universe、Sector Requirements",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-v1"
+  },
+  {
+    "benchmark_id": "CNI:399441",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "399441",
+    "index_name": "国证生物医药指数",
+    "documented_names": [
+      "国证生物医药指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深北股票及红筹存托凭证",
+    "methodology_summary": "按生物医药行业范围、市值与流动性筛选，覆盖行业整体。",
+    "methodology_source": "https://www.cnindex.com.cn/docs/gz_399441.pdf",
+    "methodology_locator": "第 1–2 页，代码、选样空间及选样方法",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-v1"
+  },
+  {
+    "benchmark_id": "CNI:399266",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "399266",
+    "index_name": "创业板新能源指数",
+    "documented_names": [
+      "创业板新能源指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "创业板股票",
+    "methodology_summary": "创业板新能源及新能源汽车选样，并考察研发强度、营收增长、流动性及市值。",
+    "methodology_source": "https://www.cnindex.com.cn/docs/gz_399266.pdf",
+    "methodology_locator": "第1–2页，代码、选样空间及方法",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "SPDJI:SPSIOP",
+    "index_provider": "标普道琼斯指数",
+    "index_code": "SPSIOP",
+    "index_name": "标普石油天然气勘探及生产精选行业指数",
+    "documented_names": [
+      "标普石油天然气勘探及生产精选行业指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "美国股票",
+    "methodology_summary": "从美国股票中选取油气勘探及生产等行业公司，使用修正等权。",
+    "methodology_source": "https://www.spglobal.com/spdji/en/indices/equity/sp-oil-gas-exploration-production-select-industry-index/",
+    "methodology_locator": "Overview、Factsheet及 Select Industry 方法论",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "CSI:930604",
+    "index_provider": "中证指数",
+    "index_code": "930604",
+    "index_name": "中证海外中国互联网30指数",
+    "documented_names": [
+      "中证海外中国互联网30指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "境外上市中国股票",
+    "methodology_summary": "从香港及其他海外交易所选取30只中国互联网企业证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/930604_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数概述及样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "CNI:987008",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "987008",
+    "index_name": "国证港股通科技指数",
+    "documented_names": [
+      "国证港股通科技指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "港股通科技股票",
+    "methodology_summary": "考察市值、研发投入和营收增速，选取30只港股通科技龙头。",
+    "methodology_source": "https://www.cnindex.com.cn/module/index-detail.html?act_menu=1&indexCode=987008",
+    "methodology_locator": "指数简介及指数编制入口",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "CNI:980030",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "980030",
+    "index_name": "国证消费电子主题指数",
+    "documented_names": [
+      "国证消费电子主题指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深北股票",
+    "methodology_summary": "选取业务涉及消费电子产业的代表性上市公司。",
+    "methodology_source": "https://www.cnindex.com.cn/docs/gz_980030.pdf",
+    "methodology_locator": "代码、选样空间及方法",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "CSI:931643",
+    "index_provider": "中证指数",
+    "index_code": "931643",
+    "index_name": "中证科创创业50指数",
+    "documented_names": [
+      "中证科创创业50指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "科创板与创业板股票",
+    "methodology_summary": "选取科创板及创业板市值较大的50只新兴产业公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/1950_931643_Index_Methodology_cn.pdf",
+    "methodology_locator": "代码、指数概述及样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "NIKKEI:NKY",
+    "index_provider": "日本经济新闻社",
+    "index_code": "NKY",
+    "index_name": "日经225指数",
+    "documented_names": [
+      "日经225指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "东京上市股票",
+    "methodology_summary": "选自东京证券交易所Prime市场的225只股票，采用价格加权。",
+    "methodology_source": "https://indexes.nikkei.co.jp/en/nkave/index/profile",
+    "methodology_locator": "Index Outline；官方代码对照 https://indexes.nikkei.co.jp/nkave/archives/file/profile_of_nikkei225_en.pdf",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "HSIL:HSI",
+    "index_provider": "恒生指数公司",
+    "index_code": "HSI",
+    "index_name": "恒生指数",
+    "documented_names": [
+      "恒生指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "香港上市股票",
+    "methodology_summary": "按资格、流动性、规模与行业代表性筛选及调整权重。",
+    "methodology_source": "https://www.hsi.com.hk/content/dam/wpb/hsil/index/methodologies/en_hk/hsi/IM_hsi.pdf",
+    "methodology_locator": "Universe、Selection、Weighting",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "SSE:000001",
+    "index_provider": "上海证券交易所",
+    "index_code": "000001",
+    "index_name": "上证综合指数",
+    "documented_names": [
+      "上证综合指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪市股票及存托凭证",
+    "methodology_summary": "覆盖上交所符合资格股票及存托凭证。最新修订增加单样本权重上限并调整风险警示剔除时点。",
+    "methodology_source": "https://www.sse.com.cn/market/sseindex/indexlist/indexdetails/indexmethods/c1/000001_000001_CN.pdf",
+    "methodology_locator": "名称代码及样本空间；修订公告 https://big5.sse.com.cn/site/cht/www.sse.com.cn/market/sseindex/diclosure/c/c_20260924_10833342.shtml",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "CSI:931052",
+    "index_provider": "中证指数",
+    "index_code": "931052",
+    "index_name": "中证国信价值指数",
+    "documented_names": [
+      "中证国信价值指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "根据价值增长潜力、盈利能力及较低估值选择100只证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208180210-931052_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数概述、代码及选样方法",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "CSI:399967",
+    "index_provider": "中证指数",
+    "index_code": "399967",
+    "index_name": "中证军工指数",
+    "documented_names": [
+      "中证军工指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "覆盖主营业务与军工相关的集团控股公司和其他军工代表性公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208175428-399967_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数概述、代码及选样方法",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "CSI:399973",
+    "index_provider": "中证指数",
+    "index_code": "399973",
+    "index_name": "中证国防指数",
+    "documented_names": [
+      "中证国防指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "按军工集团归属、国防设备业务或实际合同资格筛选国防产业公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208175404-399973_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数概述、代码及选样方法",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "CSI:931066",
+    "index_provider": "中证指数",
+    "index_code": "931066",
+    "index_name": "中证军工龙头指数",
+    "documented_names": [
+      "中证军工龙头指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "从军工产品与服务业务公司中选取30只代表性证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208180203-931066_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数概述、代码及选样方法",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "CSI:930709",
+    "index_provider": "中证指数",
+    "index_code": "930709",
+    "index_name": "中证香港证券投资主题指数",
+    "documented_names": [
+      "中证香港证券投资主题指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "港股通股票",
+    "methodology_summary": "选取证券投资主题上市公司，主要敞口为港股证券行业权益。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/930709hbook.pdf",
+    "methodology_locator": "指数概述、代码及样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "HSIL:HSSCT",
+    "index_provider": "恒生指数公司",
+    "index_code": "HSSCT",
+    "index_name": "恒生港股通中国科技指数",
+    "documented_names": [
+      "恒生港股通中国科技指数",
+      "恒生港股通中國科技指數"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "香港上市港股通股票",
+    "methodology_summary": "覆盖港股通可交易的香港上市中国内地科技企业。",
+    "methodology_source": "https://www.hsi.com.hk/content/dam/wpb/hsil/index/methodologies/zh_cn/hssct/IM_hssct.pdf",
+    "methodology_locator": "目标、选股范围、指数代码",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "SPDJI:DJI",
+    "index_provider": "标普道琼斯指数",
+    "index_code": "DJI",
+    "index_name": "道琼斯工业平均指数",
+    "documented_names": [
+      "道琼斯工业平均指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "美国股票",
+    "methodology_summary": "筛选30只具代表性的美国蓝筹股，采用股价加权。",
+    "methodology_source": "https://www.spglobal.com/spdji/en/methodology/article/dow-jones-averages-methodology/",
+    "methodology_locator": "Index Objective、Index Construction",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "SPDJI:SPX",
+    "index_provider": "标普道琼斯指数",
+    "index_code": "SPX",
+    "index_name": "标普500指数",
+    "documented_names": [
+      "标普500指数",
+      "标普500指数（NTR）"
+    ],
+    "alternate_codes": [
+      "SPTR500N"
+    ],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "美国股票",
+    "methodology_summary": "代表美国大盘股的约500家公司，按自由流通市值加权。",
+    "methodology_source": "https://www.spglobal.com/spdji/en/methodology/article/sp-us-indices-methodology/",
+    "methodology_locator": "S&P 500 概述与权重计算；代码 https://www.spglobal.com/spdji/zh/indices/equity/sp-500/",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1",
+    "return_series": {
+      "SPX": "price_return",
+      "SPTR500N": "net_total_return"
+    }
+  },
+  {
+    "benchmark_id": "SPDJI:SPAHLVHT",
+    "index_provider": "标普道琼斯指数",
+    "index_code": "SPAHLVHT",
+    "index_name": "标普港股通低波红利指数",
+    "documented_names": [
+      "标普港股通低波红利指数"
+    ],
+    "alternate_codes": [
+      "SPAHLVCT"
+    ],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "港股通股票",
+    "methodology_summary": "在合资格港股通股票中按高股息和低波动筛选。",
+    "methodology_source": "https://www.spglobal.com/spdji/zh/documents/methodologies/methodology-sp-low-volatility-high-dividend-indices-chinese.pdf",
+    "methodology_locator": "港股通指数选样、指数代码表",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "CSI:950180",
+    "index_provider": "中证指数",
+    "index_code": "950180",
+    "index_name": "上证科创板人工智能指数",
+    "documented_names": [
+      "上证科创板人工智能指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "科创板股票",
+    "methodology_summary": "选择业务覆盖人工智能基础资源、技术与应用的30只规模较大股票。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/950180_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数概述、代码及样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "SHFE:IMCI",
+    "index_provider": "上海期货交易所",
+    "index_code": "IMCI",
+    "index_name": "上海期货交易所有色金属期货价格指数",
+    "documented_names": [
+      "上海期货交易所有色金属期货价格指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "price_index",
+    "underlying_asset": "上期所工业金属期货",
+    "methodology_summary": "按历史持仓金额及权重上下限构建铜、铝、锌、铅、锡、镍期货篮子，按规则展期。",
+    "methodology_source": "https://www.shfe.com.cn/services/indexopt/indexcompile/202107/P020260805352669039858.doc",
+    "methodology_locator": "2026年7月正文第一至三节；代码见 https://www.shfe.com.cn/upload/20150420/1429511561720.pdf 第19问",
+    "methodology_sha256": "cf4d2fd81d1a2bce462f610aae312b9eda1443822aae8480e3371a601ef120f8",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v1"
+  },
+  {
+    "benchmark_id": "CSI:000905",
+    "index_provider": "中证指数",
+    "index_code": "000905",
+    "index_name": "中证500指数",
+    "documented_names": [
+      "中证500指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "剔除大盘样本后选取规模居中的500只证券。",
+    "methodology_source": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-10-20/510590_20261020_71GF.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:930050",
+    "index_provider": "中证指数",
+    "index_code": "930050",
+    "index_name": "中证A50指数",
+    "documented_names": [
+      "中证A50指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "跨行业选取50只市值较大的行业龙头。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/930050_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:000903",
+    "index_provider": "中证指数",
+    "index_code": "000903",
+    "index_name": "中证A100指数",
+    "documented_names": [
+      "中证A100指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "跨行业选取100只市值较大的代表性证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/000903_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:931151",
+    "index_provider": "中证指数",
+    "index_code": "931151",
+    "index_name": "中证光伏产业指数",
+    "documented_names": [
+      "中证光伏产业指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "选取主营业务涉及光伏产业链上中下游的企业。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208180438-931151_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:399975",
+    "index_provider": "中证指数",
+    "index_code": "399975",
+    "index_name": "中证全指证券公司指数",
+    "documented_names": [
+      "中证全指证券公司指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "按中证全指行业分类选取证券公司行业样本。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/399975factsheet.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:H30199",
+    "index_provider": "中证指数",
+    "index_code": "H30199",
+    "index_name": "中证全指电力公用事业指数",
+    "documented_names": [
+      "中证全指电力公用事业指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "按中证全指行业分类选取电力公用事业样本。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/H30199factsheet.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:000813",
+    "index_provider": "中证指数",
+    "index_code": "000813",
+    "index_name": "中证细分化工产业主题指数",
+    "documented_names": [
+      "中证细分化工产业主题指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "从细分化工产业选取具代表性的行业证券。",
+    "methodology_source": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2025-11-21/516120_20251121_BHOP.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CNI:399365",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "399365",
+    "index_name": "国证粮食产业指数",
+    "documented_names": [
+      "国证粮食产业指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深北股票",
+    "methodology_summary": "覆盖粮食产业相关上市公司。",
+    "methodology_source": "https://www.cnindex.com.cn/docs/gz_399365.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "HSIL:HSTECH",
+    "index_provider": "恒生指数公司",
+    "index_code": "HSTECH",
+    "index_name": "恒生科技指数",
+    "documented_names": [
+      "恒生科技指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "香港上市股票",
+    "methodology_summary": "选取与科技主题高度相关的30家香港上市公司。",
+    "methodology_source": "https://www.hsi.com.hk/content/dam/wpb/hsil/index/methodologies/zh_cn/hstech/IM_hstech.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:950162",
+    "index_provider": "中证指数",
+    "index_code": "950162",
+    "index_name": "上证科创板芯片设计主题指数",
+    "documented_names": [
+      "上证科创板芯片设计主题指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "科创板股票",
+    "methodology_summary": "选取科创板芯片设计领域证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/950162_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:932315",
+    "index_provider": "中证指数",
+    "index_code": "932315",
+    "index_name": "中证全指红利质量指数",
+    "documented_names": [
+      "中证全指红利质量指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "选取分红稳定、股息率较高且盈利持续性较好的企业。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/932315_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:H11059",
+    "index_provider": "中证指数",
+    "index_code": "H11059",
+    "index_name": "中证工业有色金属主题指数",
+    "documented_names": [
+      "中证工业有色金属主题指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "选取铜、铝、铅锌、稀土等行业的上市公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/H11059_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:931752",
+    "index_provider": "中证指数",
+    "index_code": "931752",
+    "index_name": "中证工程机械主题指数",
+    "documented_names": [
+      "中证工程机械主题指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "选取工程机械整机及零配件制造等行业公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208180701-931752_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:930632",
+    "index_provider": "中证指数",
+    "index_code": "930632",
+    "index_name": "中证稀有金属主题指数",
+    "documented_names": [
+      "中证稀有金属主题指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "选取涉及稀有金属采矿、冶炼和加工的企业。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208175441-930632_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "SSE:000016",
+    "index_provider": "上海证券交易所",
+    "index_code": "000016",
+    "index_name": "上证50指数",
+    "documented_names": [
+      "上证50指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪市股票",
+    "methodology_summary": "从上证180样本中选取50只规模和流动性居前的代表性证券。",
+    "methodology_source": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-05-29/510050_20260529_YATB.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:000685",
+    "index_provider": "中证指数",
+    "index_code": "000685",
+    "index_name": "上证科创板芯片指数",
+    "documented_names": [
+      "上证科创板芯片指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "科创板股票",
+    "methodology_summary": "覆盖芯片设计、制造、封测及半导体材料设备。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/000685_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:932365",
+    "index_provider": "中证指数",
+    "index_code": "932365",
+    "index_name": "中证全指自由现金流指数",
+    "documented_names": [
+      "中证全指自由现金流指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "按自由现金流率筛选100只样本。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/932365_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:930967",
+    "index_provider": "中证指数",
+    "index_code": "930967",
+    "index_name": "中证港股通信息技术综合指数",
+    "documented_names": [
+      "中证港股通信息技术综合指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "港股通股票",
+    "methodology_summary": "从港股通选取信息技术行业证券。",
+    "methodology_source": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-05-26/520750_20260526_PYGE.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:931719",
+    "index_provider": "中证指数",
+    "index_code": "931719",
+    "index_name": "中证电池主题指数",
+    "documented_names": [
+      "中证电池主题指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "选取动力、储能及消费电池等产业链相关公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208180659-931719_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:932456",
+    "index_provider": "中证指数",
+    "index_code": "932456",
+    "index_name": "中证科创创业人工智能指数",
+    "documented_names": [
+      "中证科创创业人工智能指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "科创板与创业板股票",
+    "methodology_summary": "选取人工智能基础资源、技术及应用相关公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/932456_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:399986",
+    "index_provider": "中证指数",
+    "index_code": "399986",
+    "index_name": "中证银行指数",
+    "documented_names": [
+      "中证银行指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "按中证全指行业划分选取银行行业证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/399986factsheet.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CNI:399673",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "399673",
+    "index_name": "创业板50指数",
+    "documented_names": [
+      "创业板50指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "创业板股票",
+    "methodology_summary": "以创业板高流动性的50只股票为样本。",
+    "methodology_source": "https://www.cnindex.com.cn/docs/gz_399673.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "HSIL:HSBIO",
+    "index_provider": "恒生指数公司",
+    "index_code": "HSBIO",
+    "index_name": "恒生生物科技指数",
+    "documented_names": [
+      "恒生生物科技指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "港股通股票",
+    "methodology_summary": "选取最大的30家港股通合资格生物科技企业，包含18A章上市公司。",
+    "methodology_source": "https://www.hsi.com.hk/zh-hk/indexes/all-indexes/index-details/?seriesCode=hsbio",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CNI:399330",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "399330",
+    "index_name": "深证100指数",
+    "documented_names": [
+      "深证100指数",
+      "深证100全收益指数"
+    ],
+    "alternate_codes": [
+      "399004"
+    ],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "深市股票",
+    "methodology_summary": "选取深市核心代表性公司股票编制指数。",
+    "methodology_source": "https://www.cnindex.com.cn/docs/gz_399004.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2",
+    "return_series": {
+      "399330": "price_return",
+      "399004": "gross_total_return"
+    }
+  },
+  {
+    "benchmark_id": "CSI:000699",
+    "index_provider": "中证指数",
+    "index_code": "000699",
+    "index_name": "上证科创板200指数",
+    "documented_names": [
+      "上证科创板200指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "科创板股票",
+    "methodology_summary": "选取科创板市值规模相对较小且具流动性的200只样本。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/000699_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:931594",
+    "index_provider": "中证指数",
+    "index_code": "931594",
+    "index_name": "中证卫星产业指数",
+    "documented_names": [
+      "中证卫星产业指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "选取与卫星制造、发射、运营及应用相关的产业公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/931594_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:H30590",
+    "index_provider": "中证指数",
+    "index_code": "H30590",
+    "index_name": "中证机器人指数",
+    "documented_names": [
+      "中证机器人指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "覆盖机器人、自动化设备与相关产业公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208180051-H30590_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:931946",
+    "index_provider": "中证指数",
+    "index_code": "931946",
+    "index_name": "中证畜牧养殖产业指数",
+    "documented_names": [
+      "中证畜牧养殖产业指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "选取涉及畜牧养殖、饲料和动物保健等产业的公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/931946factsheet.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:932000",
+    "index_provider": "中证指数",
+    "index_code": "932000",
+    "index_name": "中证2000指数",
+    "documented_names": [
+      "中证2000指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "选取小微市值且流动性符合要求的2000只证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208180041-932000_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CNI:970070",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "970070",
+    "index_name": "创业板人工智能指数",
+    "documented_names": [
+      "创业板人工智能指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "创业板股票",
+    "methodology_summary": "从创业板筛选人工智能产业链公司。",
+    "methodology_source": "https://www.cnindex.com.cn/docs/gz_970070.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:000680",
+    "index_provider": "中证指数",
+    "index_code": "000680",
+    "index_name": "上证科创板综合指数",
+    "documented_names": [
+      "上证科创板综合指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "科创板股票",
+    "methodology_summary": "反映符合规则的科创板上市证券整体表现。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/000680_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CNI:399439",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "399439",
+    "index_name": "国证石油天然气指数",
+    "documented_names": [
+      "国证石油天然气指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深北股票",
+    "methodology_summary": "覆盖石油天然气勘探、生产及产业链相关上市公司。",
+    "methodology_source": "https://www.cnindex.com.cn/docs/gz_399439.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:000698",
+    "index_provider": "中证指数",
+    "index_code": "000698",
+    "index_name": "上证科创板100指数",
+    "documented_names": [
+      "上证科创板100指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "科创板股票",
+    "methodology_summary": "从科创板选取规模中等且具流动性的100只证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/000698_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:000688",
+    "index_provider": "中证指数",
+    "index_code": "000688",
+    "index_name": "上证科创板50成份指数",
+    "documented_names": [
+      "上证科创板50成份指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "科创板股票",
+    "methodology_summary": "选取科创板市值较大且流动性较好的50只证券。",
+    "methodology_source": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-02-09/588000_20260209_PS60.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:H30192",
+    "index_provider": "中证指数",
+    "index_code": "H30192",
+    "index_name": "中证全指食品指数",
+    "documented_names": [
+      "中证全指食品指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "按中证全指行业分类选取食品行业证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/H30192factsheet.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:931637",
+    "index_provider": "中证指数",
+    "index_code": "931637",
+    "index_name": "中证港股通互联网指数",
+    "documented_names": [
+      "中证港股通互联网指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "港股通股票",
+    "methodology_summary": "选取港股通范围内的互联网业务公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/931637_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:930986",
+    "index_provider": "中证指数",
+    "index_code": "930986",
+    "index_name": "中证金融科技主题指数",
+    "documented_names": [
+      "中证金融科技主题指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "选取面向金融领域提供软硬件或技术服务的代表性企业。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208180232-930986_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:931892",
+    "index_provider": "中证指数",
+    "index_code": "931892",
+    "index_name": "中证有色金属矿业主题指数",
+    "documented_names": [
+      "中证有色金属矿业主题指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "覆盖有色金属采选及相关矿业公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208180042-931892_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:H11146",
+    "index_provider": "中证指数",
+    "index_code": "H11146",
+    "index_name": "中证港股通内地金融指数",
+    "documented_names": [
+      "中证港股通内地金融指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "港股通股票",
+    "methodology_summary": "从港股通选取内地金融行业公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/H11146_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CNI:980081",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "980081",
+    "index_name": "国证价值100指数",
+    "documented_names": [
+      "国证价值100指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深北股票",
+    "methodology_summary": "以价值类选股指标构建100只股票组合。",
+    "methodology_source": "https://www.cnindex.com.cn/docs/gz_980081.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:931573",
+    "index_provider": "中证指数",
+    "index_code": "931573",
+    "index_name": "中证港股通科技指数",
+    "documented_names": [
+      "中证港股通科技指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "港股通股票",
+    "methodology_summary": "选取港股通科技业务相关公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/931573_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CNI:970081",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "970081",
+    "index_name": "创业板电池指数",
+    "documented_names": [
+      "创业板电池指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "创业板股票",
+    "methodology_summary": "从创业板选取电池领域相关公司。",
+    "methodology_source": "https://www.cnindex.com.cn/docs/gz_970081.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:930914",
+    "index_provider": "中证指数",
+    "index_code": "930914",
+    "index_name": "中证港股通高股息投资指数",
+    "documented_names": [
+      "中证港股通高股息投资指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "港股通股票",
+    "methodology_summary": "根据股息率和分红条件选取港股通证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/930914_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:H30217",
+    "index_provider": "中证指数",
+    "index_code": "H30217",
+    "index_name": "中证全指医疗器械指数",
+    "documented_names": [
+      "中证全指医疗器械指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "按中证全指行业分类选取医疗器械行业证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/H30217factsheet.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "SSE:000010",
+    "index_provider": "上海证券交易所",
+    "index_code": "000010",
+    "index_name": "上证180指数",
+    "documented_names": [
+      "上证180指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪市股票",
+    "methodology_summary": "选取沪市代表性较强的180只证券。",
+    "methodology_source": "https://www.sse.com.cn/market/sseindex/indexlist/indexdetails/indexmethods/c1/000010_000010hbook_CN.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:930903",
+    "index_provider": "中证指数",
+    "index_code": "930903",
+    "index_name": "中证A股指数",
+    "documented_names": [
+      "中证A股指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深北股票",
+    "methodology_summary": "覆盖符合资格要求的沪深北A股证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/930903_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:H30269",
+    "index_provider": "中证指数",
+    "index_code": "H30269",
+    "index_name": "中证红利低波动指数",
+    "documented_names": [
+      "中证红利低波动指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "按高股息、分红持续性和历史低波动选样。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/H30269_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:930955",
+    "index_provider": "中证指数",
+    "index_code": "930955",
+    "index_name": "中证红利低波动100指数",
+    "documented_names": [
+      "中证红利低波动100指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "按红利和低波标准选择100只股票。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208180204-930955_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:000922",
+    "index_provider": "中证指数",
+    "index_code": "000922",
+    "index_name": "中证红利指数",
+    "documented_names": [
+      "中证红利指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "从分红稳定且满足规模和流动性要求的公司中筛选高股息证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208175433-000922_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:931239",
+    "index_provider": "中证指数",
+    "index_code": "931239",
+    "index_name": "中证港股通汽车产业主题指数",
+    "documented_names": [
+      "中证港股通汽车产业主题指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "港股通股票",
+    "methodology_summary": "从港股通筛选汽车整车、零部件等产业相关公司。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/931239_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:H30202",
+    "index_provider": "中证指数",
+    "index_code": "H30202",
+    "index_name": "中证全指软件指数",
+    "documented_names": [
+      "中证全指软件指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "按中证行业分类选取软件行业证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/H30202_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CNI:399303",
+    "index_provider": "深圳证券信息有限公司",
+    "index_code": "399303",
+    "index_name": "国证2000指数",
+    "documented_names": [
+      "国证2000指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深北股票",
+    "methodology_summary": "选取代表小微市值市场的2000只证券样本。",
+    "methodology_source": "https://www.cnindex.com.cn/docs/gz_399303.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:930713",
+    "index_provider": "中证指数",
+    "index_code": "930713",
+    "index_name": "中证人工智能主题指数",
+    "documented_names": [
+      "中证人工智能主题指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深股票",
+    "methodology_summary": "覆盖为人工智能提供基础资源、技术及应用支持的证券。",
+    "methodology_source": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20231208175424-930713_Index_Methodology_cn.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  },
+  {
+    "benchmark_id": "CSI:932160",
+    "index_provider": "中证指数",
+    "index_code": "932160",
+    "index_name": "中证AAA科技创新公司债指数",
+    "documented_names": [
+      "中证AAA科技创新公司债指数"
+    ],
+    "alternate_codes": [],
+    "identity_level": "methodology_family",
+    "return_variant": "unresolved_at_product_link",
+    "underlying_asset": "沪深科技创新公司债",
+    "methodology_summary": "筛选剩余期限符合条件、主体评级AAA及隐含评级AA+及以上的科技创新公司债。",
+    "methodology_source": "https://www.fullgoal.com.cn/wbs-file/fund_report/20260512/CN_50100000_159200_FA010030_20260002.pdf",
+    "methodology_locator": "指数名称及代码、指数说明与样本选取",
+    "reviewed_on": "2026-11-30",
+    "methodology_revision": "20261130-expansion-v2"
+  }
+]
