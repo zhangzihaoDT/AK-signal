@@ -565,6 +565,8 @@ def collect_spot(out, codes, target, transport, interval):
     for code in codes:
         path = out / f"{code}.parquet"
         receipt = out / f"{code}.json"
+        if receipt.exists() and not path.exists():
+            raise ValueError(f"{code}: accepted Sina checkpoint data missing")
         frame = None
         original = None
         if path.exists():
@@ -757,11 +759,14 @@ def latest_completed(calendar, clock):
 
 def report_status(state, calendar, clock):
     latest = release_path(state)
-    use_target = latest_completed(calendar, clock)
+    local_day = clock.astimezone(SHANGHAI).date()
+    covered = calendar.start <= local_day <= calendar.end
+    use_target = latest_completed(calendar, clock) if covered else None
     date_published = current_date(latest) if latest else None
     return {"data_trade_date": str(date_published) if date_published else None,
-            "expected_trade_date": str(use_target),
-            "stale": not date_published or date_published < use_target,
+            "expected_trade_date": str(use_target) if use_target else None,
+            "stale": not covered or not date_published or date_published < use_target,
+            "calendar_covered": covered,
             "latest_version": latest.name if latest else None,
             "calendar_valid_through": str(calendar.end),
             "calendar_days_remaining": (calendar.end - clock.astimezone(SHANGHAI).date()).days,

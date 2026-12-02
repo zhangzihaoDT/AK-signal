@@ -242,3 +242,19 @@ def test_launcher_retries_only_transient_failures_at_configured_slots(tmp_path):
     for hour, minute in ((20, 30), (21, 0), (21, 30)):
         assert scheduler.poll(at(hour, minute), retry, transient)["status"] == "FAILED"
     assert len(list((retry / "scheduler/2026-12-02").glob("*.json"))) == 3
+
+
+def test_spot_checkpoint_missing_verified_file_is_terminal(tmp_path):
+    daily.atomic_json(tmp_path / "510300.json", {"code": "510300"})
+    with pytest.raises(ValueError, match="checkpoint data missing"):
+        daily.collect_spot(tmp_path, ["510300"], "2026-12-01", None, 0)
+
+
+def test_expired_calendar_reports_stale_without_inventing_target(tmp_path):
+    calendar = daily.SessionCalendar.load(daily.CALENDAR)
+    at = datetime(2027, 1, 1, 20, 30, tzinfo=daily.SHANGHAI)
+    result = daily.report_status(tmp_path, calendar, at)
+    assert result["stale"] and not result["calendar_covered"]
+    assert result["expected_trade_date"] is None
+    with pytest.raises(ValueError, match="outside calendar"):
+        daily.session_plan(calendar, at.date(), daily.BASE_DATE, at)
