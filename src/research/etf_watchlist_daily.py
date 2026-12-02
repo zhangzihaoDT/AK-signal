@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from hashlib import sha256
 import json
 import fcntl
@@ -42,6 +42,16 @@ CALENDAR = ROOT / "config/market_calendars/XSHG.json"
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 CORRECTION = re.compile(r"(?:更正|取消|撤销|终止).*(?:分红|收益分配|折算|拆分|合并)|"
                         r"(?:分红|收益分配|折算|拆分|合并).*(?:更正|取消|撤销|终止)")
+
+
+class TemporarySource(ValueError):
+    """Provider transport failed for a verified request and can be retried."""
+
+
+def temporary_capture(record):
+    return (record.get("http_status") in {429, 500, 502, 503, 504}
+            or record.get("error_type") in {"Timeout", "ReadTimeout", "ConnectTimeout",
+                                           "ConnectionError"})
 
 
 class RequestBudget:
@@ -102,8 +112,14 @@ def capture_prices(out, symbols, start, target, transport, interval):
     prices = {}
     volumes = {}
     for symbol in symbols:
-        fields, entry = store.fetch_tencent(out, transport, ledger, symbol, "raw",
-                                            start, target, interval)
+        try:
+            fields, entry = store.fetch_tencent(out, transport, ledger, symbol, "raw",
+                                                start, target, interval)
+        except ValueError as exc:
+            history = ledger.get(f"{symbol}.raw", [])
+            if history and temporary_capture(history[-1]):
+                raise TemporarySource(f"{symbol}: Tencent temporarily unavailable") from exc
+            raise
         checked_archive(out, entry["response"], entry["sha256"])
         if not store.price_attempt_ok(entry) or "day" not in fields:
             raise ValueError(f"{symbol}: Tencent raw day field unavailable")
@@ -127,6 +143,8 @@ def capture_official(out, records, base_indexes, start, target, transport, inter
             args = (out, transport, ledger, code, start, target, interval)
             operation = store.sse_index
         notices, pages, reason = operation(*args)
+        if reason and pages and temporary_capture(pages[-1]["record"]):
+            raise TemporarySource(f"{symbol}: official index temporarily unavailable")
         if reason or any(not start <= notice["date"] <= target for notice in notices):
             raise ValueError(f"{symbol}: official index incomplete: {reason}")
         archive = DisclosureArchive(out, ledger)
@@ -157,6 +175,8 @@ def capture_documents(out, indexes, known, ledger, transport, interval):
             key = f"doc.{symbol}.{sha256(url.encode()).hexdigest()}"
             entry = store.fetch_http(out, transport, ledger, key, "GET", url,
                                      headers=store.HEADERS, interval=interval, suffix=".pdf")
+            if temporary_capture(entry):
+                raise TemporarySource(f"{symbol}: official document temporarily unavailable: {url}")
             if entry.get("http_status") != 200 or entry["status"] != "OK":
                 raise ValueError(f"{symbol}: official document unavailable: {url}")
             path = checked_archive(out, entry["response"], entry["sha256"])
@@ -249,12 +269,22 @@ def verify_source_captures(state, path, receipt):
                 if "response" in attempt:
                     checked_archive(captures, attempt["response"], attempt["sha256"])
     checked_archive(captures, "request.json", coverage["request_sha256"])
+    if coverage.get("session_calendar_sha256"):
+        checked_archive(captures, "session_calendar.json", coverage["session_calendar_sha256"])
+    if coverage.get("reviewed_events_sha256"):
+        checked_archive(captures, "reviewed_events.json", coverage["reviewed_events_sha256"])
     spot = state / "captures" / str(receipt["trade_date"]).replace("-", "") / (
         coverage["from_trade_date"].replace("-", "")
     ) / "sina"
+    if "spot_capture" in coverage:
+        spot = (state / coverage["spot_capture"]).resolve()
+        if not spot.is_relative_to((state / "captures").resolve()):
+            raise ValueError("spot capture escapes state")
     for code, digest in coverage["spot_receipt_sha256"].items():
         entry = store.read_json(checked_archive(spot, f"{code}.json", digest))
         checked_archive(spot, f"{code}.parquet", entry["sha256"])
+        if original := entry.get("raw_response"):
+            checked_archive(spot, original["file"], original["sha256"])
 
 
 def point_latest(state, path):
@@ -269,8 +299,45 @@ def point_latest(state, path):
         temporary.unlink(missing_ok=True)
 
 
+def resolve_correction(events, symbol, notice, evidence, text, sessions, decision):
+    """Apply an evidence-pinned, explicitly reviewed correction or withdrawal."""
+    if not decision or decision.get("replacement_sha256") != evidence["sha256"]:
+        raise ValueError(f"{symbol}: unresolved action correction: {notice['url']}")
+    previous = [event for event in events if event["symbol"] == symbol
+                and event["url"] == decision.get("supersedes_url")
+                and event["kind"] == decision.get("kind")
+                and event["sha256"] == decision.get("supersedes_sha256")]
+    if len(previous) != 1 or not decision.get("review_note"):
+        raise ValueError(f"{symbol}: correction does not uniquely identify an approved event")
+    old = previous[0]
+    mode = decision.get("operation")
+    if mode == "REPLACE":
+        replacement, reason = store.fact_from_candidate_without_prices(
+            symbol, {**notice, **evidence}, text, sessions)
+        if reason or replacement["kind"] != old["kind"] or old.get("joint_order"):
+            raise ValueError(f"{symbol}: correction terms or joint action order remain unresolved")
+        events.remove(old)
+        state = merge_event(events, {**evidence, **replacement})
+        if state != "CONFIRMED_EVENT":
+            raise ValueError(f"{symbol}: correction collides with another event")
+    elif mode == "WITHDRAW":
+        compact = re.sub(r"\s+", "", text)
+        day = date.fromisoformat(old["effective_date"])
+        previous_day = f"{day.year}年{day.month}月{day.day}日"
+        if (not re.search(r"取消|撤销|终止", compact) or previous_day not in compact
+                or old.get("joint_order")):
+            raise ValueError(f"{symbol}: withdrawal scope remains unresolved")
+        events.remove(old)
+    else:
+        raise ValueError(f"{symbol}: unsupported reviewed correction operation")
+    return {**evidence, "status": f"REVIEWED_{mode}", "prior_event": old,
+            "review_note": decision["review_note"]}
+
+
 def collect_facts(out, indexes, history, ledger, transport, interval, sessions,
-                  raw, volumes, target):
+                  raw, volumes, target, resolutions=None):
+    resolutions = resolutions or {}
+    revisions = list(history.get("revisions", []))
     events = list(history["events"])
     suspensions = {symbol: dict(items) for symbol, items in history["suspensions"].items()}
     archive = dict(history["notices"])
@@ -288,7 +355,11 @@ def collect_facts(out, indexes, history, ledger, transport, interval, sessions,
                     "fetched_at": capture["started_at"]}
         if action:
             if CORRECTION.search(notice["title"]):
-                raise ValueError(f"{symbol}: unresolved action correction: {notice['url']}")
+                revision = resolve_correction(events, symbol, notice, evidence, text, sessions,
+                                              resolutions.get(notice["url"]))
+                dispositions.append(revision)
+                revisions.append(revision)
+                continue
             fact, reason = store.fact_from_candidate_without_prices(
                 symbol, {**notice, **evidence}, text, sessions)
             if reason and not store.matches_joint_notice(text, symbol, events):
@@ -324,7 +395,8 @@ def collect_facts(out, indexes, history, ledger, transport, interval, sessions,
     for symbol, index in indexes.items():
         known[symbol].update({notice["url"]: notice for notice in index["announcements"]})
         archive[symbol] = list(known[symbol].values())
-    return {"events": events, "suspensions": suspensions, "notices": archive}, dispositions
+    return {"events": events, "suspensions": suspensions, "notices": archive,
+            "revisions": revisions}, dispositions
 
 
 def build_asset(path, previous, raw, history, sessions, target, coverage):
@@ -410,36 +482,130 @@ def build_asset(path, previous, raw, history, sessions, target, coverage):
     atomic_json(path / "manifest.json", manifest)
 
 
+class SourceNotReady(ValueError):
+    """The source did not provide an eligible target session."""
+
+
+def validate_spot(frame, code, target):
+    required = {"fund_code", "date", "close", "price_provider", "price_endpoint", "series_price_basis"}
+    if not required.issubset(frame.columns):
+        raise ValueError(f"{code}: Sina capture missing source or identity fields")
+    if len(frame) > 1:
+        raise ValueError(f"{code}: duplicate target-day Sina rows")
+    days = pd.to_datetime(frame["date"], errors="coerce").dt.date
+    if len(frame) != 1 or not days.eq(date.fromisoformat(target)).all():
+        raise SourceNotReady(f"{code}: Sina capture must contain one target-day row")
+    row = frame.iloc[0]
+    if (row["fund_code"], row["price_provider"], row["price_endpoint"], row["series_price_basis"]) != (
+        code, "sina", "fund_etf_hist_sina", "unadjusted"
+    ):
+        raise ValueError(f"{code}: Sina identity, source or price basis mismatch")
+    try:
+        close = Decimal(str(row["close"]))
+    except InvalidOperation as exc:
+        raise ValueError(f"{code}: invalid Sina close") from exc
+    if not close.is_finite() or close <= 0:
+        raise ValueError(f"{code}: invalid Sina close")
+    return frame
+
+
+def fetch_sina(out, code, target, transport, interval):
+    from akshare.fund.fund_etf_sina import hk_js_decode, py_mini_racer
+    from src.etf_signal.data_source import sina_symbol
+
+    symbol = sina_symbol(code)
+    url = f"https://finance.sina.com.cn/realstock/company/{symbol}/hisdata_klc2/klc_kl.js"
+    for attempt in range(2):
+        try:
+            response = transport.get(url, timeout=(5, 20), headers=store.HEADERS)
+        except (requests.Timeout, requests.ConnectionError):
+            if attempt:
+                raise
+            store.time.sleep(max(1, interval))
+            continue
+        fetched = now()
+        digest = sha256(response.content).hexdigest()
+        relative = f"raw/{code}-{digest}.js"
+        raw = out / relative
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        if not raw.exists():
+            with raw.open("xb") as stream:
+                stream.write(response.content)
+        checked_archive(out, relative, digest)
+        capture = {"file": relative, "sha256": digest, "url": url, "fetched_at": fetched,
+                   "http_status": response.status_code, "provider_symbol": symbol}
+        atomic_json(out / "raw" / f"{code}-{uuid4().hex}.json", capture)
+        if response.status_code in {429, 500, 502, 503, 504}:
+            if attempt:
+                raise SourceNotReady(f"{code}: temporary Sina HTTP {response.status_code}")
+            store.time.sleep(max(1, interval))
+            continue
+        response.raise_for_status()
+        envelope = re.match(r'\s*(?:var\s+)?KLC_K(?:L|2)_([a-z0-9]+)\s*=\s*"([^"]*)"', response.text)
+        if envelope is None or envelope[1] != symbol:
+            raise ValueError(f"{code}: Sina response identity or schema mismatch")
+        decoder = py_mini_racer.MiniRacer()
+        decoder.eval(hk_js_decode)
+        rows = pd.DataFrame(decoder.call("d", envelope[2]))
+        if rows.empty:
+            raise SourceNotReady(f"{code}: Sina response has no rows")
+        rows["date"] = pd.to_datetime(rows["date"], errors="raise").dt.date
+        frame = rows.loc[rows["date"].astype(str).eq(target)].assign(
+            fund_code=code, price_provider="sina", price_endpoint="fund_etf_hist_sina",
+            series_price_basis="unadjusted",
+        )
+        return validate_spot(frame, code, target), capture
+    raise AssertionError("Sina retry loop exhausted")
+
+
 def collect_spot(out, codes, target, transport, interval):
-    from src.etf_signal.data_source import fetch_etf_hist_sina_batch
 
     out.mkdir(parents=True, exist_ok=True)
-    day = target.replace("-", "")
     frames = []
     for code in codes:
         path = out / f"{code}.parquet"
         receipt = out / f"{code}.json"
-        if not path.exists():
+        frame = None
+        original = None
+        if path.exists():
+            digest = fingerprint(path)
+            if receipt.exists():
+                archived = store.read_json(receipt)
+                if (archived.get("code"), archived.get("sha256"), archived.get("source")) != (
+                    code, digest, "sina:fund_etf_hist_sina"
+                ):
+                    raise ValueError(f"{code}: Sina capture manifest mismatch")
+                original = archived.get("raw_response")
+                if original:
+                    checked_archive(out, original["file"], original["sha256"])
+            try:
+                if receipt.exists() and archived.get("trade_date") != target:
+                    raise SourceNotReady(f"{code}: stale Sina checkpoint")
+                frame = validate_spot(pd.read_parquet(path), code, target)
+            except ValueError:
+                # Preserve a legacy invalid cache for diagnosis, outside the trusted checkpoint.
+                if transport.offline:
+                    raise
+                diagnostic = out / "rejected" / f"{code}-{digest[:16]}"
+                diagnostic.mkdir(parents=True, exist_ok=True)
+                os.replace(path, diagnostic / path.name)
+                if receipt.exists():
+                    os.replace(receipt, diagnostic / receipt.name)
+        if frame is None:
             if transport.offline:
-                raise ValueError(f"{code}: offline Sina close unavailable")
-            # The adapter retries once internally. Reserve its two possible fetches.
-            if transport.maximum is not None and transport.used + 2 > transport.maximum:
-                raise RuntimeError("request budget exhausted before Sina close")
-            transport.used += 2
-            frame = fetch_etf_hist_sina_batch([(code, day, day)], workers=1).get(code)
-            if frame is None or frame.empty:
-                raise ValueError(f"{code}: Sina unadjusted close unavailable")
+                raise SourceNotReady(f"{code}: offline Sina close unavailable")
+            frame, original = fetch_sina(out, code, target, transport, interval)
             temporary = path.with_suffix(".tmp")
-            frame.assign(fund_code=code).to_parquet(temporary, index=False)
+            frame.to_parquet(temporary, index=False)
             os.replace(temporary, path)
             store.time.sleep(interval)
-        expected = {"code": code, "trade_date": target, "sha256": fingerprint(path),
-                    "source": "sina:fund_etf_hist_sina"}
-        if receipt.exists() and store.read_json(receipt) != expected:
-            raise ValueError(f"{code}: Sina capture SHA-256 mismatch")
         if not receipt.exists():
-            atomic_json(receipt, expected)
-        frames.append(pd.read_parquet(path))
+            atomic_json(receipt, {"code": code, "trade_date": target, "sha256": fingerprint(path),
+                                  "source": "sina:fund_etf_hist_sina",
+                                  "price_basis": "unadjusted", "validated_at": now(),
+                                  "raw_response": original,
+                                  "archive_scope": "RAW_RESPONSE" if original else "LEGACY_NORMALIZED"})
+        frames.append(frame)
     return pd.concat(frames, ignore_index=True)
 
 
@@ -455,6 +621,10 @@ def render_release(path, previous_path, target, bars, sessions):
     result = dashboard.calculate_adjusted_metrics(cohort, bars, sessions, target, series)
     records, hpr = dashboard.load_hpr(candidate, target, symbols, require_store=True)
     dashboard.add_hpr_columns(result, records)
+    window_start = (pd.Timestamp(target) - pd.DateOffset(years=2)).date().isoformat()
+    if any(item["window_start"] != window_start or item["window_end"] != str(target)
+           for item in records.values()):
+        raise ValueError("HPR two-year window did not roll with the target")
     if (set(records) != symbols
             or not result["赔率状态"].isin(dashboard.HPR_CALCULABLE).all()
             or not result["赔率数据质量"].isin({"FULL", "PARTIAL", "GAPPED"}).all()):
@@ -592,7 +762,10 @@ def report_status(state, calendar, clock):
     return {"data_trade_date": str(date_published) if date_published else None,
             "expected_trade_date": str(use_target),
             "stale": not date_published or date_published < use_target,
-            "latest_version": latest.name if latest else None}
+            "latest_version": latest.name if latest else None,
+            "calendar_valid_through": str(calendar.end),
+            "calendar_days_remaining": (calendar.end - clock.astimezone(SHANGHAI).date()).days,
+            "calendar_expiry_alert": (calendar.end - clock.astimezone(SHANGHAI).date()).days <= 30}
 
 
 def run_version(state, target, parent, calendar, args, transport, expected_replay=None):
@@ -615,7 +788,25 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
     out = capture_root if default_review else capture_root / f"from-{review_from:%Y%m%d}"
     context = {"target": str(target), "prices_from": str(review_from), "notices_from": str(notice_start),
                "calendar_sha256": calendar.digest, "bootstrap_sha256": BASE_SHA256}
+    reuse = getattr(args, "reuse_capture", None)
+    if reuse:
+        out = (state / reuse).resolve()
+        if not out.is_relative_to((state / "captures").resolve()):
+            raise ValueError("reused capture must be inside the state captures directory")
+        archived = store.read_json(out / "request.json")
+        if (any(archived[key] != context[key] for key in ("target", "calendar_sha256", "bootstrap_sha256"))
+                or archived["prices_from"] > context["prices_from"]
+                or archived["notices_from"] > context["notices_from"]):
+            raise ValueError("reused capture does not cover the requested windows")
+        context = archived
+        overlap = [str(day) for day in calendar.days if context["prices_from"] <= str(day) <= str(previous)]
+        capture_root = out if (out / "sina").is_dir() else out.parent
     checkpoint_request(out, context)
+    saved_calendar = out / "session_calendar.json"
+    if not saved_calendar.exists():
+        atomic_json(saved_calendar, store.read_json(CALENDAR))
+    if SessionCalendar.load(saved_calendar).digest != calendar.digest:
+        raise ValueError("capture calendar snapshot mismatch")
     records = store.load_watchlist(store.OUT)["records"]
     base = store.read_json(checked_archive(BASE_MANIFEST.parent, BASE_MANIFEST.name, BASE_SHA256))
     audit = base["evidence_audit"]
@@ -626,29 +817,42 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
         index = checked_archive(store.OUT, f"actions/indexes/{symbol}.json",
                                 base_audit["indexes"][symbol])
         base_indexes[symbol] = store.read_json(index)
-    bars = collect_spot(capture_root / "sina", [row["code"] for row in records],
-                        str(target), transport, args.interval)
+    spot = state / getattr(args, "spot_capture", None) if getattr(args, "spot_capture", None) else capture_root / "sina"
+    spot = spot.resolve()
+    if not spot.is_relative_to((state / "captures").resolve()):
+        raise ValueError("spot capture must be inside the state captures directory")
+    bars = collect_spot(spot, [row["code"] for row in records], str(target), transport, args.interval)
     symbols = [row["provider_symbol"] for row in records]
-    observed, volumes, price_digest = capture_prices(out, symbols, str(review_from), str(target),
+    observed, volumes, price_digest = capture_prices(out, symbols, context["prices_from"], str(target),
                                                      transport, args.interval)
     raw = {}
     for item in manifest["instruments"]:
         symbol = item["provider_symbol"]
         eligible = [day for day in overlap if day >= item["source_window_start"]]
         raw[symbol] = merge_raw(symbol, prior_raw[symbol], observed[symbol], eligible, pending)
-    indexes, ledger = capture_official(out, records, base_indexes, str(notice_start),
+    indexes, ledger = capture_official(out, records, base_indexes, context["notices_from"],
                                        str(target), transport, args.interval)
     session_strings = [str(day) for day in calendar.days]
+    resolution_path = out / "reviewed_events.json"
+    requested = getattr(args, "event_resolutions", None)
+    if requested:
+        if resolution_path.exists() and store.read_json(resolution_path) != store.read_json(requested):
+            raise ValueError("event resolution changed for this capture; retain the prior review")
+        if not resolution_path.exists():
+            atomic_json(resolution_path, store.read_json(requested))
+    resolutions = read_optional(resolution_path, {})
     history, dispositions = collect_facts(
         out, indexes, history, ledger, transport, args.interval, session_strings,
-        raw, volumes, str(target),
+        raw, volumes, str(target), resolutions,
     )
     new_event_urls = {item["url"] for item in dispositions if item["status"] == "CONFIRMED_EVENT"}
     coverage = {
         "from_trade_date": str(previous), "pending_sessions": pending,
         "revision_check_sessions": overlap, "price_transport_sha256": price_digest,
         "official_transport_sha256": fingerprint(out / "actions/transport.json"),
-        "request_sha256": fingerprint(out / "request.json"), "dispositions": dispositions,
+        "request_sha256": fingerprint(out / "request.json"),
+        "session_calendar_sha256": fingerprint(saved_calendar),
+        "reviewed_events_sha256": fingerprint(resolution_path) if resolution_path.exists() else None, "dispositions": dispositions,
         "official_indexes": indexes,
         "counts": {"raw_series": len(observed), "official_indexes": len(indexes),
                    "candidate_dispositions": len(dispositions), "sina_closes": len(bars)},
@@ -656,8 +860,9 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
             event for event in history["events"]
             if event["url"] in new_event_urls and event["effective_date"] <= str(previous)
         ],
+        "spot_capture": spot.relative_to(state).as_posix(),
         "spot_receipt_sha256": {
-            row["code"]: fingerprint(capture_root / "sina" / f"{row['code']}.json")
+            row["code"]: fingerprint(spot / f"{row['code']}.json")
             for row in records
         },
     }
@@ -733,6 +938,14 @@ def execute(args, clock, state=STATE):
                 if receipt["source_version"] is None:
                     raise ValueError("bootstrap uses the original frozen archive replay command")
                 args.review_from = date.fromisoformat(receipt["context"]["prices_from"])
+                args.reuse_capture = receipt["captures"]
+                args.spot_capture = store.read_json(replay / "asset/coverage.json").get("spot_capture")
+                saved_calendar = state / receipt["captures"] / "session_calendar.json"
+                if saved_calendar.is_file():
+                    pinned = SessionCalendar.load(saved_calendar)
+                    if pinned.digest != receipt["context"]["calendar_sha256"]:
+                        raise ValueError("replay calendar differs from the accepted capture")
+                    calendar = pinned
                 latest = safe_version(state, receipt["source_version"])
             previous = current_date(latest)
             target, pending, status = session_plan(calendar, target, previous, clock)
@@ -749,7 +962,7 @@ def execute(args, clock, state=STATE):
                 path = parent
             else:
                 version = None
-                if not replay and not args.review_from:
+                if not replay and not args.review_from and not getattr(args, "reuse_capture", None) and not getattr(args, "event_resolutions", None) and not getattr(args, "spot_capture", None):
                     for candidate in sorted((state / "versions").glob(f"{target:%Y%m%d}-*")):
                         receipt = validate_release(candidate)
                         if receipt["source_version"] == parent.name:
@@ -762,7 +975,11 @@ def execute(args, clock, state=STATE):
                       "version": path.name, "pending_sessions": [str(day) for day in pending]}
             return result
         except Exception as exc:
-            result = {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}"}
+            result = {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}",
+                      "failure_class": "SOURCE_NOT_READY" if isinstance(exc, SourceNotReady)
+                      else "TEMPORARY_SOURCE" if isinstance(exc, TemporarySource)
+                      else "TRANSIENT_NETWORK" if isinstance(exc, (requests.Timeout, requests.ConnectionError))
+                      else "NON_RETRYABLE"}
             return result
         finally:
             transport.session.close()
@@ -773,6 +990,7 @@ def execute(args, clock, state=STATE):
             except (OSError, ValueError, KeyError) as exc:
                 result["publication_status_error"] = str(exc)
             atomic_json(state / "last_run.json", result)
+            atomic_json(state / "runs" / str(target) / f"{uuid4().hex}.json", result)
 
 
 def main():
@@ -780,6 +998,9 @@ def main():
     parser.add_argument("--date", type=date.fromisoformat)
     parser.add_argument("--review-from", type=date.fromisoformat,
                         help="include older archived raw sessions in revision detection")
+    parser.add_argument("--event-resolutions", type=Path)
+    parser.add_argument("--spot-capture", type=Path)
+    parser.add_argument("--reuse-capture", type=Path, help="verified target capture under the local state")
     parser.add_argument("--interval", type=float, default=0.35)
     parser.add_argument("--max-requests", type=int, default=1500)
     mode = parser.add_mutually_exclusive_group()

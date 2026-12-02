@@ -130,3 +130,7 @@ clean: ## 清理 __pycache__ 和 .pyc
 .PHONY: watchlist-daily
 watchlist-daily: ## 258 只 ETF 观察池影子更新、离线重放和独立发布
 	$(PYTHON) -m src.research.etf_watchlist_daily $(WATCHLIST_FLAGS)
+
+.PHONY: watchlist-calendar-stage
+watchlist-calendar-stage: ## 在独立目录生成并校验观察池下一年度交易日历
+	$(PYTHON) -m src.research.etf_watchlist_scheduler --calendar-year $(CALENDAR_YEAR) --calendar-output $(CALENDAR_OUT) $(if $(CALENDAR_SESSIONS),--reviewed-sessions $(CALENDAR_SESSIONS),)

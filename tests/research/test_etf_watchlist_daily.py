@@ -176,3 +176,69 @@ def test_two_pending_sessions_reach_same_public_price_reader(tmp_path):
     _, prices = daily.read_watchlist_adjusted_batch(asset / "manifest.json", date.fromisoformat(tuesday))
     assert [str(row["trade_date"]) for row in prices["510300"]["prices"]] == days
     assert [row["close"] for row in prices["510300"]["prices"]] == list(raw.values())
+
+
+def test_spot_checkpoint_rejects_wrong_day_and_recovers(tmp_path, monkeypatch):
+    valid = daily.pd.DataFrame([{"fund_code": "510300", "date": "2026-12-01", "close": "4.200",
+                                 "price_provider": "sina", "price_endpoint": "fund_etf_hist_sina",
+                                 "series_price_basis": "unadjusted"}])
+    stale = valid.assign(date="2026-11-30")
+    stale.to_parquet(tmp_path / "510300.parquet")
+    transport = daily.RequestBudget(None, None, False)
+    monkeypatch.setattr(daily, "fetch_sina", lambda *args: (valid, None))
+    got = daily.collect_spot(tmp_path, ["510300"], "2026-12-01", transport, 0)
+    assert got["date"].tolist() == ["2026-12-01"]
+    assert list((tmp_path / "rejected").glob("*/510300.parquet"))
+    for bad in (valid.assign(fund_code="159529"), valid.assign(close="-1"),
+                valid.assign(series_price_basis="qfq"), daily.pd.concat([valid, valid])):
+        with pytest.raises(ValueError):
+            daily.validate_spot(bad, "510300", "2026-12-01")
+    with pytest.raises(daily.SourceNotReady):
+        daily.validate_spot(stale, "510300", "2026-12-01")
+
+
+def test_reviewed_correction_preserves_prior_version():
+    day = "2026-11-30"
+    symbol = "510300.SH"
+    old = {"symbol": symbol, "url": "old", "sha256": "old-hash", "kind": "cash",
+           "effective_date": day, "cash_per_share": "0.1"}
+    evidence = {"url": "new", "sha256": "new-hash"}
+    notice = {"url": "new", "date": "2026-12-01", "title": "收益分配更正公告"}
+    decision = {"replacement_sha256": "new-hash", "supersedes_url": "old",
+                "supersedes_sha256": "old-hash", "kind": "cash", "operation": "REPLACE",
+                "review_note": "逐项复核旧公告与更正金额"}
+    events = [old]
+    text = "除息日2026年11月30日，每份基金份额派发0.2元"
+    with pytest.raises(ValueError, match="unresolved"):
+        daily.resolve_correction(events, symbol, notice, evidence, text, [day], None)
+    result = daily.resolve_correction(events, symbol, notice, evidence, text, [day], decision)
+    assert result["prior_event"] == old
+    assert events[0]["cash_per_share"] == "0.2"
+    events = [old]
+    result = daily.resolve_correction(events, symbol, notice, evidence, "取消2026年11月30日分红",
+                                      [day], {**decision, "operation": "WITHDRAW"})
+    assert result["prior_event"] == old and not events
+
+
+def test_launcher_retries_only_transient_failures_at_configured_slots(tmp_path):
+    from src.research import etf_watchlist_scheduler as scheduler
+
+    def at(hour, minute):
+        return datetime(2026, 12, 2, hour, minute, tzinfo=daily.SHANGHAI)
+
+    def transient():
+        return {"status": "FAILED", "failure_class": "SOURCE_NOT_READY"}
+
+    def blocked():
+        return {"status": "FAILED", "failure_class": "NON_RETRYABLE"}
+
+    assert scheduler.poll(at(20, 29), tmp_path, transient)["status"] == "WAITING"
+    assert scheduler.poll(at(20, 30), tmp_path, transient)["slot"] == "2030"
+    assert scheduler.poll(at(20, 30), tmp_path, transient)["status"] == "ALREADY_ATTEMPTED"
+    assert scheduler.poll(at(21, 0), tmp_path, blocked)["slot"] == "2100"
+    assert scheduler.poll(at(21, 30), tmp_path, transient)["status"] == "RETRY_SKIPPED"
+
+    retry = tmp_path / "all-retries"
+    for hour, minute in ((20, 30), (21, 0), (21, 30)):
+        assert scheduler.poll(at(hour, minute), retry, transient)["status"] == "FAILED"
+    assert len(list((retry / "scheduler/2026-12-02").glob("*.json"))) == 3

@@ -38,3 +38,20 @@ make watchlist-daily WATCHLIST_FLAGS="--rollback"
 2026-11-27 至 2026-11-30 使用真实腾讯收盘、官方披露及新浪独立收盘。258 只全量匹配锚点，MA30/50/200/250 可计算数分别为 258/253/248/245。HPR 保留 FULL 195、PARTIAL 59、GAPPED 4。完整离线重放逐字节匹配行情 CSV、指标和 HPR。
 
 从 2026-11-27 追至 2026-12-01 的实际采集覆盖两个待补交易日。当天验收时新浪样本最新仍为 2026-11-30，缺少目标日收盘，因此该次尝试未发布。隔离演练验证了证据损坏拦截、重复发布幂等及回滚。现金分红、折算、迟到事件、历史收盘修订和渲染失败通过故障注入检验。
+
+## 最终放行与调度
+
+2026-12-01 的新浪原始响应已归档，并与此前的 258 份已校验快照逐只对照。路径 A 在隔离状态由 11 月 27 日追至 12 月 1 日。路径 B 从已发布的 11 月 30 日续跑，复用覆盖更广的腾讯和公告归档。两条路径的 258 份价格 CSV、事件、适用事件和覆盖、MA、偏离率、状态、HPR 均一致。HPR 窗口从 2024-12-01 至 2026-12-01，FULL 195、PARTIAL 59、GAPPED 4。
+
+```bash
+.venv/bin/python -m scripts.validation.compare_watchlist_releases /path/to/path-a-version /path/to/path-b-version
+make watchlist-daily WATCHLIST_FLAGS="--replay <release-version>"
+```
+
+新浪原始响应与获取回执保存在 `sina/raw/`，成功检查点只接受单一目标日记录及正确证券、来源、未复权口径和正收盘。旧的无效快照移入同一归档的 `rejected/`。历史快照若只存标准化记录，回执显示 `LEGACY_NORMALIZED`。
+
+公告更正或撤销先阻止发布。审核后可将核验文件通过 `--event-resolutions <json>` 交给原捕获窗口。文件以新公告 URL 为键，各条记录含 `replacement_sha256`、`supersedes_url`、`supersedes_sha256`、`kind`、`operation`（`REPLACE` 或 `WITHDRAW`）和 `review_note`。程序用原文解析更正条款，保留旧事件和审核记录。涉及已联合排序的事件须另行复核，避免拆散已验收的联合规则。
+
+macOS LaunchAgent 标签为 `com.aksignal.etf-watchlist-daily`。轮询器以 Asia/Shanghai 时间在交易日 20:30 执行 `make watchlist-daily WATCHLIST_FLAGS=--publish`。21:00 和 21:30 只补跑数据未就绪、临时传输失败或已中断的尝试。状态及原始指针检查通过后才开始该槽位，槽位回执位于 `scheduler/YYYY-MM-DD/`。所有业务运行回执位于 `runs/YYYY-MM-DD/`。部署使用已合并的 main，并先检查同名服务，已载入的服务只维护同一份配置。
+
+交易日历有效期和距到期天数由 `--status` 及运行回执给出，剩余 30 天以内标记 `calendar_expiry_alert`。当前版本覆盖至 2026-12-31。下一年度规则库支持后，可用 `make watchlist-calendar-stage CALENDAR_YEAR=2027 CALENDAR_OUT=/path/to/staging` 生成候选。规则库尚无下一年数据时，从上交所与深交所正式休市资料人工核对，提供 `CALENDAR_SESSIONS=/path/to/reviewed.json`，字段为 `year`、`source` 和交易日到带时区收盘时间的 `closes` 映射。候选必须保留旧年度全部交易日和收盘时间。复核后将候选提交配置，已捕获批次保留各自的日历快照。 [上交所休市安排](https://www.sse.com.cn/disclosure/dealinstruc/closed/)
