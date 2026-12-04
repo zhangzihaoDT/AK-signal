@@ -131,8 +131,9 @@ def basket_entry() -> dict:
 
 
 def etf_volume_entry() -> dict:
-    candidate = CATALOG.with_name("etf_volume_watch.html")
-    report = candidate if candidate.is_file() else None
+    latest = ROOT / "data/sources/etf_adjusted/v1.1/watchlist_daily/latest/etf_volume_watch.html"
+    standalone = CATALOG.with_name("etf_volume_watch.html")
+    report = latest if latest.is_file() else standalone if standalone.is_file() else None
     data_date = None
     if report:
         title = re.search(r"<title>百万手 ETF 均线观察 · (\d{4}-\d{2}-\d{2})</title>",
@@ -144,13 +145,16 @@ def etf_volume_entry() -> dict:
         "title": "百万手 ETF 均线观察",
         "subtitle": "FAF 候选分类 · MA200 偏离率",
         "kind": "专题研究",
-        "description": "查看 258 只固定样本的收盘价、均线和偏离率，按 FAF 功能类别浏览。",
+        "description": ("查看 258 只固定样本的收盘价、均线和偏离率，按 FAF 功能类别浏览。"
+                        "目录指向观察池每日发布的最新已验收版本。" if report == latest else
+                        "查看 258 只固定样本的收盘价、均线和偏离率，按 FAF 功能类别浏览。"
+                        "当前显示历史价格口径验收快照。"),
         "thumbnail": "etf",
         "report": report,
         "data_date": data_date,
         "updated": modified_label(report) if report else None,
         "updated_at": modified_time(report),
-        "command": ".venv/bin/python -m scripts.exploration.etf_volume_watch --date YYYY-MM-DD",
+        "command": "make watchlist-daily WATCHLIST_FLAGS=\"--date YYYY-MM-DD --publish\"",
     }
 
 

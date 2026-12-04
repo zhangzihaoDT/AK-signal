@@ -65,7 +65,144 @@ def update_dual_innovation_card(root, target=None):
                         'raw_sha256': digest(raw), 'request_start': str(start)})
 
 
-def update_core_cards(root, target, batch):
+def _tencent_item(item):
+    """Copy a registered Longbridge broad index to an explicit Tencent fallback identity."""
+    from dataclasses import replace
+    from src.market_facts.tencent_source import tx_symbol
+    if item.provider != 'longbridge' or not item.provider_symbol:
+        raise ValueError('Tencent fallback only supports registered Longbridge broad indices')
+    return replace(item, provider='tencent', provider_symbol=tx_symbol(item))
+
+
+def _apply_tencent_fallback(root, target, items, facts, references, fetcher=None):
+    """Fill unavailable Longbridge broad-index rows from Tencent, preserving receipts."""
+    from src.market_facts.tencent_source import ENDPOINT, fetch_snapshot as fetch_tencent
+
+    fetcher = fetcher or fetch_tencent
+    stamp = target.strftime('%Y%m%d')
+    calendar = SessionCalendar.load(root / 'config/market_calendars/XSHG.json')
+    by_key = {item.key: item for item in items}
+    rows = [dict(row) for row in facts['rows']]
+    failed = [index for index, row in enumerate(rows)
+              if (row['status'] != 'AVAILABLE' or row['ma200_status'] != 'OK')
+              and row['provider'] == 'longbridge' and row['category'] == 'broad']
+    if not failed:
+        return facts
+    folder = root / 'data/sources/tencent/raw/core_indices/runs' / stamp / uuid4().hex
+    folder.mkdir(parents=True, exist_ok=False)
+    records, checks = [], {}
+    for index in failed:
+        row = rows[index]
+        item = by_key[row['key']]
+        fallback_item = _tencent_item(item)
+        raw = folder / f'{item.key}.http.json'
+        snapshot, evidence = fetcher(
+            identity(fallback_item), item.name, item.code, target,
+            target - timedelta(days=core_indices.HISTORY_CALENDAR_DAYS), raw)
+        snapshot_path = folder / f'{item.key}.json'
+        atomic_json(snapshot_path, snapshot)
+        observed = core_indices.observe(fallback_item, snapshot, calendar, stamp)
+        if observed['status'] != 'AVAILABLE' or observed['ma200_status'] != 'OK':
+            raise ValueError(f"{item.code}: Tencent fallback failed validation: "
+                             f"{observed['reason'] or observed['ma200_status']}")
+        reference = references.get(item.code)
+        if reference:
+            path, expected = reference
+            path = root / path
+            if digest(path) != expected:
+                raise ValueError(f'{item.code}: Tencent reference hash mismatch')
+            frame = pd.read_csv(path, dtype={'trade_date': str})
+            close = frame.loc[frame.trade_date == target.isoformat(), 'close']
+            if len(close) != 1:
+                raise ValueError(f'{item.code}: Tencent reference target missing')
+            difference = abs(float(close.iloc[0]) - observed['close'])
+            if difference > 0.011:
+                raise ValueError(f'{item.code}: Tencent close differs from official index close')
+            checks[item.code] = {'reference': str(path.relative_to(root)),
+                                 'reference_close': float(close.iloc[0]),
+                                 'tencent_close': observed['close'],
+                                 'abs_difference': difference}
+        records.append({'key': item.key, 'symbol': fallback_item.provider_symbol,
+                        'name': evidence['name'], 'code': evidence['code'],
+                        'raw_file': raw.name, 'raw_sha256': digest(raw),
+                        'snapshot_file': snapshot_path.name,
+                        'snapshot_sha256': digest(snapshot_path),
+                        'snapshot_id': snapshot['snapshot_id'],
+                        'source_trade_date': observed['source_trade_date'],
+                        'target_close': observed['close'],
+                        'cross_check': checks.get(item.code)})
+        rows[index] = observed
+
+    manifest = {'trade_date': stamp, 'provider': 'tencent', 'endpoint': ENDPOINT,
+                'price_basis': 'index_level', 'target_trade_date': target.isoformat(),
+                'generated_at': datetime.now(timezone.utc).isoformat(), 'records': records}
+    manifest_path = folder / 'manifest.json'
+    atomic_json(manifest_path, manifest)
+    candidate = dict(facts)
+    candidate['rows'] = rows
+    candidate['module'] = core_indices.module_status(rows)
+    candidate['fallback'] = {'provider': 'tencent', 'reason': 'REGISTERED_PROVIDER_UNAVAILABLE',
+                             'keys': [record['key'] for record in records],
+                             'cross_checks': checks}
+    candidate['input_receipt'] = {
+        **facts['input_receipt'],
+        'tencent': {'snapshot_manifest': str(manifest_path.relative_to(root)),
+                    'manifest_sha256': digest(manifest_path)},
+    }
+    return candidate
+
+
+def _validate_tencent_fallback(root, facts, stamp, items, signature):
+    """Recompute fallback rows from immutable Tencent snapshots and unchanged receipts."""
+    fallback = facts.get('fallback') or {}
+    receipt = facts.get('input_receipt', {}).get('tencent')
+    if fallback.get('provider') != 'tencent' or not receipt:
+        raise ValueError('Tencent fallback receipt missing')
+    manifest_path = root / receipt['snapshot_manifest']
+    if digest(manifest_path) != receipt['manifest_sha256']:
+        raise ValueError('Tencent fallback manifest hash mismatch')
+    manifest = json.loads(manifest_path.read_bytes())
+    if (manifest.get('trade_date') != stamp or manifest.get('provider') != 'tencent'
+            or manifest.get('price_basis') != 'index_level'):
+        raise ValueError('Tencent fallback manifest contract mismatch')
+    folder = manifest_path.parent
+    keys = [record['key'] for record in manifest['records']]
+    if keys != fallback.get('keys') or len(set(keys)) != len(keys):
+        raise ValueError('Tencent fallback key list mismatch')
+    by_key = {item.key: item for item in items}
+    base = {key: value for key, value in facts['input_receipt'].items() if key != 'tencent'}
+    expected = core_indices.consume(root, stamp, items, signature, base)
+    actual = {row['key']: row for row in facts['rows']}
+    for row in expected:
+        if row['key'] in keys:
+            if row['status'] == 'AVAILABLE' and row['ma200_status'] == 'OK':
+                raise ValueError('Tencent fallback replaced an available index row')
+            continue
+        if actual[row['key']] != row:
+            raise ValueError('Tencent fallback changed a non-fallback index row')
+    calendar = SessionCalendar.load(root / 'config/market_calendars/XSHG.json')
+    for record in manifest['records']:
+        snapshot_path = folder / record['snapshot_file']
+        if digest(snapshot_path) != record['snapshot_sha256']:
+            raise ValueError('Tencent fallback snapshot hash mismatch')
+        snapshot = json.loads(snapshot_path.read_bytes())
+        if snapshot['snapshot_id'] != record['snapshot_id']:
+            raise ValueError('Tencent fallback snapshot id mismatch')
+        item = by_key[record['key']]
+        fallback_item = _tencent_item(item)
+        if fallback_item.provider_symbol != record['symbol']:
+            raise ValueError('Tencent fallback symbol mismatch')
+        if actual[record['key']] != core_indices.observe(fallback_item, snapshot, calendar, stamp):
+            raise ValueError('Tencent fallback row differs from its snapshot')
+    if facts['module'] != core_indices.module_status(facts['rows']):
+        raise ValueError('Tencent fallback module status mismatch')
+    incomplete = [row['key'] for row in facts['rows']
+                  if row['status'] != 'AVAILABLE' or row['ma200_status'] != 'OK']
+    if incomplete:
+        raise ValueError(f'Tencent fallback still incomplete: {", ".join(incomplete)}')
+
+
+def update_core_cards(root, target, batch, *, allow_tencent=False, references=None):
     stamp = target.strftime('%Y%m%d')
     items, signature = core_indices.definitions(root)
     published = root / 'outputs' / 'observation' / f'core_indices_{stamp}.json'
@@ -85,6 +222,13 @@ def update_core_cards(root, target, batch):
     core_indices.validate_document(facts, stamp, root)
     incomplete = [f"{row['code']}:{row['reason'] or row['ma200_status']}" for row in facts['rows']
                   if row['category'] == 'broad' and (row['status'] != 'AVAILABLE' or row['ma200_status'] != 'OK')]
+    if incomplete and allow_tencent:
+        facts = _apply_tencent_fallback(root, target, items, facts, references or {})
+        if facts.get('fallback'):
+            _validate_tencent_fallback(root, facts, stamp, items, signature)
+            provenance = f'{provenance} · 腾讯备份补齐'
+        incomplete = [f"{row['code']}:{row['reason'] or row['ma200_status']}" for row in facts['rows']
+                      if row['category'] == 'broad' and (row['status'] != 'AVAILABLE' or row['ma200_status'] != 'OK')]
     if incomplete:
         raise ValueError(f'核心宽基卡片未通过验收：{", ".join(incomplete)}')
     update_dual_innovation_card(root, target)
@@ -238,7 +382,7 @@ def extend(root, scope, code, target, calendar, batch, now):
                 source_audit=str(audit_path.relative_to(root)), end=str(target), bars=len(selected))
 
 
-def update(root, manifest_path, as_of=None, now=None):
+def update(root, manifest_path, as_of=None, now=None, *, allow_tencent=False):
     now = now or datetime.now(ZoneInfo('Asia/Shanghai'))
     now = now.astimezone(ZoneInfo('Asia/Shanghai'))
     calendar = SessionCalendar.load(root / 'config/market_calendars/XSHG.json')
@@ -261,7 +405,10 @@ def update(root, manifest_path, as_of=None, now=None):
         for code, scope in manifest.get('etf_overlays', {}).items():
             candidate['etf_overlays'][code] = extend_etf(root, scope, target, calendar, batch)
         if manifest.get('etf_overlays') and manifest.get('core_cards', {}).get('trade_date') != target.strftime('%Y%m%d'):
-            candidate['core_cards'] = update_core_cards(root, target, batch)
+            candidate['core_cards'] = update_core_cards(
+                root, target, batch, allow_tencent=allow_tencent,
+                references={code: (scope['source'], scope['source_sha256'])
+                            for code, scope in candidate['indices'].items()})
         if candidate != manifest:
             if manifest_path.read_bytes() != original:
                 raise ValueError('sources.json changed during update')
@@ -278,10 +425,12 @@ def main():
     parser.add_argument('--as-of', type=date.fromisoformat, help='Shanghai reference date, default today')
     parser.add_argument('--data-only', action='store_true', help='Skip HTML and ZIP regeneration')
     parser.add_argument('--cards-only', action='store_true', help='Refresh the published-date card and rebuild HTML/ZIP')
+    parser.add_argument('--tencent-fallback', action='store_true',
+                        help='Fill unavailable Longbridge broad-index cards from Tencent (topic only)')
     args = parser.parse_args()
     try:
         if not args.cards_only:
-            update(REPO, TOPIC / 'sources.json', args.as_of)
+            update(REPO, TOPIC / 'sources.json', args.as_of, allow_tencent=args.tencent_fallback)
         if args.cards_only and not args.data_only:
             try:
                 stamp = json.loads((TOPIC / 'sources.json').read_text()).get('core_cards', {}).get('trade_date')

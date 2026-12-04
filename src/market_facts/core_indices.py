@@ -77,12 +77,19 @@ def definitions(root: Path) -> tuple[list[Index], str]:
 def identity(item: Index) -> SeriesIdentity:
     if not item.provider_symbol:
         raise ValueError('unverified provider symbol')
-    from .csindex_source import ENDPOINT
-    official = item.provider == 'csindex'
+    if item.provider == 'csindex':
+        from .csindex_source import ENDPOINT
+        adapter, endpoint, adjustment = 'csindex_http', ENDPOINT, 'not_applicable_price_index'
+    elif item.provider == 'tencent':
+        from .tencent_source import ENDPOINT
+        adapter, endpoint, adjustment = 'tencent_http', ENDPOINT, 'not_applicable_price_index'
+    elif item.provider == 'longbridge':
+        adapter, endpoint, adjustment = 'longbridge_sdk', 'history_candlesticks_by_date', 'NoAdjust'
+    else:
+        raise ValueError('unsupported index provider')
     return SeriesIdentity(f'{item.issuer}:{item.code}', 'CN', item.exchange, 'CNY',
-                          'index', item.provider, 'csindex_http' if official else 'longbridge_sdk',
-                          ENDPOINT if official else 'history_candlesticks_by_date', item.provider_symbol,
-                          'index_level', 'not_applicable_price_index' if official else 'NoAdjust')
+                          'index', item.provider, adapter, endpoint, item.provider_symbol,
+                          'index_level', adjustment)
 
 
 def _static_record(info) -> dict:
@@ -106,6 +113,8 @@ def acquire(root: Path, date: str, items: list[Index], signature: str, *, publis
     provider = items[0].provider
     if any(i.provider != provider for i in items):
         raise ValueError('acquisition batch must have one provider')
+    if provider not in {'longbridge', 'csindex'}:
+        raise ValueError('unsupported acquisition provider')
     base = root / f'data/sources/{provider}/raw/core_indices'
     folder = base / 'runs' / date / uuid4().hex
     folder.mkdir(parents=True, exist_ok=False)
@@ -180,11 +189,12 @@ def _manifest(root: Path, date: str, signature: str, items: list[Index], receipt
 
 
 def _empty(item: Index, date: str, reason: str) -> dict:
+    adapters = {'csindex': 'csindex_http', 'tencent': 'tencent_http'}
     return {**asdict(item), 'trade_date': pd.Timestamp(date).date().isoformat(),
             'security_id': f'{item.issuer}:{item.code}', 'asset_type': 'index', 'market': 'CN',
-            'adapter': 'csindex_http' if item.provider == 'csindex' else 'longbridge_sdk',
+            'adapter': adapters.get(item.provider, 'longbridge_sdk'),
             'endpoint': identity(item).endpoint if item.provider_symbol else 'history_candlesticks_by_date',
-            'adjustment_requested': 'not_applicable_price_index' if item.provider == 'csindex' else 'NoAdjust',
+            'adjustment_requested': 'not_applicable_price_index' if item.provider in {'csindex', 'tencent'} else 'NoAdjust',
             'identity_verified': False,
             'provider': item.provider, 'price_basis': 'index_level', 'price_basis_verified': False,
             'rule_version': RULE_VERSION, 'status': 'UNAVAILABLE', 'reason': reason,

@@ -88,7 +88,7 @@ def render_core_indices(document, supplemental, provenance):
     trade_date = document["trade_date"]
     day = f"{trade_date[:4]}-{trade_date[4:6]}-{trade_date[6:]}"
     trends = {"RISING": "均线上行", "FALLING": "均线下行", "MIXED": "均线交错", "UNKNOWN": "待数据完整"}
-    providers = {"longbridge": "长桥 NoAdjust", "csindex": "中证官方"}
+    providers = {"longbridge": "长桥 NoAdjust", "csindex": "中证官方", "tencent": "腾讯备份"}
     cards = []
     rows = [row for row in document["rows"] if row["category"] == "broad"]
     dual_innovation = supplemental["row"] if supplemental else {

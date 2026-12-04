@@ -8,6 +8,8 @@
 
 指数按注册逐项指定来源：7个已覆盖宽基使用长桥 OpenAPI / NoAdjust，中证2000（932000）与红利低波 H30269 使用中证指数官方网站价格指数行情，统一 `index_level`。不强制同一供应商，不自动跨来源回退或拼接，也不使用ETF价格替代。长桥在线逐批核验名称、代码和CNIX身份；中证官方逐条核验 indexCode/indexNameCn。静态接口缺失的交易所/币种元数据不追认为已验证，`identity_verified=false`、`price_basis_verified=false`；配置的 exchange 是源接口路由与日历映射，不表示指数编制方。
 
+ashare-cycle 专题另有显式备份路径：操作者传入 `--tencent-fallback` 且已注册长桥宽基取数失败时，专题卡片可用腾讯 `newfqkline` 日线（`index_level`）补齐。腾讯行来源记录为 `tencent`，页面标注「腾讯备份」，原始响应、标准快照和 manifest 独立保存，并与同日中证官方专题行情重叠校验收盘。该路径不改变本页的固定来源注册、不进入日报核心指数链、不自动回退；未显式启用时仍按原来源失败即拒绝。
+
 20261027 验证：7个长桥宽基及中证官方932000、H30269各243条近一年日线可用，指数9/9覆盖。长桥SDK对H30269.SH返回invalid symbol，静态信息为空；红利低波明确注册provider=csindex、provider_symbol=H30269。932000已核验官方代码、中文全称及简称，并固定注册为中证官方来源。详见 [来源测试](validation/CSINDEX_H30269_20261028.md)。
 
 指数身份参考：

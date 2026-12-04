@@ -33,6 +33,16 @@ T-1 按上海时间今天之前最近的交易日确定，使用项目 `XSHG` �
 
 更新时优先复用目标日已发布的宽基事实，缺少同日正式日报时按相同来源和规则生成独立专题快照。专题快照保留来源回执，不切换日报发布指针或取数分区指针。双创50使用同日中证官方价格指数，并保存原始行情及摘要。`--cards-only` 可单独补采当前专题日期的双创50卡片并重建 HTML 和 ZIP。
 
+### 腾讯备用源补齐
+
+长桥历史 K 线按自然月限制可查询标的数量。额度不足时，可显式启用专题备用源：
+
+```bash
+.venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py --tencent-fallback
+```
+
+该参数只影响 ashare-cycle 页首核心宽基卡片：取数失败的 7 个长桥宽基改用腾讯 `newfqkline` 日线（`index_level`），中证2000和红利低波仍用中证官方。腾讯行在页面标注「腾讯备份」，`sources.json` 的 `core_cards.provenance` 记录「腾讯备份补齐」。原始响应、标准快照和 manifest 保存在 `data/sources/tencent/raw/core_indices/runs/{trade_date}/{run_id}/`，并与同日中证官方专题行情重叠校验收盘（当前覆盖 000300、000905、000852、000688）。该路径不修改日报正式来源链，不自动回退；未加参数时仍按原来源失败即拒绝。MA200、交易日历或重叠校验不通过同样拒绝。
+
 首次从 2026-11-20 行情及 `official-20261123-pe-ttm` 补充版本启动，此后从 `sources.json` 的最新截止日增量获取。每只指数请求新增区间并重叠一个已验收交易日，长期未更新时按最多365自然日拆分请求。最新范围已齐全时跳过取数。CSV 和 Parquet 同时包含行情和 `pe_ttm`，官方 `peg` 空值保留为空。
 
 每次建立独立 `research-<目标日>-<批次标识>` 数据版本，原始响应、请求回执和质量审计仍位于 `data/sources/csindex/{raw,processed,audits}/history/<代码>/`。两只 ETF 用同一新浪未复权口径追加，验收交易日和重叠日收盘价。指数、ETF 和卡片数据通过验收后，原子更新 `sources.json` 中的路径、摘要、截止日和行数。目标日行情尚未到齐、交易日缺失或重叠历史变动均报错，失败候选保留用于排查。并发启动会报错提示已有 updater 运行。
