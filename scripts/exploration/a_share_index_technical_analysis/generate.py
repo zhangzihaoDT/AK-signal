@@ -6,6 +6,7 @@ from html import escape
 import json
 import math
 from pathlib import Path
+import sys
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
@@ -24,6 +25,7 @@ PRICE = "#233B51"
 UPPER = "#257AB0"
 LOWER = "#73478F"
 MID = "#6D7985"
+HPR_LABELS = (("1", "HPR-1Y", "1 年赔率"), ("2", "HPR-2Y", "2 年赔率"))
 CARD_ORDER = ("000300", "000905", "000852", "000688", "931643", "399006", "000510", "932000", "000985")
 
 parser = ArgumentParser(description=__doc__)
@@ -80,7 +82,7 @@ def load_etf_history(scope, index_dates):
     return sessions, [prices.get(d) for d in sessions]
 
 
-def render_core_indices(document, supplemental, provenance):
+def render_core_indices(document, supplemental, provenance, payoffs):
     heading = '<section class="core-indices" aria-labelledby="core-heading"><h2 id="core-heading">核心宽基观察</h2>'
     if document is None:
         return heading + '<p class="subtitle">本地暂无已发布的核心宽基事实。</p></section>'
@@ -113,6 +115,36 @@ def render_core_indices(document, supplemental, provenance):
                 value = close / average - 1 if close is not None and average and average > 0 else None
             formatted = f"{value:+.2%}" if value is not None and math.isfinite(value) else "—"
             metrics.append(f"<div><dt>MA{window}</dt><dd>{formatted}</dd></div>")
+        hpr_metrics = []
+        for years, label, name in HPR_LABELS:
+            result = payoffs.get(row['code'], {}).get(years, {})
+            status = result.get('calculation_status')
+            quality = result.get('data_quality_status')
+            value = '—'
+            scale = ''
+            detail_hpr = '同日完整窗口行情不可用'
+            if quality == 'FULL':
+                if status in ('OK', 'AT_HIGH'):
+                    value = f'{result["hpr"]:.2f}'
+                elif status == 'AT_LOW':
+                    value = '∞'
+                detail_hpr = (
+                    f'{providers.get(result["source"], result["source"])} · '
+                    f'{result["effective_window_start"]} 至 {result["effective_window_end"]}'
+                    f' · {result["n_observations"]} 个交易日 · {status}'
+                )
+                if status in ('OK', 'AT_HIGH', 'AT_LOW'):
+                    position = 0.0 if status == 'AT_LOW' else 100 / (1 + result['hpr'])
+                    low, current, high = (result[key] for key in (
+                        'window_low', 'current_close', 'window_high'))
+                    detail_hpr += f' · 低 {low:,.2f} · 收盘 {current:,.2f} · 高 {high:,.2f}'
+                    scale = (
+                        f'<span class="hpr-scale" role="img" aria-label="收盘位于历史区间的 {position:.1f}%">'
+                        f'<span class="hpr-marker" style="left:{position:.4f}%"></span></span>'
+                    )
+            hpr_metrics.append(
+                f'<div title="{escape(detail_hpr)}"><dt>{name}（{label}）</dt><dd>{value}{scale}</dd></div>'
+            )
         source = escape(providers.get(row["provider"], row["provider"]))
         if row["code"] == "931643":
             source += " · 专题补充"
@@ -122,10 +154,12 @@ def render_core_indices(document, supplemental, provenance):
         cards.append(
             f'<article class="index-card {tone}"><h3>{escape(row["name"])}</h3>'
             f'<p class="index-meta">{escape(row["code"])} · {detail}</p>'
-            f'<p class="index-trend">{trend}</p><dl>{"".join(metrics)}</dl></article>'
+            f'<p class="index-trend">{trend}</p><dl>{"".join(metrics)}</dl>'
+            f'<dl class="index-hpr">{"".join(hpr_metrics)}</dl></article>'
         )
     return (
         heading + f'<p class="subtitle">{escape(provenance)} · {escape(day)} 收盘 · MA1 相对昨收，其余为收盘价相对均线的偏离 · 趋势状态基于 MA20 / MA60</p>'
+        f'<p class="subtitle hpr-note">刻度从窗口最低收盘到最高收盘，橙点标记当日收盘。赔率为（窗口最高收盘 − 当日收盘）÷（当日收盘 − 窗口最低收盘）。</p>'
         f'<div class="index-grid">{"".join(cards)}</div></section>'
     )
 
@@ -428,6 +462,24 @@ if facts:
             raw = repo_root / supplemental["raw"]
             if hashlib.sha256(raw.read_bytes()).hexdigest() != supplemental["raw_sha256"]:
                 raise ValueError("双创50原始行情摘要不匹配")
+payoffs = {}
+payoff_path = TOPIC_DIR / "core_index_payoffs.json"
+if facts:
+    facts_digest = hashlib.sha256(facts_path.read_bytes()).hexdigest()
+    if facts_path == packaged_facts and payoff_path.is_file():
+        payoff_document = json.loads(payoff_path.read_bytes())
+        if (payoff_document['trade_date'] != facts['trade_date']
+                or payoff_document['core_cards_sha256'] != facts_digest):
+            raise ValueError("宽基赔率与核心宽基卡片快照不匹配")
+        payoffs = payoff_document['results']
+    elif facts_path != packaged_facts:
+        sys.path.insert(0, str(repo_root))
+        from scripts.exploration.a_share_index_technical_analysis.payoff import calculate_card_payoffs
+
+        payoffs = calculate_card_payoffs(repo_root, scopes, facts, supplemental)
+    payoff_document = dict(trade_date=facts['trade_date'],
+                           core_cards_sha256=facts_digest, results=payoffs)
+
 html = f"""<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -450,6 +502,11 @@ html = f"""<!doctype html>
   .rising .index-trend {{ color: #1B628F; }}
   .falling .index-trend {{ color: #A54514; }}
   .index-card dl {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; border-top: 1px solid {GRID}; padding-top: 10px; }}
+  .index-card .index-hpr {{ grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }}
+  .index-hpr > div {{ padding-right: 10px; }}
+  .hpr-scale {{ display: block; position: relative; height: 4px; margin: 9px 5px 5px; border-radius: 2px; background: #6BB6E8; }}
+  .hpr-marker {{ position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; border: 1px solid #985020; background: #FF7A2F; transform: translate(-50%, -50%); }}
+  .hpr-note {{ margin-top: 5px; }}
   .index-card dt {{ color: {GRAPHITE}; font-size: 12px; }}
   .index-card dd {{ margin: 3px 0 0; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }}
   .panel {{ margin-top: 23px; border: 1px solid {GRID}; border-radius: 8px; background: white; padding: 16px 15px 8px; }}
@@ -465,7 +522,7 @@ html = f"""<!doctype html>
 <main>
   <h1>{escape(manifest["topic"])}</h1>
   <p class="subtitle">{escape(manifest["subtitle"])}</p>
-  {render_core_indices(facts, supplemental, card_scope["provenance"] if card_scope else "正式日报")}
+  {render_core_indices(facts, supplemental, card_scope["provenance"] if card_scope else "正式日报", payoffs)}
   <h2>中证500全历史价格轨道</h2>
   <p class="subtitle">{history_caption("000905")}</p>
   <section class="panel" aria-label="中证500价格与上下轨">
@@ -497,6 +554,8 @@ if args.package:
             archive.write(TOPIC_DIR / filename, f"{topic_name}/{filename}")
         if facts is not None:
             archive.write(facts_path, f"{topic_name}/core_indices.json")
+            archive.writestr(f"{topic_name}/core_index_payoffs.json",
+                             json.dumps(payoff_document, ensure_ascii=False, indent=2))
         if supplemental is not None:
             archive.write(supplemental_path, f"{topic_name}/{supplemental_path.name}")
     print(f"{archive_path} ({archive_path.stat().st_size:,} bytes)")

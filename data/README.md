@@ -47,6 +47,10 @@ raw不可被计算或展示静默修改；processed保留输入版本/日期/来
 
 新来源须增加独立来源目录及schema说明；不要新增含糊的temp/final/new2等目录。原始事实只留一份，派生物放processed或正式批次outputs；大体积试验结果按清理回执移出工作树。
 
+## 宽基指数研究行情
+
+`audits/index_history/<asset_version>/manifest.json` 登记研究窗口内各指数的价格文件、供应商、交易日历、覆盖质量和 SHA-256。文件引用相对于仓库根目录。已归档的 [2026-12-03 宽基两年行情](audits/index_history/broad-index-20261203-hpr-v1/manifest.json) 引用 5 份已有中证长历史，并登记 4 份补采行情。补采的原始响应在 `sources/{csindex,tencent}/raw/history/<指数代码>/<asset_version>/`，标准化收盘序列在对应的 `processed/history/`。CSV 的 `trade_date` 为交易日，`close` 为指数收盘点位，口径为价格指数。批次同时保存与专题卡片快照的重叠校验和 HPR 复算结果，供独立研究使用。
+
 ## ETF 分类维护数据
 
 `reference/etf_classification/candidates/<run_id>/` 保存 Skill 候选、证据快照、输入摘要与审计；`publications/<version>.json` 保存发布回执。RunDay 不从候选生成分类，只读 `config/etf_classification_facts.json` 并锁定批次副本。不可变正式版本位于 `config/etf_classification_versions/`。证据不随每日行情重建，清理前检查 config 与历史批次引用。完整接口见 [ETF_CLASSIFICATION.md](../docs/ETF_CLASSIFICATION.md)。
