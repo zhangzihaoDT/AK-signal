@@ -27,7 +27,7 @@ make watchlist-daily WATCHLIST_FLAGS="--rollback"
 
 ## 发布契约
 
-本地状态目录为 `data/sources/etf_adjusted/v1.1/watchlist_daily/`。捕获记录按目标日与前驱日分区。每个 `versions/<release-version>/` 含行情资产、指标、看板、HPR、逐标的差异与证据审计，以及绑定文件摘要的发布回执。发布前复核版本清单和源归档，随后仅在同一文件系统原子替换 `latest` 符号链接。
+本地状态目录为 `data/sources/etf_adjusted/v1.1/watchlist_daily/`。捕获记录按目标日与前驱日分区。每个 `versions/<release-version>/` 含行情资产、指标、看板、HPR、逐标的差异与证据审计，以及绑定文件摘要的发布回执。Release V1.1 增加 `hpr_7d.json`：以当前批次同一自主前复权行情，按原 HPR 引擎逐交易日回算近 7 个交易日的滚动两年赔率；折线是当前数据版本的回溯值，不代表当时已发布的点时快照。发布前复核版本清单和源归档，随后仅在同一文件系统原子替换 `latest` 符号链接。
 
 每日看板入口为 `latest/etf_volume_watch.html`。实际数据日位于标题下方，`--status` 及 `last_run.json` 给出已发布数据日、应有数据日、过期状态、请求统计及失败原因。失败后的现有版本仍可打开。原始行情和旧版本用于重放与回滚，应按引用保留。
 

@@ -10,6 +10,7 @@
 
 | 目录 | 职责 |
 |---|---|
+| `src/common/indicators/` | Financial Operators 公共计算层；消费已声明价格序列，不负责行情采集、来源适配或业务结论；治理见 `docs/FINANCIAL_OPERATORS.md` |
 | `src/market_facts/` | 正式事实契约、来源适配、日历/质量门控、长桥股票、ETF观察事实、核心指数、CFFEX与TDX行业数据 |
 | `src/observation/` | 汇总已生成事实，输出日报并验收 |
 | `src/etf_signal/` | ETF来源路由、主表、历史采集/补齐、分类输入及日指标计算；不含信号、账户映射或独立 Rotation 报告 |

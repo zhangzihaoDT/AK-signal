@@ -1,0 +1,91 @@
+architecture:
+  name: AKsignal Financial Operators
+  version: 1.0.0
+  status: established
+  directory: src/common/indicators
+
+operators:
+  - id: HPR
+    name: Historical Payoff Ratio
+    display_name: 历史价格区间赔率
+    status: stable
+    module: src.common.indicators.hpr
+    public_api:
+      - calculate
+      - scan
+    scope: Historical price-range position for ETF adjusted closes and explicitly declared benchmark price/total-return index series; not a probability, valuation, or trading rule.
+    mathematical_definition: "(H - P) / (P - L)"
+    input_contract:
+      id: hpr-input
+      version: 1.0.0
+      manifest_required:
+        - instruments
+      manifest_date_requires_one_of:
+        - as_of
+        - completed_through
+      instrument_required:
+        - symbol
+        - prices_csv
+      defaults:
+        lookback_years: 2
+        series_mode: etf
+        price_basis: mode_specific
+      price_csv_columns:
+        required:
+          - trade_date
+          - close
+        optional:
+          - price_basis
+          - series_price_basis
+          - adjustment_method
+    output_contract:
+      id: hpr-result
+      version: 1.0.0
+      fields:
+        - algorithm_version
+        - calculation_status
+        - data_quality_status
+        - window_start
+        - window_end
+        - effective_window_start
+        - effective_window_end
+        - hpr
+        - warnings
+    supported_series:
+      etf:
+        price_basis:
+          - adjusted_etf_close
+      benchmark:
+        price_basis:
+          - price_index
+          - total_return_index
+    algorithm_version: 1.4.1
+    quality_rules:
+      - require_positive_finite_prices
+      - reject_conflicting_duplicate_dates
+      - reject_declared_price_basis_mismatch
+      - preserve_full_partial_truncated_gapped_unverified_unavailable_invalid_data
+      - missing_or_invalid_results_remain_in_batch_output
+    test_location: tests/common/test_hpr.py
+    cli_wrapper: .agents/skills/historical-payoff-ratio/scripts/calculate.py
+
+  - id: MA
+    name: Moving Average
+    status: candidate
+    module: null
+    public_api: []
+    note: Existing moving-average calculations remain with their current consumers; no shared contract is admitted yet.
+
+  - id: RPS
+    name: Relative Price Strength
+    status: candidate
+    module: null
+    public_api: []
+    note: Existing RPS calculations and market-specific ranking conventions are not migrated in Financial Operators V1.0.0.
+
+  - id: PORTFOLIO_RISK
+    name: Portfolio Risk Metrics
+    status: candidate
+    module: null
+    public_api: []
+    note: Existing portfolio risk skill remains independent until an AKsignal common input/output contract is reviewed.

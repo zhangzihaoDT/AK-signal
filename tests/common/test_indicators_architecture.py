@@ -1,0 +1,52 @@
+import ast
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+INDICATORS = ROOT / "src/common/indicators"
+FORBIDDEN = (
+    "src.research",
+    "src.observation",
+    "src.etf_signal",
+    "scripts",
+    ".agents",
+    "dashboards",
+)
+
+
+def _imported_modules(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    modules = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            modules.add(node.module)
+    return modules
+
+
+def test_operators_do_not_depend_on_research_scripts_or_skills():
+    violations = []
+    for path in INDICATORS.glob("*.py"):
+        for module in _imported_modules(path):
+            if module.startswith(FORBIDDEN):
+                violations.append(f"{path.name}: {module}")
+    assert violations == []
+
+
+def test_hpr_is_registered_with_its_public_contract():
+    registry = yaml.safe_load((INDICATORS / "registry.yaml").read_text(encoding="utf-8"))
+    operators = {row["id"]: row for row in registry["operators"]}
+
+    assert registry["architecture"]["version"] == "1.0.0"
+    hpr = operators["HPR"]
+    assert hpr["status"] == "stable"
+    assert hpr["module"] == "src.common.indicators.hpr"
+    assert hpr["public_api"] == ["calculate", "scan"]
+    assert hpr["algorithm_version"] == "1.4.1"
+    assert hpr["input_contract"]["version"] == "1.0.0"
+    assert hpr["output_contract"]["version"] == "1.0.0"
+    assert hpr["test_location"] == "tests/common/test_hpr.py"
+    assert {"MA", "RPS", "PORTFOLIO_RISK"} <= set(operators)
+    assert all(operators[name]["status"] == "candidate" for name in {"MA", "RPS", "PORTFOLIO_RISK"})

@@ -10,14 +10,18 @@ from scripts.exploration.etf_volume_watch import (
     FAF_SNAPSHOT,
     ROOT,
     TABLE_COLUMNS,
-    add_hpr_columns,
     add_ma_deviations,
     audit_price_basis,
     build_price_basis_diff,
     calculate_adjusted_metrics,
-    load_hpr,
+    render_hpr_sparkline,
     render_audit_html,
     render_dashboard_html,
+)
+from src.research.etf_watchlist_hpr import (
+    add_hpr_columns,
+    calculate_hpr_history,
+    load_hpr,
 )
 
 
@@ -48,6 +52,76 @@ def test_missing_hpr_stays_unavailable_without_fallback():
     assert result.loc[0, '赔率状态'] == 'UNAVAILABLE'
     assert result.loc[0, '赔率数据质量'] == 'UNAVAILABLE'
     assert '缺少复权 ETF 行情 manifest' in result.loc[0, '赔率说明']
+
+
+def test_hpr_sparkline_breaks_at_missing_values_and_exposes_tooltip():
+    html = render_hpr_sparkline([
+        {'date': '2026-12-01', 'hpr': 1.2, 'data_quality_status': 'FULL'},
+        {'date': '2026-12-02', 'hpr': None, 'data_quality_status': 'UNAVAILABLE'},
+        {'date': '2026-12-03', 'hpr': 0.8, 'data_quality_status': 'FULL'},
+    ])
+
+    assert '<svg' in html
+    assert '<polyline' not in html
+    assert '2026-12-02：不可计算' in html
+
+
+def test_hpr_history_recalculates_each_date_with_the_same_engine(tmp_path, monkeypatch):
+    sessions = pd.bdate_range('2024-11-29', '2026-11-30')
+    dates = [session.date().isoformat() for session in sessions]
+    closes = [100 + (index % 37) * 0.31 + (index % 9) * 0.07 for index in range(len(dates))]
+    calendar = tmp_path / 'calendar.csv'
+    calendar.write_text('trade_date\n' + '\n'.join(dates) + '\n', encoding='utf-8')
+    prices = tmp_path / 'prices.csv'
+    pd.DataFrame({
+        'trade_date': dates,
+        'close': closes,
+        'series_price_basis': 'adjusted_etf_close',
+        'adjustment_method': 'qfq',
+    }).to_csv(prices, index=False)
+    target = date.fromisoformat(dates[-1])
+    manifest_path = tmp_path / 'manifest.json'
+    legacy_manifest = {
+        'as_of': str(target),
+        'completed_through': str(target),
+        'lookback_years': 2,
+        'instruments': [{
+            'symbol': '510300', 'series_mode': 'etf',
+            'price_basis': 'adjusted_etf_close', 'adjustment_method': 'qfq',
+            'source': 'test_fixture', 'prices_csv': prices.name,
+            'calendar_csv': calendar.name, 'calendar_start': dates[0],
+            'calendar_end': dates[-1], 'listing_date': dates[0],
+            'listing_date_verified': True, 'source_window_start': dates[0],
+        }],
+    }
+    manifest_path.write_text(json.dumps(legacy_manifest), encoding='utf-8')
+    current_records, _ = load_hpr(manifest_path, target, {'510300'})
+    adjusted_manifest = {
+        'completed_through': str(target), 'lookback_years': 2,
+        'manifest_sha256': 'fixture-hash',
+        'calendar': {'csv': calendar.name, 'start': dates[0], 'end': dates[-1]},
+        'instruments': [{
+            'symbol': '510300', 'source': 'test_fixture',
+            'source_endpoint': 'fixture', 'prices_csv': prices.name,
+            'listing_date': dates[0], 'listing_date_verified': True,
+            'source_window_start': dates[0],
+        }],
+    }
+    monkeypatch.setattr(
+        'src.research.etf_watchlist_hpr.read_watchlist_adjusted_batch',
+        lambda *_args, **_kwargs: (adjusted_manifest, {}),
+    )
+    trend_dates = dates[-7:]
+
+    trend = calculate_hpr_history(
+        manifest_path, target, {'510300'}, trend_dates, current_records,
+    )
+
+    observations = trend['results'][0]['observations']
+    assert trend['observation_dates'] == trend_dates
+    assert len(observations) == 7
+    assert observations[-1]['hpr'] == current_records['510300']['hpr']
+    assert len({row['hpr'] for row in observations}) > 1
 
 
 def test_dashboard_separates_user_summary_from_engineering_audit():

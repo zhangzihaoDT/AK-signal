@@ -24,6 +24,7 @@ from scripts.validation.etf_watchlist_evidence import (
     DisclosureArchive, checked_archive, suspension_fact, suspension_status,
 )
 from src.common.batch_release import atomic_json, fingerprint, now
+from src.common.indicators.hpr import ENGINE_VERSION as HPR_ENGINE_VERSION
 from src.market_facts.calendar import SessionCalendar
 from src.market_facts.etf_adjusted import (
     WATCHLIST_COLLECTION_VERSION, WATCHLIST_DATASET, WATCHLIST_PIPELINE_VERSION,
@@ -31,6 +32,12 @@ from src.market_facts.etf_adjusted import (
 )
 from src.market_facts.etf_adjusted_build import write_csv
 from src.market_facts.etf_watchlist import metric_snapshot
+from src.research.etf_watchlist_hpr import (
+    HPR_CALCULABLE,
+    add_hpr_columns,
+    calculate_hpr_history,
+    load_hpr,
+)
 
 ROOT = store.ROOT
 BASE_DATE = date(2026, 11, 27)
@@ -244,7 +251,10 @@ def validate_release(path):
     del files["release.json"]
     required = {"asset/manifest.json", "state.json", "metrics.csv", "hpr.json",
                 "etf_volume_watch.html", "price_basis_audit.json", "sina_daily.parquet"}
+    if receipt.get("version") == "1.1":
+        required.add("hpr_7d.json")
     if (receipt["status"] != "ACCEPTED" or not required.issubset(files)
+            or receipt.get("version") not in {"1.0", "1.1"}
             or files != receipt["files"]):
         raise ValueError(f"release artifact inventory or digest mismatch: {path.name}")
     target = date.fromisoformat(receipt["trade_date"])
@@ -621,17 +631,27 @@ def render_release(path, previous_path, target, bars, sessions):
     if len(series) != 258 or len(cohort) != 258 or len(manifest["instruments"]) != 258:
         raise ValueError("dashboard cohort mismatch")
     result = dashboard.calculate_adjusted_metrics(cohort, bars, sessions, target, series)
-    records, hpr = dashboard.load_hpr(candidate, target, symbols, require_store=True)
-    dashboard.add_hpr_columns(result, records)
+    records, hpr = load_hpr(candidate, target, symbols, require_store=True)
+    add_hpr_columns(result, records)
+    trend_dates = [
+        pd.Timestamp(day).date().isoformat()
+        for day in sessions if pd.Timestamp(day).date() <= target
+    ][-7:]
+    hpr_trend = calculate_hpr_history(
+        candidate, target, symbols, trend_dates, records,
+    )
+    hpr_history = {
+        row["symbol"]: row["observations"] for row in hpr_trend["results"]
+    }
     window_start = (pd.Timestamp(target) - pd.DateOffset(years=2)).date().isoformat()
     if any(item["window_start"] != window_start or item["window_end"] != str(target)
            for item in records.values()):
         raise ValueError("HPR two-year window did not roll with the target")
     if (set(records) != symbols
-            or not result["赔率状态"].isin(dashboard.HPR_CALCULABLE).all()
+            or not result["赔率状态"].isin(HPR_CALCULABLE).all()
             or not result["赔率数据质量"].isin({"FULL", "PARTIAL", "GAPPED"}).all()):
         raise ValueError("HPR quality gate failed")
-    result["HPR来源"] = "观察池自主前复权行情 · HPR V1.4.1"
+    result["HPR来源"] = f"观察池自主前复权行情 · HPR V{HPR_ENGINE_VERSION}"
     result["HPR价格口径"] = "adjusted_etf_close"
     result = result.sort_values(["偏离MA200", "代码"], ascending=[False, True])
     result.to_csv(path / "metrics.csv", index=False, encoding="utf-8-sig")
@@ -646,6 +666,7 @@ def render_release(path, previous_path, target, bars, sessions):
         diff[f"{field}_delta"] = diff[f"{field}_current"] - diff[f"{field}_previous"]
     diff.to_csv(path / "metrics_price_basis_diff.csv", encoding="utf-8-sig")
     atomic_json(path / "hpr.json", hpr)
+    atomic_json(path / "hpr_7d.json", hpr_trend)
     atomic_json(path / "price_basis_audit.json", {
         "status": "PASS", "trade_date": str(target), "anchor_matches": len(result),
         "current_price_source": "sina:fund_etf_hist_sina",
@@ -656,7 +677,9 @@ def render_release(path, previous_path, target, bars, sessions):
     formats = {name: "{:.4f}".format for name in ("现价", *(f"MA{n}" for n in dashboard.WINDOWS))}
     formats.update({f"偏离MA{n}": "{:+.2%}".format for n in dashboard.WINDOWS})
     formats["2年赔率"] = "{:.2f}".format
-    tabs, panels, details, audit = dashboard.render_faf(cohort, result, path, formats)
+    tabs, panels, details, audit = dashboard.render_faf(
+        cohort, result, path, formats, hpr_history=hpr_history,
+    )
     html = dashboard.render_dashboard_html(
         target, result, tabs, panels, details, audit_url="audit.html",
     )
@@ -664,6 +687,7 @@ def render_release(path, previous_path, target, bars, sessions):
         target, result, manifest, audit,
         data_url=".", candidate_url="asset/manifest.json",
         dashboard_url="etf_volume_watch.html", hpr_output=hpr,
+        hpr_trend_output=hpr_trend,
     )
     (path / "etf_volume_watch.html").write_text(html, encoding="utf-8")
     (path / "audit.html").write_text(audit_html, encoding="utf-8")
@@ -671,7 +695,7 @@ def render_release(path, previous_path, target, bars, sessions):
 
 
 def finish_version(state, stage, target, parent, **metadata):
-    receipt = {"version": "1.0", "status": "ACCEPTED", "trade_date": str(target),
+    receipt = {"version": "1.1", "status": "ACCEPTED", "trade_date": str(target),
                "source_version": parent, "generated_at": now(),
                "files": digest_entries(stage), **metadata}
     atomic_json(stage / "release.json", receipt)
@@ -886,7 +910,9 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
             verified = validate_release(expected_replay)
             hashes = digest_entries(stage)
             for name, sha in verified["files"].items():
-                if name.startswith("asset/prices/") or name in {"metrics.csv", "hpr.json"}:
+                if name.startswith("asset/prices/") or name in {
+                    "metrics.csv", "hpr.json", "hpr_7d.json",
+                }:
                     if hashes.get(name) != sha:
                         raise ValueError(f"offline replay differs: {name}")
         return finish_version(

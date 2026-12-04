@@ -55,4 +55,4 @@ AKsignal 的正式输出是带来源、交易日、价格口径、覆盖状态�
 
 ## 目录职责
 
-config是数据来源、资产身份、分类、观察契约及研究定义；docs是项目工程架构；data按来源与raw/processed/audits/state组织，存储说明见data/README.md。探索/验收/审计脚本分列scripts/exploration、validation、audits。Hub通信集中src/hub，只服务日报状态/附件和正式 Basket Compare 摘要。正式篮子链为src/research/baskets/{comparison,nav,report}；不保留 Basket legacy 实现。`dashboards/` 只含本地入口页，不复制报告或行情数据。完整布局见docs/PROJECT_STRUCTURE.md。
+config是数据来源、资产身份、分类、观察契约及研究定义；docs是项目工程架构；data按来源与raw/processed/audits/state组织，存储说明见data/README.md。`src/market_facts/`维护可信行情事实，`src/common/indicators/`维护跨研究复用的 Financial Operators；算子不得依赖探索脚本、业务研究或 Agent Skill。探索/验收/审计脚本分列scripts/exploration、validation、audits。Hub通信集中src/hub，只服务日报状态/附件和正式 Basket Compare 摘要。正式篮子链为src/research/baskets/{comparison,nav,report}；不保留 Basket legacy 实现。`dashboards/` 只含本地入口页，不复制报告或行情数据。完整布局见docs/PROJECT_STRUCTURE.md与docs/FINANCIAL_OPERATORS.md。

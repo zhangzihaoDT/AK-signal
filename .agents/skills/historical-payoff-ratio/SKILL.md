@@ -158,14 +158,23 @@ HPR = (H - P) / (P - L)
 
 HPR 是选定价格序列和窗口下的区间位置变换，不是概率模型、估值模型或止损模型。窗口、复权口径、上市历史长度和 ETF 交易价格特征都会影响结果。历史高低点不保证可达或不会突破；禁止依据 HPR 自动买入、卖出或确定仓位。
 
-## 9. Python 计算引擎
+## 9. Python 共享算子与 CLI
 
-执行入口：`scripts/calculate.py`，Python 3.10+，仅标准库；不联网、不依赖 LLM、不写生产数据库。行情获取、复权、来源声明和交易日历由上游负责。
+HPR 是 AKsignal Financial Operators V1.0.0 的首个正式公共算子。共享实现唯一位于 `src/common/indicators/hpr.py`，提供 `calculate()` 和 `scan()` API；本 Skill 负责说明公式、口径与解释边界，技能目录中的 `scripts/calculate.py` 仅保留兼容 CLI 包装，不维护第二份算法。算子使用 Python 3.10+ 标准库，不联网、不依赖 LLM、不写生产数据库。行情获取、复权、来源声明和交易日历由上游负责。
+
+AKsignal 项目内可直接导入：
+
+```python
+from src.common.indicators.hpr import calculate, scan
+```
+
+HPR 的公共算子定位、契约与版本治理见 [`docs/FINANCIAL_OPERATORS.md`](../../../docs/FINANCIAL_OPERATORS.md)；目录登记见 [`src/common/indicators/registry.yaml`](../../../src/common/indicators/registry.yaml)。
 
 ```bash
 python scripts/calculate.py --manifest examples/manifest.json --output outputs/hpr.json
 python scripts/calculate.py --manifest /path/to/manifest.json --as-of 2026-11-27 --lookback-years 2 --output outputs/hpr.json
-python -m unittest discover -s tests -v
+.venv/bin/python -m pytest tests/common/test_hpr.py -q
+.venv/bin/python -m unittest discover -s .agents/skills/historical-payoff-ratio/tests -v
 ```
 
 ### Manifest 示例
@@ -191,10 +200,9 @@ python -m unittest discover -s tests -v
       "calendar_csv": "calendar.csv",
       "calendar_start": "2024-11-27",
       "calendar_end": "2026-11-27",
-  "listing_date": "2025-06-01",
-  "listing_date_verified": true,
-  "source_window_start": "2024-11-27",
-  "listing_date_verified": true,
+      "listing_date": "2025-06-01",
+      "listing_date_verified": true,
+      "source_window_start": "2024-11-27",
       "history_start_reason": "listing",
       "point_in_time_verified": false
     }

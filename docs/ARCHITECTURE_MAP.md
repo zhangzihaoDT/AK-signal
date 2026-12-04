@@ -14,8 +14,11 @@
 AKsignal
 ├── Collection      来源接入、增量采集、历史补齐
 ├── Data Assets     身份、标准化、质量 Gate、来源与快照追溯
+├── Market Facts    可信行情事实、价格口径与质量状态
 ├── Serving         本地可复现数据文件、清单与报告交付
-└── Research        Market Facts、正式 Basket Compare、专题研究
+├── Financial Operators
+│                   公共确定性计算；当前正式算子 HPR
+└── Research        ETF Watchlist、Market Facts 报告、ashare-cycle 等专题应用
 
 GridTrading ─────── 策略开发、回测、交易信号、账本与自动化
 ```
@@ -26,8 +29,18 @@ GridTrading ─────── 策略开发、回测、交易信号、账本�
 |---|---|---|
 | Collection | 来源是否可持续、输入是否可追溯？ | Longbridge、CSIndex、CFFEX、TDX、ETF来源采集及历史补齐 |
 | Data Assets | 数据身份、口径、覆盖和质量是否明确？ | 标准化行情、版本/Manifest、质量状态、来源证据和历史快照 |
+| Market Facts | 可信行情事实是什么？ | 对外提供日期、价格口径、覆盖及质量状态明确的金融数据资产 |
 | Serving | 下游如何稳定复现输入？ | 本地文件、固定路径清单、快照摘要；目前没有独立服务/API |
-| Research | 数据描述了什么市场事实？ | 统一日报、Basket Compare、Holdings Dashboard 与专题研究；不输出交易 action |
+| Financial Operators | 如何以一致规则计算派生指标？ | `src/common/indicators/` 中跨项目复用的确定性计算；不采集来源或定义交易动作 |
+| Research | 数据与算子结果对具体研究有何意义？ | 统一日报、ETF Watchlist、Basket Compare、Holdings Dashboard 与专题研究；不输出交易 action |
+
+## Financial Operators V1.0.0
+
+Financial Operators 是 Market Facts 与 Research & Applications 之间的公共计算层。算子接收调用方明确声明的价格序列和参数，返回带算法版本、计算状态、数据质量状态及实际窗口信息的派生结果；不拥有行情来源、资产身份或研究应用的业务规则。
+
+正式架构与准入规则见 [FINANCIAL_OPERATORS.md](FINANCIAL_OPERATORS.md)，当前算子清单见 [`src/common/indicators/registry.yaml`](../src/common/indicators/registry.yaml)。HPR V1.4.1 是首个正式算子，公开 API 为 `calculate()` 和 `scan()`；MA、RPS、Risk 仍是候选，未迁移。
+
+依赖方向为业务输入适配层 → Market Facts 只读资产 / Financial Operators → Research 展示与分析。`src/common/indicators/` 不依赖业务研究、探索脚本、Agent Skill 或供应商 SDK。跨项目接入必须先把事实序列显式适配到算子输入契约，禁止价格口径的隐式推断。
 
 ## AKsignal 与 GridTrading 职责边界
 

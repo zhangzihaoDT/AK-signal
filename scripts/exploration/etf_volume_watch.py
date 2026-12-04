@@ -14,12 +14,18 @@ import numpy as np
 import pandas as pd
 
 from src.common.batch_release import atomic_json, fingerprint
+from src.common.indicators import hpr as hpr_operator
 from src.etf_signal.data_source import fetch_etf_hist_sina_batch
 from src.market_facts.calendar import SessionCalendar
 from src.market_facts.etf_adjusted import (
-    read_adjusted_manifest,
     read_watchlist_adjusted_batch,
     watchlist_adjusted_manifest_path,
+)
+from src.research.etf_watchlist_hpr import (
+    HPR_CALCULABLE,
+    add_hpr_columns,
+    calculate_hpr_history,
+    load_hpr,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,10 +37,8 @@ NAME_REFERENCE = ROOT / 'config/etf_classification_facts.json'
 FAF_SNAPSHOT = ROOT / 'data/reference/etf_faf/v1.3-candidate/20261130/metadata_snapshot.csv'
 FAF_EVIDENCE = FAF / 'references/reviewed-products.v1.2.csv'
 FAF_AUDIT_REVIEW = ROOT / 'config/etf_faf_volume_watch_audit_20261130.csv'
-HPR_ENGINE = ROOT / '.agents/skills/historical-payoff-ratio/scripts/calculate.py'
 TABS = ('cash_flow', 'technology', 'multi_strategy', 'interest_rate_hedge', 'commodities')
 FAF_FILES = ('etf_faf_classification.csv', 'etf_faf_review.csv', 'etf_faf_audit.json')
-HPR_CALCULABLE = {'OK', 'AT_HIGH', 'AT_LOW'}
 TABLE_COLUMNS = (
     '代码', 'ETF简称', '现价', '偏离MA30', '偏离MA50', '偏离MA200',
     '2年赔率', '分类子类',
@@ -42,7 +46,70 @@ TABLE_COLUMNS = (
 METRIC_TOLERANCE = 1e-10
 
 
-def render_faf(cohort, result, stage, formats):
+def render_hpr_sparkline(observations):
+    """Render a compact, gap-aware SVG sparkline for one ETF's recent HPR values."""
+    observations = list(observations or [])
+    if not observations:
+        return '<span class="sparkline-empty" title="无近 7 日赔率历史">—</span>'
+
+    values = []
+    labels = []
+    for item in observations:
+        raw = item.get('hpr')
+        value = float(raw) if raw is not None and np.isfinite(float(raw)) else None
+        values.append(value)
+        display = f'{value:.2f}' if value is not None else '不可计算'
+        labels.append(
+            f"{item['date']}：{display}（{item.get('data_quality_status', '未知')}）"
+        )
+    finite = [value for value in values if value is not None]
+    if not finite:
+        return '<span class="sparkline-empty" title="近 7 日无可绘制的有限赔率值">—</span>'
+
+    low, high = min(finite), max(finite)
+    span = high - low
+    coordinates = [
+        None if value is None else (
+            3 + index * 104 / max(len(values) - 1, 1),
+            24 - ((value - low) / span * 18 if span else 9),
+        )
+        for index, value in enumerate(values)
+    ]
+    segments, segment = [], []
+    for point in coordinates:
+        if point is None:
+            if segment:
+                segments.append(segment)
+                segment = []
+        else:
+            segment.append(point)
+    if segment:
+        segments.append(segment)
+
+    strokes = []
+    for points in segments:
+        if len(points) > 1:
+            serialized = ' '.join(f'{x:.1f},{y:.1f}' for x, y in points)
+            strokes.append(
+                f'<polyline points="{serialized}" fill="none" stroke="#174a7c" '
+                'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+            )
+        else:
+            x, y = points[0]
+            strokes.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="1.8" fill="#174a7c"/>')
+    last_point = next((point for point in reversed(coordinates) if point is not None), None)
+    if last_point:
+        x, y = last_point
+        strokes.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.5" fill="#d79a36"/>')
+    title = escape('近 7 个交易日滚动两年赔率：' + '；'.join(labels))
+    return (
+        f'<svg class="hpr-sparkline" viewBox="0 0 110 28" role="img" '
+        f'aria-label="{title}"><title>{title}</title>{"".join(strokes)}</svg>'
+    )
+
+
+def render_faf(cohort, result, stage, formats, hpr_history=None):
+    hpr_history = hpr_history or {}
     classifier = runpy.run_path(str(FAF / 'scripts/classify.py'), init_globals={'RULE_VERSION': '1.3'})
     exchange = cohort.exchange.map({'SSE': 'SH', 'SZSE': 'SZ'})
     if exchange.isna().any():
@@ -107,7 +174,22 @@ def render_faf(cohort, result, stage, formats):
             category_for_display.eq(category),
             list(TABLE_COLUMNS),
         ]
-        html = group.to_html(index=False, na_rep='—', formatters=formats, border=0)
+        display = group.copy()
+        display['2年赔率'] = [
+            f'<span class="hpr-cell"><span class="hpr-cell-value">'
+            f'{formats["2年赔率"](value) if pd.notna(value) else "—"}</span>'
+            f'{render_hpr_sparkline(hpr_history.get(code, []))}</span>'
+            for code, value in zip(display['代码'], display['2年赔率'], strict=True)
+        ]
+        for column in display.columns:
+            if column != '2年赔率' and column not in formats:
+                display[column] = display[column].map(
+                    lambda value: escape(value) if isinstance(value, str) else value
+                )
+        table_formats = {key: value for key, value in formats.items() if key != '2年赔率'}
+        html = display.to_html(
+            index=False, na_rep='—', formatters=table_formats, border=0, escape=False,
+        )
         if len(group):
             html = compact_table_html(html)
         return len(group), html if len(group) else '<p class="empty">该类别暂无候选 ETF。</p>'
@@ -151,114 +233,6 @@ def compact_table_html(html):
         f'{opening.group(0)}\n  {compact(header.group(0))}\n'
         f'  <tbody>\n    {joined_rows}\n  </tbody>\n</table>'
     )
-
-
-def load_hpr(manifest_path, target, symbols, *, require_store=False):
-    """Run HPR on the dated store; explicit legacy research manifests remain supported."""
-    if manifest_path is None:
-        return {}, None
-
-    manifest_path = Path(manifest_path).resolve()
-    if not manifest_path.is_file():
-        return {}, None
-    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-    if manifest.get('dataset') == 'etf_watchlist_adjusted_price':
-        manifest, _ = read_watchlist_adjusted_batch(manifest_path, target, symbols)
-        candidate_manifest = {
-            'as_of': target.isoformat(),
-            'completed_through': target.isoformat(),
-            'lookback_years': 2,
-            'instruments': [{
-                'symbol': item['symbol'],
-                'series_mode': 'etf',
-                'price_basis': 'adjusted_etf_close',
-                'adjustment_method': 'qfq',
-                'source': item['source'],
-                'source_endpoint': item['source_endpoint'],
-                'prices_csv': item['prices_csv'],
-                'calendar_csv': manifest['calendar']['csv'],
-                'calendar_start': manifest['calendar']['start'],
-                'calendar_end': target.isoformat(),
-                'listing_date': item['listing_date'],
-                'listing_date_verified': item['listing_date_verified'],
-                'source_window_start': item['source_window_start'],
-                'point_in_time_verified': False,
-            } for item in manifest['instruments']],
-        }
-        engine = runpy.run_path(str(HPR_ENGINE))
-        output = engine['scan'](
-            candidate_manifest,
-            base_dir=manifest_path.parent,
-            as_of=target.isoformat(),
-            lookback_years=2,
-        )
-        return validate_hpr_output(output, target, symbols), output
-    if require_store or 'pipeline_version' in manifest:
-        manifest = read_adjusted_manifest(manifest_path, target, symbols)
-        if not manifest['instruments']:
-            return {}, None
-    if manifest.get('lookback_years', 2) != 2:
-        raise ValueError('赔率 manifest 必须使用 2 年观察窗口')
-    engine = runpy.run_path(str(HPR_ENGINE))
-    output = engine['scan'](
-        manifest,
-        base_dir=manifest_path.parent,
-        as_of=target.isoformat(),
-        lookback_years=2,
-    )
-    if output['requested_as_of'] != target.isoformat() or output['lookback_years'] != 2:
-        raise ValueError('赔率计算目标日或观察窗口不匹配')
-
-    return validate_hpr_output(output, target, symbols), output
-
-
-def validate_hpr_output(output, target, symbols):
-    if output['requested_as_of'] != target.isoformat() or output['lookback_years'] != 2:
-        raise ValueError('赔率计算目标日或观察窗口不匹配')
-    records = {}
-    for record in output['results']:
-        symbol = record['symbol']
-        if symbol not in symbols:
-            raise ValueError(f'赔率 manifest 含观察样本之外的证券: {symbol}')
-        if symbol in records:
-            raise ValueError(f'赔率 manifest 含重复证券: {symbol}')
-        if record['series_mode'] != 'etf':
-            raise ValueError(f'{symbol} 看板赔率必须使用 ETF 自身行情')
-        if record['price_basis'] != 'adjusted_etf_close':
-            raise ValueError(f'{symbol} 赔率价格口径无效')
-        if record['calculation_status'] in HPR_CALCULABLE:
-            if record['as_of'] != target.isoformat():
-                raise ValueError(f'{symbol} 赔率目标行情日不匹配')
-            if record['calculation_status'] in {'OK', 'AT_HIGH'} and record['hpr'] is None:
-                raise ValueError(f'{symbol} 可计算赔率缺少数值')
-        records[symbol] = record
-    return records
-
-
-def add_hpr_columns(result, records):
-    """Keep all ETFs; absent manifest/data never falls back to unadjusted bars."""
-    hpr_values = []
-    calc_statuses = []
-    quality_statuses = []
-    explanations = []
-    for code in result['代码']:
-        record = records.get(code)
-        if record is None:
-            hpr_values.append(np.nan)
-            calc_statuses.append('UNAVAILABLE')
-            quality_statuses.append('UNAVAILABLE')
-            explanations.append('缺少复权 ETF 行情 manifest 或该证券价格序列')
-            continue
-        valid = record['calculation_status'] in HPR_CALCULABLE
-        hpr_values.append(record['hpr'] if valid else np.nan)
-        calc_statuses.append(record['calculation_status'])
-        quality_statuses.append(record['data_quality_status'])
-        explanations.append('；'.join(record.get('warnings', [])))
-    result['2年赔率'] = hpr_values
-    result['赔率状态'] = calc_statuses
-    result['赔率数据质量'] = quality_statuses
-    result['赔率说明'] = explanations
-    return result
 
 
 def add_ma_deviations(result):
@@ -523,6 +497,11 @@ table{{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numer
 th,td{{padding:.65rem .85rem;text-align:right;border-bottom:1px solid #edf1f5}}
 th{{background:#174a7c;color:white}} td:nth-child(-n+2),th:nth-child(-n+2){{text-align:left}}
 tr:hover td{{background:#edf5fc}} a{{color:#174a7c}}
+td:nth-child(7){{text-align:left;}}
+.hpr-cell{{display:inline-flex;align-items:center;gap:.45rem;}}
+.hpr-cell-value{{font-variant-numeric:tabular-nums;min-width:2.5rem;}}
+.hpr-sparkline{{width:72px;height:20px;vertical-align:middle;overflow:visible;}}
+.sparkline-empty{{display:inline-block;width:72px;text-align:center;color:#9aa8b4;font-size:12px;}}
 [role=tablist]{{display:flex;gap:.4rem;overflow:auto;margin:1.2rem 0 .6rem;padding:4px}}
 [role=tab]{{font:inherit;font-weight:600;white-space:nowrap;cursor:pointer;color:#174a7c;
   border:1px solid #bdcfe0;background:white;border-radius:.4rem;padding:.55rem .8rem}}
@@ -569,7 +548,7 @@ tabs.forEach((tab, index) => {{
 
 
 def render_audit_html(target, result, adjusted_manifest, audit, *, data_url, candidate_url,
-                      dashboard_url, hpr_output):
+                      dashboard_url, hpr_output, hpr_trend_output=None):
     current = int(result['现价'].count())
     total = len(result)
     hpr_summary = (hpr_output or {}).get('summary', {})
@@ -678,6 +657,11 @@ def render_audit_html(target, result, adjusted_manifest, audit, *, data_url, can
         f'<a href="{data_url}/hpr.json">2年赔率计算结果</a> ·'
         if hpr_output is not None else ''
     )
+    hpr_trend_link = (
+        f'<a href="{data_url}/hpr_7d.json">近 7 个交易日赔率回算数据</a> ·'
+        if hpr_trend_output is not None else ''
+    )
+    hpr_trend_days = len((hpr_trend_output or {}).get('observation_dates', []))
     return f"""<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>百万手 ETF 均线观察 · 数据口径与审计 · {target}</title>
@@ -759,6 +743,7 @@ tbody th{{width:30%;color:#1f2d3d;font-weight:650}}
 <p>可计算不等于全部拥有完整两年历史。历史不足两年的标的按可用区间计算，实际窗口与质量状态保留在明细及 HPR 回执中；HPR 描述历史区间，不代表上涨概率或交易建议。</p>
 <div class="segmented" role="img" aria-label="历史质量构成：{escape(hpr_summary)}">{hpr_segments}</div>
 <div class="hpr-grid">{hpr_items}</div>
+<p>表内折线按本次发布的同一前复权资产，逐日回算最近 {hpr_trend_days} 个交易日的滚动 {hpr_years} 年赔率；历史点是当前数据版本的回算值，不是过去发布的快照。</p>
 </section>
 <section class="card">
 <h2>ETF 资产分类完成了吗？</h2>
@@ -772,7 +757,7 @@ tbody th{{width:30%;color:#1f2d3d;font-weight:650}}
 </section>
 <section class="card">
 <h2>复核材料</h2>
-<p class="links"><a href="{data_url}/metrics.csv">行情明细</a> · {hpr_link}
+<p class="links"><a href="{data_url}/metrics.csv">行情明细</a> · {hpr_link}{hpr_trend_link}
 <a href="{data_url}/metrics_price_basis_diff.csv">新旧价格口径差异</a> ·
 <a href="{data_url}/price_basis_audit.json">复权口径验收</a> ·
 <a href="{candidate_url}">自主复权候选 Manifest</a> ·
@@ -856,8 +841,17 @@ def main():
         hpr_records, hpr_output = load_hpr(
             adjusted_manifest_path, target, symbols, require_store=True,
         )
+        trend_dates = [day.isoformat() for day in calendar_sessions[-7:]]
+        hpr_trend = calculate_hpr_history(
+            adjusted_manifest_path, target, symbols, trend_dates, hpr_records,
+        )
+        hpr_history = {
+            row['symbol']: row['observations'] for row in hpr_trend['results']
+        }
         add_hpr_columns(result, hpr_records)
-        result['HPR来源'] = 'P3.3-A 自主前复权行情 · HPR V1.4.1'
+        result['HPR来源'] = (
+            f'P3.3-A 自主前复权行情 · HPR V{hpr_operator.ENGINE_VERSION}'
+        )
         result['HPR价格口径'] = 'adjusted_etf_close'
         result = result.sort_values(['偏离MA200', '代码'], ascending=[False, True])
         current = int(result['现价'].count())
@@ -897,11 +891,14 @@ def main():
             'fallback_to_unadjusted_history': False,
         }
         atomic_json(stage / 'price_basis_audit.json', price_basis_audit)
+        atomic_json(stage / 'hpr_7d.json', hpr_trend)
         formats = {name: '{:.4f}'.format for name in ['现价', *(f'MA{n}' for n in WINDOWS)]}
         for window in WINDOWS:
             formats[f'偏离MA{window}'] = '{:+.2%}'.format
         formats['2年赔率'] = '{:.2f}'.format
-        tabs, panels, details, audit = render_faf(cohort, result, stage, formats)
+        tabs, panels, details, audit = render_faf(
+            cohort, result, stage, formats, hpr_history=hpr_history,
+        )
         data_url = f'../data/audits/etf_volume_watch/{target:%Y%m%d}'
         report = render_dashboard_html(
             target, result, tabs, panels, details,
@@ -913,6 +910,7 @@ def main():
             candidate_url=os.path.relpath(adjusted_manifest_path, start=batch),
             dashboard_url='../../../../dashboards/etf_volume_watch.html',
             hpr_output=hpr_output,
+            hpr_trend_output=hpr_trend,
         )
         (stage / 'audit.html').write_text(audit_report, encoding='utf-8')
         if not args.offline:
@@ -921,7 +919,7 @@ def main():
             raise RuntimeError('旧版未复权基线在验收过程中消失，停止替换看板')
         for filename in (
             'metrics.csv', 'metrics_price_basis_diff.csv', 'price_basis_audit.json',
-            'etf_faf_input.csv', 'audit.html', *FAF_FILES,
+            'etf_faf_input.csv', 'audit.html', 'hpr_7d.json', *FAF_FILES,
         ):
             os.replace(stage / filename, batch / filename)
         if hpr_output is not None:
@@ -946,6 +944,7 @@ def main():
             'current_close_anchor_match_count': regression['current_close_anchor_matches'],
             'quality_status_counts': result['价格质量状态'].value_counts().to_dict(),
             'hpr_manifest_sha256': candidate_manifest_sha256,
+            'hpr_trend_sha256': fingerprint(batch / 'hpr_7d.json'),
             'hpr_calculable_count': hpr_count,
             'hpr_full_coverage_count': int(result['赔率数据质量'].eq('FULL').sum()),
             'metric_formula_changes': False,

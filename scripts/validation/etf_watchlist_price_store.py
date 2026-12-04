@@ -1707,7 +1707,7 @@ def build(out: Path, candidate: Path, target: str) -> dict:
             "watchlist_module_sha256": sha(ROOT / "src/market_facts/etf_watchlist.py"),
             "evidence_verifier_sha256": sha(ROOT / "scripts/validation/etf_watchlist_evidence.py"),
             "adjustment_engine_sha256": sha(ROOT / "scripts/validation/etf_adjustment_engine.py"),
-            "hpr_engine_sha256": sha(ROOT / ".agents/skills/historical-payoff-ratio/scripts/calculate.py"),
+            "hpr_engine_sha256": sha(ROOT / "src/common/indicators/hpr.py"),
         },
         "instruments": instruments,
         "quality": summary,

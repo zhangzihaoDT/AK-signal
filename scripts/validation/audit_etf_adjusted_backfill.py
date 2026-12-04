@@ -4,9 +4,8 @@ from collections import Counter, defaultdict
 from datetime import date
 import json
 from pathlib import Path
-import subprocess
-import sys
 
+from src.common.indicators.hpr import scan as calculate_hpr
 from src.market_facts.calendar import SessionCalendar
 from src.market_facts.etf_adjusted import read_adjusted_manifest
 from src.market_facts.etf_adjusted_backfill import validate_backfill
@@ -14,7 +13,6 @@ from src.market_facts.etf_adjusted_collect import write_json
 from src.market_facts.etf_adjusted_plan import sha, window_start
 
 ROOT = Path(__file__).resolve().parents[2]
-HPR = ROOT / ".agents/skills/historical-payoff-ratio/scripts/calculate.py"
 COMPLETE_WINDOWS = {"FULL", "PARTIAL_LISTING"}
 
 
@@ -123,9 +121,14 @@ def audit(plan_path, batch, output, earlier_reports=(), diagnostics_path=None):
     hpr_output = output / "hpr_roster_results.json"
     write_json(hpr_manifest, {"as_of": str(target), "completed_through": str(target),
                               "lookback_years": 2, "instruments": hpr_specs})
-    subprocess.run([sys.executable, str(HPR), "--manifest", str(hpr_manifest),
-                    "--as-of", str(target), "--output", str(hpr_output)], check=True)
-    hpr = read_json(hpr_output)
+    hpr_manifest_data = read_json(hpr_manifest)
+    hpr = calculate_hpr(
+        hpr_manifest_data, base_dir=hpr_manifest.parent, as_of=str(target),
+    )
+    hpr_output.write_text(
+        json.dumps(hpr, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
     if hpr["engine_version"] != "1.4.1" or hpr["summary"]["total"] != len(records):
         raise ValueError("unexpected HPR version or denominator")
 

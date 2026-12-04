@@ -7,17 +7,16 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 from fractions import Fraction
-import importlib.util
 import json
 from pathlib import Path
 import re
 
+from src.common.indicators.hpr import calculate as hpr_calculate
 from scripts.validation.validate_tencent_adjustment import OUT as SEMANTICS, V1, response_rows
 from scripts.validation.validate_tencent_etf import EVENT_AUDIT, PILOT, closes, digest, read_json, verify, write_json
 from src.market_facts.etf_adjusted_build import write_csv
 
 OUT = Path("data/audits/etf_adjustment_engine/v0.1/20261130")
-HPR = Path(".agents/skills/historical-payoff-ratio/scripts/calculate.py")
 TICK = Decimal("0.001")
 ANCHOR = "2026-11-30"
 OFFICIAL = {
@@ -173,10 +172,7 @@ def read_tencent(directory, transport, symbol, mode, field, start, end):
 
 
 def load_hpr():
-    spec = importlib.util.spec_from_file_location("aksignal_hpr_v141", HPR)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.calculate
+    return hpr_calculate
 
 
 def check_ledger(directory, symbol, envelope, start, end):
