@@ -658,10 +658,15 @@ def render_release(path, previous_path, target, bars, sessions):
     formats["2年赔率"] = "{:.2f}".format
     tabs, panels, details, audit = dashboard.render_faf(cohort, result, path, formats)
     html = dashboard.render_dashboard_html(
-        target, result, manifest, audit, tabs, panels, details,
-        data_url=".", candidate_url="asset/manifest.json", hpr_output=hpr,
+        target, result, tabs, panels, details, audit_url="audit.html",
+    )
+    audit_html = dashboard.render_audit_html(
+        target, result, manifest, audit,
+        data_url=".", candidate_url="asset/manifest.json",
+        dashboard_url="etf_volume_watch.html", hpr_output=hpr,
     )
     (path / "etf_volume_watch.html").write_text(html, encoding="utf-8")
+    (path / "audit.html").write_text(audit_html, encoding="utf-8")
     bars.to_parquet(path / "sina_daily.parquet", index=False)
 
 

@@ -7,6 +7,8 @@ import pandas as pd
 import pytest
 
 from scripts.exploration.etf_volume_watch import (
+    FAF_SNAPSHOT,
+    ROOT,
     TABLE_COLUMNS,
     add_hpr_columns,
     add_ma_deviations,
@@ -14,6 +16,8 @@ from scripts.exploration.etf_volume_watch import (
     build_price_basis_diff,
     calculate_adjusted_metrics,
     load_hpr,
+    render_audit_html,
+    render_dashboard_html,
 )
 
 
@@ -44,6 +48,51 @@ def test_missing_hpr_stays_unavailable_without_fallback():
     assert result.loc[0, '赔率状态'] == 'UNAVAILABLE'
     assert result.loc[0, '赔率数据质量'] == 'UNAVAILABLE'
     assert '缺少复权 ETF 行情 manifest' in result.loc[0, '赔率说明']
+
+
+def test_dashboard_separates_user_summary_from_engineering_audit():
+    result = pd.DataFrame({
+        '现价': [1.0], '偏离MA200': [0.02], '赔率状态': ['OK'],
+        '赔率数据质量': ['FULL'], 'MA30': [0.9], 'MA50': [0.9],
+        'MA200': [0.9], 'MA250': [0.9], '复权现价校验': ['MATCH'],
+        '价格质量状态': ['ACCEPTED'],
+    })
+    manifest = {'instruments': [{'source': 'approved/adjusted.parquet'}]}
+    audit = {
+        'version': 'FAF V1.3',
+        'status_counts': {'classified': 1},
+        'proposed_category_counts': {'cash_flow': 1},
+        'rule_conflict_count': 0,
+        'inputs_sha256': {str(FAF_SNAPSHOT.relative_to(ROOT)): 'snapshot-hash'},
+    }
+
+    dashboard = render_dashboard_html(
+        date(2026, 12, 3), result, '<button>类别</button>', '<section>表格</section>',
+        '', audit_url='audit.html',
+    )
+    audit_page = render_audit_html(
+        date(2026, 12, 3), result, manifest, audit, data_url='.',
+        candidate_url='asset/manifest.json', dashboard_url='etf_volume_watch.html',
+        hpr_output={
+            'engine_version': '9.9',
+            'lookback_years': 3,
+            'summary': {'calculable': 1, 'data_quality_counts': {'FULL': 1}},
+        },
+    )
+
+    assert '可排名 1/1' in dashboard
+    assert '数据口径与工程审计' in dashboard
+    assert 'approved/adjusted.parquet' not in dashboard
+    assert '质量状态' not in dashboard
+    assert '数据来源' not in dashboard
+    assert 'approved/adjusted.parquet' in audit_page
+    assert 'role="progressbar"' in audit_page
+    assert '均线偏离率' in audit_page
+    assert '完整两年历史' in audit_page
+    assert '3 年赔率 HPR V9.9' in audit_page
+    assert '2026-11-30 快照' in audit_page
+    assert 'FAF V1.3 候选分类' in audit_page
+    assert 'price_basis_audit.json' in audit_page
 
 
 def test_missing_manifest_file_is_nonfatal(tmp_path):

@@ -25,7 +25,7 @@ ashare-cycle 的长桥历史 K 线额度不足时，可运行 `.venv/bin/python 
 
 ## 百万手 ETF 均线观察
 
-目录指向观察池每日发布的[最新已验收版本](../data/sources/etf_adjusted/v1.1/watchlist_daily/latest/etf_volume_watch.html)，使用固定的 258 只样本，按现价相对 MA200 的偏离率降序展示。表格仅展示代码、简称、现价、相对 MA30/50/200 的偏离值、2 年赔率和分类子类；审计字段（含 MA250）保留在行情明细 CSV。历史 MA 与 HPR V1.4.1 使用目标日 P3.3-A 观察池自主前复权候选，现价继续使用新浪不复权收盘，并校验现价与复权基准日价格一致。目标日缺少候选 Manifest、身份不全或价格缺失时停止更新，不回退到未复权历史行情。
+目录指向观察池每日发布的[最新已验收版本](../data/sources/etf_adjusted/v1.1/watchlist_daily/latest/etf_volume_watch.html)，使用固定的 258 只样本，按现价相对 MA200 的偏离率降序展示。看板主视图聚焦收盘覆盖、可排名数量与分类浏览；数据来源、价格口径、质量统计和审计材料单独放在同批次的 `audit.html`。行情明细 CSV 保留各均线（含 MA250）等字段。历史 MA 与 HPR V1.4.1 使用目标日 P3.3-A 观察池自主前复权候选，现价继续使用新浪不复权收盘，并校验现价与复权基准日价格一致。目标日缺少候选 Manifest、身份不全或价格缺失时停止更新，不回退到未复权历史行情。
 
 更新入口为 `make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"`，发布前复核 258 只腾讯/新浪收盘、候选 Manifest、锚点一致性和 HPR 质量。`dashboards/etf_volume_watch.html` 保留为 2026-11-27 的价格口径修复验收快照，可用 `etf_volume_watch.py --date 2026-11-27 --offline` 重放；`--adjusted-manifest` 指定候选、`--offline` 指定已保存新浪快照仅适用于该历史快照的重放。
 

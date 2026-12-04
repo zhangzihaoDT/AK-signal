@@ -1,6 +1,7 @@
 """Refresh the fixed 2026-11-20 million-lot ETF cohort and render its dashboard."""
 import argparse
 from datetime import date, datetime
+from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from decimal import Decimal
@@ -507,66 +508,33 @@ def audit_price_basis(old, adjusted, diff, asset_by_code):
 
 
 
-def render_dashboard_html(target, result, adjusted_manifest, audit, tabs, panels, details,
-                          *, data_url, candidate_url, hpr_output):
+def render_dashboard_html(target, result, tabs, panels, details, *, audit_url):
     current = int(result['现价'].count())
     ranked = int(result['偏离MA200'].count())
-    hpr_count = int(result['赔率状态'].isin(HPR_CALCULABLE).sum())
-    verified_count = audit['status_counts']['classified']
-    candidate_count = sum(audit['proposed_category_counts'].values()) - verified_count
-    hpr_quality_counts = result['赔率数据质量'].value_counts().to_dict()
-    hpr_full = int(hpr_quality_counts.get('FULL', 0))
-    hpr_partial = int(hpr_quality_counts.get('PARTIAL', 0))
-    hpr_truncated = int(hpr_quality_counts.get('TRUNCATED', 0))
-    hpr_gapped = int(hpr_quality_counts.get('GAPPED', 0))
-    hpr_unverified = int(hpr_quality_counts.get('UNVERIFIED', 0))
-    hpr_unavailable = int(hpr_quality_counts.get('UNAVAILABLE', 0))
-    hpr_invalid = int(hpr_quality_counts.get('INVALID_DATA', 0))
-    ma_counts = {
-        f'MA{window}': int(result[f'MA{window}'].notna().sum())
-        for window in (30, 50, 200, 250)
-    }
-    anchor_matches = int(result['复权现价校验'].eq('MATCH').sum())
-    price_quality_counts = result['价格质量状态'].value_counts().to_dict()
-    hpr_link = (
-        f'<a href="{data_url}/hpr.json">2年赔率计算结果</a> ·'
-        if hpr_output is not None else ''
-    )
+    total = len(result)
     return f"""<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>百万手 ETF 均线观察 · {target}</title>
 <style>
-:root{{font-family:system-ui,sans-serif;color:#16283e;background:#f2f5f9}}
-main{{max-width:1100px;margin:3rem auto;padding:0 1rem}} h1{{margin-bottom:.4rem}}
-p{{color:#42566b;line-height:1.6}} section{{overflow:auto;background:white;border:1px solid #dbe4ed;border-radius:.7rem}}
+:root{{font-family:system-ui,sans-serif;color:#1f2d3d;background:#fff9ef}}
+main{{max-width:1100px;margin:3rem auto;padding:0 1rem}} h1{{margin-bottom:.4rem;color:#06213d}}
+p{{color:#6b7c8f;line-height:1.6}} section{{overflow:auto;background:white;border:1px solid #ddeff8;border-radius:.7rem}}
 table{{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}}
 th,td{{padding:.65rem .85rem;text-align:right;border-bottom:1px solid #edf1f5}}
-th{{background:#173651;color:white}} td:nth-child(-n+2),th:nth-child(-n+2){{text-align:left}}
-tr:hover td{{background:#edf5fc}} a{{color:#135c96}}
+th{{background:#174a7c;color:white}} td:nth-child(-n+2),th:nth-child(-n+2){{text-align:left}}
+tr:hover td{{background:#edf5fc}} a{{color:#174a7c}}
 [role=tablist]{{display:flex;gap:.4rem;overflow:auto;margin:1.2rem 0 .6rem;padding:4px}}
-[role=tab]{{font:inherit;font-weight:600;white-space:nowrap;cursor:pointer;color:#173651;
+[role=tab]{{font:inherit;font-weight:600;white-space:nowrap;cursor:pointer;color:#174a7c;
   border:1px solid #bdcfe0;background:white;border-radius:.4rem;padding:.55rem .8rem}}
-[role=tab][aria-selected=true]{{background:#def1fc;border-color:#3281b3;box-shadow:inset 0 -3px #ff7a2f}}
-:focus-visible{{outline:2px solid #135c96;outline-offset:2px}}
-[role=tab] span,summary span{{font-variant-numeric:tabular-nums;color:#42566b;margin-left:.35em}}
-details{{margin-top:.7rem;background:white;border:1px solid #dbe4ed;border-radius:.7rem}}
-summary,.empty{{padding:.7rem .9rem}} summary{{cursor:pointer;font-weight:600}}
-details section{{border-radius:0;border-width:1px 0 0}}
+[role=tab][aria-selected=true]{{background:#ddeff8;border-color:#3281b3;box-shadow:inset 0 -3px #d79a36}}
+:focus-visible{{outline:2px solid #174a7c;outline-offset:2px}}
+[role=tab] span{{font-variant-numeric:tabular-nums;color:#6b7c8f;margin-left:.35em}}
+.audit-link{{display:inline-block;margin:.15rem 0 1rem;font-weight:650}}
 </style>
 <main><h1>百万手 ETF 均线观察</h1>
-<p>{target} 收盘 · 258 只固定样本 · 收盘 {current}/258 · 可排名 {ranked}/258</p>
-<p>样本为 2026-11-20 成交量至少 100 万手的 ETF。历史均线使用 AKsignal P3.3-A 观察池自主前复权收盘；现价与 MA1 使用新浪当日未复权收盘。MA30/50/200/250 均要求对应交易日窗口价格齐全，偏离率为现价 ÷ 对应均线 − 1，缺失值排在末尾。</p>
-<p>数据来源：历史 {adjusted_manifest['instruments'][0]['source']} · 价格口径 adjusted_etf_close/qfq；现价新浪 fund_etf_hist_sina · unadjusted_close。目标交易日 {target}，复权基准日 {target}；现价与复权基准日收盘一致 {anchor_matches}/258。MA30/50/200/250 可计算 {ma_counts['MA30']}/{ma_counts['MA50']}/{ma_counts['MA200']}/{ma_counts['MA250']}，质量状态 {json.dumps(price_quality_counts, ensure_ascii=False)}。状态列表示均线窗口覆盖，不代表交易信号。</p>
-<p>2年赔率按 ETF 自身复权日收盘计算：(窗口最高收盘 − 当前收盘) ÷ (当前收盘 − 窗口最低收盘)。历史不足两年的标的按可用区间计算，并在行情明细及 HPR 回执中保留实际窗口和质量状态；该指标仅描述历史区间位置，不代表上涨概率或交易建议。</p>
-<p>2年赔率可计算 {hpr_count}/258（完整 {hpr_full}，上市历史较短 {hpr_partial}，采集截断 {hpr_truncated}，有缺口 {hpr_gapped}，质量未核验 {hpr_unverified}，不可用 {hpr_unavailable}，数据无效 {hpr_invalid}）。MA、偏离率与 HPR 均读取同一目标日自主复权候选；缺少资产、身份不全或目标日不匹配时停止更新，不回退至未复权历史行情。HPR V1.4.1 公式保持不变。</p>
-<p>{audit['version']} 候选版 · 已核验 {verified_count}/{len(result)} · 待核验候选 {candidate_count}/{len(result)} · 规则冲突 {audit['rule_conflict_count']} 只。分类证据使用 2026-11-30 快照。</p>
-<p><a href="{data_url}/metrics.csv">行情明细</a> · {hpr_link}
-<a href="{data_url}/metrics_price_basis_diff.csv">新旧价格口径差异</a> ·
-<a href="{data_url}/price_basis_audit.json">复权口径验收</a> ·
-<a href="{candidate_url}">自主复权候选 Manifest</a> ·
-<a href="{data_url}/etf_faf_classification.csv">分类 CSV</a> ·
-<a href="{data_url}/etf_faf_review.csv">复核清单</a> ·
-<a href="{data_url}/etf_faf_audit.json">分类审计</a></p>
+<p>{target} 收盘 · 固定样本 {total} 只 · 收盘 {current}/{total} · 可排名 {ranked}/{total}</p>
+<p>按相对 MA200 偏离率排序；偏离率用于观察价格位置，2 年赔率仅描述自身历史区间，不代表上涨概率或交易建议。</p>
+<a class="audit-link" href="{audit_url}">数据口径与工程审计 →</a>
 <div role="tablist" aria-label="FAF 功能类别">{tabs}</div>
 {panels}
 {details}
@@ -597,6 +565,223 @@ tabs.forEach((tab, index) => {{
   }});
 }});
 </script></html>
+"""
+
+
+def render_audit_html(target, result, adjusted_manifest, audit, *, data_url, candidate_url,
+                      dashboard_url, hpr_output):
+    current = int(result['现价'].count())
+    total = len(result)
+    hpr_summary = (hpr_output or {}).get('summary', {})
+    hpr_count = int(hpr_summary.get(
+        'calculable', result['赔率状态'].isin(HPR_CALCULABLE).sum()
+    ))
+    hpr_years = (hpr_output or {}).get('lookback_years', 2)
+    hpr_version = (hpr_output or {}).get('engine_version', '1.4.1')
+    verified_count = audit['status_counts']['classified']
+    candidate_count = audit['status_counts'].get(
+        'pending_review',
+        sum(audit['proposed_category_counts'].values()) - verified_count,
+    )
+    hpr_quality_counts = hpr_summary.get(
+        'data_quality_counts', result['赔率数据质量'].value_counts().to_dict()
+    )
+    ma_counts = {
+        f'MA{window}': int(result[f'MA{window}'].notna().sum())
+        for window in (30, 50, 200, 250)
+    }
+    anchor_matches = int(result['复权现价校验'].eq('MATCH').sum())
+    price_quality_counts = result['价格质量状态'].value_counts().to_dict()
+    pct = lambda count, denominator=total: 100 * count / denominator if denominator else 0
+    cohort = pd.read_csv(COHORT, dtype={'fund_code': str}, usecols=['date', 'volume_lots'])
+    cohort_dates = cohort['date'].dropna().astype(str).unique()
+    cohort_match = re.search(r'_(\d+(?:\.\d+)?)m_lots_(\d{8})$', COHORT.stem)
+    if len(cohort_dates) != 1 or not cohort_match:
+        raise ValueError('固定 ETF 样本的日期或成交量门槛元数据不明确')
+    cohort_date = pd.Timestamp(cohort_dates[0]).strftime('%Y-%m-%d')
+    filename_date = datetime.strptime(cohort_match.group(2), '%Y%m%d').strftime('%Y-%m-%d')
+    if cohort_date != filename_date:
+        raise ValueError('固定 ETF 样本日期与清单文件名不一致')
+    volume_threshold = int(Decimal(cohort_match.group(1)) * 1_000_000)
+    cohort_description = (
+        f'固定样本基准日 {cohort_date} · 成交量至少 {volume_threshold:,} 手'
+    )
+    snapshot_inputs = [
+        source for source in audit.get('inputs_sha256', {})
+        if Path(source).name == 'metadata_snapshot.csv'
+    ]
+    snapshot_date = '分类审计回执所列快照'
+    if len(snapshot_inputs) == 1:
+        snapshot_stamp = Path(snapshot_inputs[0]).parent.name
+        try:
+            snapshot_date = datetime.strptime(snapshot_stamp, '%Y%m%d').strftime('%Y-%m-%d')
+        except ValueError:
+            pass
+    faf_version = audit.get('version', 'FAF 候选版')
+
+    def progress(count, label):
+        return (
+            f'<div class="progress" role="progressbar" aria-label="{escape(label)}" '
+            f'aria-valuemin="0" aria-valuemax="{total}" aria-valuenow="{count}">'
+            f'<span style="width:{pct(count):.2f}%"></span></div>'
+        )
+
+    ma_labels = {
+        30: 'MA30', 50: 'MA50', 200: 'MA200', 250: 'MA250',
+    }
+    ma_cards = ''.join(
+        f'<article class="window-card"><div class="window-title"><strong>{ma_labels[window]}</strong>'
+        f'<span>{ma_counts[f"MA{window}"]}/{total}</span></div>'
+        f'{progress(ma_counts[f"MA{window}"], f"MA{window} 覆盖率")}'
+        f'<small>{pct(ma_counts[f"MA{window}"]):.1f}% 覆盖</small></article>'
+        for window in (30, 50, 200, 250)
+    )
+    quality_labels = {
+        'ACCEPTED': '价格质量已验收',
+        'LISTING_LIMITED': '上市历史受限',
+        'ACCEPTED_OFFICIAL_SUSPENSION': '官方停牌证据已验收',
+    }
+    quality_items = ''.join(
+        f'<li><span>{escape(quality_labels.get(status, status))}</span>'
+        f'<strong>{count} 只</strong></li>'
+        for status, count in sorted(price_quality_counts.items())
+    )
+    hpr_labels = {
+        'FULL': ('完整两年历史', 'full'),
+        'PARTIAL': ('上市不足两年', 'partial'),
+        'GAPPED': ('历史行情存在缺口', 'gapped'),
+        'TRUNCATED': ('历史采集截断', 'other'),
+        'UNVERIFIED': ('质量未核验', 'other'),
+        'UNAVAILABLE': ('不可用', 'other'),
+        'INVALID_DATA': ('数据无效', 'other'),
+    }
+    hpr_segments = ''.join(
+        f'<span class="segment {hpr_labels.get(status, (status, "other"))[1]}" '
+        f'title="{escape(hpr_labels.get(status, (status, "other"))[0])}：{count} 只" '
+        f'style="width:{pct(count):.2f}%"></span>'
+        for status, count in hpr_quality_counts.items() if count
+    )
+    hpr_items = ''.join(
+        f'<article class="hpr-card"><span class="dot {hpr_labels.get(status, (status, "other"))[1]}"></span>'
+        f'<div><strong>{escape(hpr_labels.get(status, (status, "other"))[0])}</strong>'
+        f'<small>{count} 只 · {pct(count):.1f}%</small></div></article>'
+        for status, count in sorted(hpr_quality_counts.items()) if count
+    )
+    hpr_summary = '；'.join(
+        f'{hpr_labels.get(status, (status, "other"))[0]} {count} 只'
+        for status, count in sorted(hpr_quality_counts.items())
+    )
+    history_source = escape(adjusted_manifest['instruments'][0]['source'])
+    class_pct = pct(verified_count)
+    class_candidate_pct = pct(candidate_count)
+    hpr_link = (
+        f'<a href="{data_url}/hpr.json">2年赔率计算结果</a> ·'
+        if hpr_output is not None else ''
+    )
+    return f"""<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>百万手 ETF 均线观察 · 数据口径与审计 · {target}</title>
+<style>
+:root{{font-family:system-ui,sans-serif;color:#1f2d3d;background:#fff9ef}}
+main{{max-width:1000px;margin:3rem auto;padding:0 1rem}} h1{{margin-bottom:.4rem;color:#06213d}}
+h2{{margin:0 0 .5rem;color:#174a7c;font-size:1.15rem}}
+p,li{{color:#6b7c8f;line-height:1.7}} a{{color:#174a7c}}
+.lead{{margin:0 0 1.4rem}}
+.card{{margin:1rem 0;padding:1.2rem;background:white;border:1px solid #ddeff8;border-radius:.8rem;box-shadow:0 4px 14px #06213d0a}}
+.card p:last-child{{margin-bottom:0}}
+.summary-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin:1rem 0}}
+.summary,.window-card,.hpr-card{{background:#f8fbfd;border:1px solid #e4edf3;border-radius:.65rem;padding:.9rem}}
+.summary span,.summary small,.window-card small,.hpr-card small{{display:block;color:#6b7c8f}}
+.summary strong{{display:block;color:#06213d;font-size:1.65rem;font-variant-numeric:tabular-nums;margin:.25rem 0}}
+.window-grid{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.7rem;margin:1rem 0}}
+.window-title{{display:flex;justify-content:space-between;gap:.5rem;margin-bottom:.6rem;font-variant-numeric:tabular-nums}}
+.progress,.segmented{{height:9px;overflow:hidden;border-radius:99px;background:#e8eef2}}
+.progress span{{display:block;height:100%;border-radius:inherit;background:#257ab0}}
+.window-card small{{margin-top:.45rem}}
+.quality-list{{display:flex;flex-wrap:wrap;gap:.5rem;padding:0;list-style:none}}
+.quality-list li{{display:flex;gap:.45rem;align-items:center;padding:.3rem .6rem;border-radius:99px;background:#f1f6f9;font-size:.88rem}}
+.quality-list strong{{color:#174a7c}}
+.segmented{{display:flex;height:14px;margin:1rem 0 .7rem}}
+.segment{{height:100%;min-width:2px}}
+.full{{background:#257ab0}} .partial{{background:#d79a36}} .gapped{{background:#a54514}} .other{{background:#aab7c2}}
+.hpr-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:.6rem}}
+.hpr-card{{display:flex;align-items:center;gap:.65rem}}
+.hpr-card strong{{display:block;color:#1f2d3d}} .hpr-card small{{margin-top:.2rem}}
+.dot{{flex:0 0 10px;width:10px;height:10px;border-radius:50%}}
+.class-header{{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap}}
+.class-header strong{{font-size:1.7rem;color:#06213d;font-variant-numeric:tabular-nums}}
+.class-track{{display:flex;height:12px;overflow:hidden;border-radius:99px;background:#e8eef2;margin:.8rem 0}}
+.class-verified{{background:#257ab0;width:{class_pct:.2f}%}}
+.class-pending{{background:#d79a36;width:{class_candidate_pct:.2f}%}}
+.legend{{display:flex;gap:1rem;flex-wrap:wrap;color:#6b7c8f;font-size:.9rem}}
+.legend i{{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:.35rem}}
+.sources{{font-size:.9rem;overflow-wrap:anywhere}}
+.links{{line-height:2}}
+.table-wrap{{overflow-x:auto}}
+table{{width:100%;border-collapse:collapse;min-width:560px}}
+th,td{{padding:.7rem .75rem;text-align:left;vertical-align:top;border-bottom:1px solid #e8eef2;line-height:1.55}}
+thead th{{color:#174a7c;background:#f1f7fa}}
+tbody th{{width:30%;color:#1f2d3d;font-weight:650}}
+@media(max-width:650px){{main{{margin:1.5rem auto}}.summary-grid{{grid-template-columns:1fr}}.window-grid{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}
+</style>
+<main><a href="{dashboard_url}">← 返回看板</a>
+<h1>数据口径与工程审计</h1>
+<p class="lead">{target} 收盘 · {total} 只固定样本 · 最新行情覆盖 {current}/{total} · 复权价格锚点一致 {anchor_matches}/{total}<br>{cohort_description}</p>
+<section class="card">
+<h2>行情数据是否可靠？</h2>
+<div class="summary-grid">
+  <article class="summary"><span>最新行情覆盖率</span><strong>{pct(current):.1f}%</strong><small>{current} / {total} 只</small></article>
+  <article class="summary"><span>复权价格锚点一致率</span><strong>{pct(anchor_matches):.1f}%</strong><small>{anchor_matches} / {total} 只 · {target}</small></article>
+</div>
+<p>历史价格使用 AKsignal 自主前复权收盘，最新价格使用新浪未复权收盘；逐只核对最新交易日与复权基准日收盘一致。历史均线与 HPR 使用同一目标日自主复权候选，现价不回退到未复权历史行情。</p>
+<h3>均线窗口覆盖</h3>
+<div class="window-grid">{ma_cards}</div>
+<p>长期均线需对应交易日窗口价格齐全。缺失主要来自上市历史不足或窗口覆盖限制；覆盖状态仅说明数据完整度，不代表交易信号。</p>
+<ul class="quality-list">{quality_items}</ul>
+<p class="sources">历史资产：<code>{history_source}</code> · adjusted_etf_close/qfq<br>
+最新行情：新浪 fund_etf_hist_sina · unadjusted_close</p>
+</section>
+<section class="card">
+<h2>指标是如何计算的？</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>指标</th><th>计算口径</th></tr></thead>
+<tbody>
+<tr><th>现价、MA1</th><td>最新交易日收盘价（新浪未复权收盘）</td></tr>
+<tr><th>MA30/50/200/250</th><td>对应交易日窗口的前复权平均收盘价，要求窗口价格齐全</td></tr>
+<tr><th>均线偏离率</th><td>当前价格 ÷ 对应均线 − 1</td></tr>
+<tr><th>{hpr_years} 年赔率 HPR V{escape(str(hpr_version))}</th><td>（历史窗口最高收盘 − 当前收盘）÷（当前收盘 − 历史窗口最低收盘）</td></tr>
+</tbody></table></div>
+<p>历史均线与 HPR 使用同一目标日自主前复权资产；现价仍取新浪未复权收盘，并与该日复权基准价格逐只核对一致。这样不混用未复权历史序列，减少分红、折算等公司行为对历史比较的影响。</p>
+</section>
+<section class="card">
+<h2>{hpr_years} 年赔率的数据完整性如何？</h2>
+<div class="class-header"><span>2 年赔率可计算</span><strong>{hpr_count}/{total}</strong></div>
+<p>可计算不等于全部拥有完整两年历史。历史不足两年的标的按可用区间计算，实际窗口与质量状态保留在明细及 HPR 回执中；HPR 描述历史区间，不代表上涨概率或交易建议。</p>
+<div class="segmented" role="img" aria-label="历史质量构成：{escape(hpr_summary)}">{hpr_segments}</div>
+<div class="hpr-grid">{hpr_items}</div>
+</section>
+<section class="card">
+<h2>ETF 资产分类完成了吗？</h2>
+<div class="class-header"><span>{escape(faf_version)} 候选分类核验进度</span><strong>{class_pct:.1f}%</strong></div>
+<div class="class-track" role="img" aria-label="已核验 {verified_count} 只，待核验 {candidate_count} 只">
+  <span class="class-verified"></span><span class="class-pending"></span>
+</div>
+<div class="legend"><span><i style="background:#257ab0"></i>已核验：{verified_count} 只</span>
+<span><i style="background:#d79a36"></i>待核验：{candidate_count} 只</span></div>
+<p>分类仍处于候选阶段，证据来自 {escape(snapshot_date)} 快照；未核验候选不视为已证实分类。分类状态不影响均线与赔率指标的独立计算。</p>
+</section>
+<section class="card">
+<h2>复核材料</h2>
+<p class="links"><a href="{data_url}/metrics.csv">行情明细</a> · {hpr_link}
+<a href="{data_url}/metrics_price_basis_diff.csv">新旧价格口径差异</a> ·
+<a href="{data_url}/price_basis_audit.json">复权口径验收</a> ·
+<a href="{candidate_url}">自主复权候选 Manifest</a> ·
+<a href="{data_url}/etf_faf_classification.csv">分类 CSV</a> ·
+<a href="{data_url}/etf_faf_review.csv">复核清单</a> ·
+<a href="{data_url}/etf_faf_audit.json">分类审计</a></p>
+</section>
+</main>
+</html>
 """
 
 
@@ -718,18 +903,25 @@ def main():
         formats['2年赔率'] = '{:.2f}'.format
         tabs, panels, details, audit = render_faf(cohort, result, stage, formats)
         data_url = f'../data/audits/etf_volume_watch/{target:%Y%m%d}'
-        candidate_url = f'../{adjusted_manifest_path.relative_to(ROOT).as_posix()}'
         report = render_dashboard_html(
-            target, result, adjusted_manifest, audit, tabs, panels, details,
-            data_url=data_url, candidate_url=candidate_url, hpr_output=hpr_output,
+            target, result, tabs, panels, details,
+            audit_url=f'{data_url}/audit.html',
         )
+        audit_report = render_audit_html(
+            target, result, adjusted_manifest, audit,
+            data_url='.',
+            candidate_url=os.path.relpath(adjusted_manifest_path, start=batch),
+            dashboard_url='../../../../dashboards/etf_volume_watch.html',
+            hpr_output=hpr_output,
+        )
+        (stage / 'audit.html').write_text(audit_report, encoding='utf-8')
         if not args.offline:
             os.replace(stage / snapshot.name, snapshot)
         if not baseline_path.exists():
             raise RuntimeError('旧版未复权基线在验收过程中消失，停止替换看板')
         for filename in (
             'metrics.csv', 'metrics_price_basis_diff.csv', 'price_basis_audit.json',
-            'etf_faf_input.csv', *FAF_FILES,
+            'etf_faf_input.csv', 'audit.html', *FAF_FILES,
         ):
             os.replace(stage / filename, batch / filename)
         if hpr_output is not None:
