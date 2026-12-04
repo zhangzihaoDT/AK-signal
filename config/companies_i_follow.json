@@ -1,0 +1,26 @@
+{
+  "name": "我关注的公司",
+  "description": "个人关注的公司清单。仅用于研究线索与观察，不构成推荐、交易准入或策略信号。",
+  "schema_version": 1,
+  "updated_at": "2026-12-04",
+  "companies": [
+    {
+      "id": "600818.SH",
+      "brand_or_product": "永久自行车",
+      "listed_company": "中路股份",
+      "code": "600818.SH",
+      "short_name": "ST 中路",
+      "follow_reason": "电助力自行车产品在微信中刷到了",
+      "followed_at": "2026-12-04"
+    },
+    {
+      "id": "688825.SH",
+      "brand_or_product": "长鑫科技",
+      "listed_company": "长鑫科技集团股份有限公司",
+      "code": "688825.SH",
+      "short_name": "长鑫科技",
+      "follow_reason": "",
+      "followed_at": "2026-12-04"
+    }
+  ]
+}
