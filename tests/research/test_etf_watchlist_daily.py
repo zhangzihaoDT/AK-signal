@@ -220,21 +220,21 @@ def test_reviewed_correction_preserves_prior_version():
     assert result["prior_event"] == old and not events
 
 
-def test_launcher_retries_only_transient_failures_at_configured_slots(tmp_path):
+def test_launcher_retries_only_transient_failures_for_active_date(tmp_path):
     from src.research import etf_watchlist_scheduler as scheduler
 
     def at(hour, minute):
         return datetime(2026, 12, 2, hour, minute, tzinfo=daily.SHANGHAI)
 
-    def transient():
+    def transient(target):
         return {"status": "FAILED", "failure_class": "SOURCE_NOT_READY"}
 
-    def blocked():
+    def blocked(target):
         return {"status": "FAILED", "failure_class": "NON_RETRYABLE"}
 
-    assert scheduler.poll(at(20, 29), tmp_path, transient)["status"] == "WAITING"
+    assert scheduler.poll(at(20, 29), tmp_path, transient)["target"] == "2026-12-01"
     assert scheduler.poll(at(20, 30), tmp_path, transient)["slot"] == "2030"
-    assert scheduler.poll(at(20, 30), tmp_path, transient)["status"] == "ALREADY_ATTEMPTED"
+    assert scheduler.poll(at(20, 30), tmp_path, transient)["status"] == "WAITING"
     assert scheduler.poll(at(21, 0), tmp_path, blocked)["slot"] == "2100"
     assert scheduler.poll(at(21, 30), tmp_path, transient)["status"] == "RETRY_SKIPPED"
 
@@ -258,3 +258,36 @@ def test_expired_calendar_reports_stale_without_inventing_target(tmp_path):
     assert result["expected_trade_date"] is None
     with pytest.raises(ValueError, match="outside calendar"):
         daily.session_plan(calendar, at.date(), daily.BASE_DATE, at)
+
+
+def test_latest_only_after_sleep_and_weekend(tmp_path):
+    from src.research import etf_watchlist_scheduler as scheduler
+
+    seen = []
+
+    def run(target):
+        seen.append(str(target))
+        return {"status": "FAILED", "failure_class": "SOURCE_NOT_READY"}
+
+    for day, hour in [(7, 21), (11, 21), (13, 9)]:
+        scheduler.poll(datetime(2026, 12, day, hour, 47, tzinfo=daily.SHANGHAI), tmp_path, run)
+    assert seen == ["2026-12-07", "2026-12-11", "2026-12-11"]
+    status = daily.delivery.health(tmp_path, None, daily.SessionCalendar.load(daily.CALENDAR),
+                                   datetime(2026, 12, 13, 10, tzinfo=daily.SHANGHAI))
+    assert status["missed_dates"] == [f"2026-12-{day:02}" for day in range(7, 11)]
+    assert not (tmp_path / "scheduler/2026-12-08").exists()
+
+
+def test_price_approval_binds_evidence(tmp_path):
+    old = {"ETF": {"2026-12-09": 1}}
+    observed = {"ETF": {"2026-12-09": 2}}
+    args = (tmp_path, tmp_path / "parent", old, observed, ["2026-12-09"])
+    with pytest.raises(ValueError, match="requires review"):
+        daily.delivery.check_revisions(*args, "ledger")
+    issue, = daily.delivery.open_reviews(tmp_path)
+    review = dict(id=issue["id"], reviewer="test", reason="verified correction", decision="ACCEPT")
+    with pytest.raises(ValueError, match="requires review"):
+        daily.delivery.check_revisions(*args, "changed", review, replay=True)
+    assert old != observed
+    daily.delivery.check_revisions(*args, "ledger", review)
+    assert old == observed

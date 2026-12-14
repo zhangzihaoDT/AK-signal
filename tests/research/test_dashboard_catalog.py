@@ -104,3 +104,37 @@ def test_catalog_uses_latest_local_report_paths_and_metadata(tmp_path, monkeypat
     ]
     positions = [html.index(f'id="{item}"') for item in order]
     assert positions == sorted(positions)
+
+
+def test_pinned_etf_and_catalog_only_recovery(tmp_path, monkeypatch):
+    from src.research import etf_watchlist_delivery as delivery
+    import pytest
+
+    root = tmp_path.resolve()
+    catalog = root / "dashboards/index.html"
+    catalog.parent.mkdir()
+    monkeypatch.setattr(update_catalog, "ROOT", root)
+    monkeypatch.setattr(update_catalog, "CATALOG", catalog)
+    state = root / "data/sources/etf_adjusted/v1.1/watchlist_daily"
+    version = state / "versions/20261211-test"
+    version.mkdir(parents=True)
+    (state / "latest").symlink_to(version)
+    report = version / "etf_volume_watch.html"
+    report.write_text("<title>百万手 ETF 均线观察 · 2026-12-11</title>")
+    (version / "release.json").write_text(json.dumps({
+        "trade_date": "2026-12-11", "status": "ACCEPTED", "files": {report.name: _sha(report)}}))
+    catalog.write_text("prior")
+    with monkeypatch.context() as fault:
+        def fail_render(entries):
+            raise OSError("render failed")
+        fault.setattr(update_catalog, "render", fail_render)
+        with pytest.raises(OSError):
+            delivery.complete(state, version, switched=True)
+    assert catalog.read_text() == "prior"
+    first = delivery.complete(state, version)
+    assert first["delivery_status"] == "DELIVERED"
+    assert "versions/20261211-test/" in catalog.read_text()
+    catalog.write_text("drift")
+    repaired = delivery.complete(state, version)
+    assert repaired["delivered_at"] == first["delivered_at"]
+    assert repaired["report_sha256"] == _sha(report)

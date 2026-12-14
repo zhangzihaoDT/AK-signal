@@ -14,7 +14,7 @@
 | Holdings Dashboard | `data/audits/holdings_dashboard/<最新日期>/holdings_daily.html` | 重建 Data App 并导出 HTML 后执行 `make dashboards-index`（构建步骤见 `data/audits/holdings_dashboard/<日期>/app/AGENTS.md`） |
 | AZ 仓位观察 | `data/audits/az_position_watch/<最新日期>/az_position_watch.html` | `.venv/bin/python scripts/exploration/az_position_watch.py --snapshot data/audits/az_position_watch/YYYYMMDD/snapshot.json` |
 | ashare-cycle | `data/audits/a_share_index_technical_analysis/csi500_price_channel.html` | `.venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py` |
-| 百万手 ETF 均线观察 | `data/sources/etf_adjusted/v1.1/watchlist_daily/latest/etf_volume_watch.html`，日期读取报告标题 | `make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"` |
+| 百万手 ETF 均线观察 | `data/sources/etf_adjusted/v1.1/watchlist_daily/latest/etf_volume_watch.html`，首页按发布清单固定到对应版本，自动同步并读回验收 | `make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"` |
 | Basket Compare V2 | 读取 `data/hub/basket_comparison.json` 的已登记指针，并校验报告/Manifest SHA-256 | `make basket-refresh START=YYYY-MM-DD END=YYYY-MM-DD`（或 `make basket` + 快照） |
 | IC500 Full Trend | `data/audits/ic500_trend/ic500_trend_full.html`（离线内嵌 Plotly） | `.venv/bin/python scripts/exploration/ic500_trend_full.py --inline --output data/audits/ic500_trend/ic500_trend_full.html` |
 | A-Shape V2 | `data/audits/a_shape_v2/official-*/a_shape_v2_report.html` | 重跑扫描后执行 `.venv/bin/python scripts/exploration/a_shape_v2_report.py` |
@@ -25,7 +25,7 @@ ashare-cycle 的长桥历史 K 线额度不足时，可运行 `.venv/bin/python 
 
 ## 百万手 ETF 均线观察
 
-目录指向观察池每日发布的[最新已验收版本](../data/sources/etf_adjusted/v1.1/watchlist_daily/latest/etf_volume_watch.html)，使用固定的 258 只样本，按现价相对 MA200 的偏离率降序展示；“2年赔率”单元格内附有近 7 个交易日的滚动赔率迷你折线。折线基于本次发布的同一自主前复权历史回算，不代表历史发布时的点时值，逐点回执保留在 `hpr_7d.json`。看板主视图聚焦收盘覆盖、可排名数量与分类浏览；数据来源、价格口径、质量统计和审计材料单独放在同批次的 `audit.html`。行情明细 CSV 保留各均线（含 MA250）等字段。历史 MA 与 HPR 使用目标日 P3.3-A 观察池自主前复权候选，现价继续使用新浪不复权收盘，并校验现价与复权基准日价格一致。目标日缺少候选 Manifest、身份不全或价格缺失时停止更新，不回退到未复权历史行情。
+目录卡片固定到通过交付验收的不可变版本。观察池的实时发布指针见[最新已验收版本](../data/sources/etf_adjusted/v1.1/watchlist_daily/latest/etf_volume_watch.html)，使用固定的 258 只样本，按现价相对 MA200 的偏离率降序展示；“2年赔率”单元格内附有近 7 个交易日的滚动赔率迷你折线。折线基于本次发布的同一自主前复权历史回算，不代表历史发布时的点时值，逐点回执保留在 `hpr_7d.json`。看板主视图聚焦收盘覆盖、可排名数量与分类浏览；数据来源、价格口径、质量统计和审计材料单独放在同批次的 `audit.html`。行情明细 CSV 保留各均线（含 MA250）等字段。历史 MA 与 HPR 使用目标日 P3.3-A 观察池自主前复权候选，现价继续使用新浪不复权收盘，并校验现价与复权基准日价格一致。目标日缺少候选 Manifest、身份不全或价格缺失时停止更新，不回退到未复权历史行情。
 
 更新入口为 `make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"`，发布前复核 258 只腾讯/新浪收盘、候选 Manifest、锚点一致性和 HPR 质量。`dashboards/etf_volume_watch.html` 保留为 2026-11-27 的价格口径修复验收快照，可用 `etf_volume_watch.py --date 2026-11-27 --offline` 重放；`--adjusted-manifest` 指定候选、`--offline` 指定已保存新浪快照仅适用于该历史快照的重放。
 

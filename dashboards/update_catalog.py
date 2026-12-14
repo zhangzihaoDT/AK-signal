@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from html import escape
+import fcntl
+from uuid import uuid4
 import hashlib
 import json
 import os
@@ -135,7 +137,17 @@ def etf_volume_entry() -> dict:
     standalone = CATALOG.with_name("etf_volume_watch.html")
     report = latest if latest.is_file() else standalone if standalone.is_file() else None
     data_date = None
-    if report:
+    if report == latest:
+        report = latest.resolve(strict=True)
+        receipt = json.loads(report.with_name("release.json").read_text())
+        if (report.parent.parent != (latest.parent.parent / "versions").resolve()
+                or receipt["status"] != "ACCEPTED"
+                or sha256(report) != receipt["files"][report.name]):
+            raise ValueError("Invalid ETF release")
+        data_date = receipt["trade_date"]
+        if f"<title>百万手 ETF 均线观察 · {data_date}</title>" not in report.read_text():
+            raise ValueError("ETF report date mismatch")
+    elif report:
         title = re.search(r"<title>百万手 ETF 均线观察 · (\d{4}-\d{2}-\d{2})</title>",
                           report.read_text(encoding="utf-8"))
         if title:
@@ -146,7 +158,7 @@ def etf_volume_entry() -> dict:
         "subtitle": "FAF 候选分类 · MA200 偏离率",
         "kind": "专题研究",
         "description": ("查看 258 只固定样本的收盘价、均线和偏离率，按 FAF 功能类别浏览。"
-                        "目录指向观察池每日发布的最新已验收版本。" if report == latest else
+                        "目录指向观察池每日发布的最新已验收版本。" if latest.is_file() else
                         "查看 258 只固定样本的收盘价、均线和偏离率，按 FAF 功能类别浏览。"
                         "当前显示历史价格口径验收快照。"),
         "thumbnail": "etf",
@@ -505,7 +517,7 @@ def render(entries: list[dict]) -> str:
 '''
 
 
-def main() -> None:
+def catalog_entries():
     entries = [
         daily_entry(),
         holdings_entry(),
@@ -517,7 +529,42 @@ def main() -> None:
         ashape_entry(),
     ]
     entries.sort(key=lambda entry: (data_date_key(entry.get("data_date")), entry.get("updated_at", 0)), reverse=True)
-    CATALOG.write_text(render(entries), encoding="utf-8")
+    return entries
+
+
+def verify_etf(version, entries=None):
+    entries = entries or catalog_entries()
+    entry = next(item for item in entries if item["id"] == "etf-volume-watch")
+    html = CATALOG.read_text(encoding="utf-8")
+    ids = re.findall(r'<article class="dashboard-card" id="([^"]+)"', html)
+    if ids != [item["id"] for item in entries] or card(entry) not in html:
+        raise ValueError("Dashboard ordering or ETF card mismatch")
+    href = re.search(r'id="etf-volume-watch">.*?class="open-link" href="([^"]+)"', html, re.S)
+    report = version / "etf_volume_watch.html"
+    if not href or (CATALOG.parent / href[1]).resolve(strict=True) != report:
+        raise ValueError("ETF catalog link mismatch")
+    return {"catalog_sha256": sha256(CATALOG), "report_sha256": sha256(report)}
+
+
+def refresh(version=None):
+    with Path(__file__).open("rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        entries = catalog_entries()
+        if version and etf_volume_entry()["report"] != version / "etf_volume_watch.html":
+            raise ValueError("ETF publication changed")
+        temporary = CATALOG.with_suffix(f".{uuid4().hex}.tmp")
+        try:
+            temporary.write_text(render(entries), encoding="utf-8")
+            os.replace(temporary, CATALOG)
+        finally:
+            temporary.unlink(missing_ok=True)
+        if version:
+            return verify_etf(version, entries)
+        return entries
+
+
+def main() -> None:
+    entries = refresh()
     print(f"Updated {CATALOG.relative_to(ROOT)} ({len(entries)} dashboards)")
     for entry in entries:
         state = "available" if entry["report"] and entry["report"].is_file() else "unavailable"

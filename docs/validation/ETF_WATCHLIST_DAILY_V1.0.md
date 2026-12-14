@@ -27,7 +27,7 @@ make watchlist-daily WATCHLIST_FLAGS="--rollback"
 
 ## 发布契约
 
-本地状态目录为 `data/sources/etf_adjusted/v1.1/watchlist_daily/`。捕获记录按目标日与前驱日分区。每个 `versions/<release-version>/` 含行情资产、指标、看板、HPR、逐标的差异与证据审计，以及绑定文件摘要的发布回执。Release V1.1 增加 `hpr_7d.json`：以当前批次同一自主前复权行情，按原 HPR 引擎逐交易日回算近 7 个交易日的滚动两年赔率；折线是当前数据版本的回溯值，不代表当时已发布的点时快照。发布前复核版本清单和源归档，随后仅在同一文件系统原子替换 `latest` 符号链接。
+本地状态目录为 `data/sources/etf_adjusted/v1.1/watchlist_daily/`。捕获记录按目标日与前驱日分区。每个 `versions/<release-version>/` 含行情资产、指标、看板、HPR、逐标的差异与证据审计，以及绑定文件摘要的发布回执。Release V1.1 增加 `hpr_7d.json`：以当前批次同一自主前复权行情，按原 HPR 引擎逐交易日回算近 7 个交易日的滚动两年赔率；折线是当前数据版本的回溯值，不代表当时已发布的点时快照。发布前复核版本清单和源归档，随后在同一文件系统原子替换 `latest` 符号链接。发布入口再同步静态首页，校验排序、版本链接、报告日期和摘要，在 `delivery/<版本>.json` 保存交付回执。
 
 每日看板入口为 `latest/etf_volume_watch.html`。实际数据日位于标题下方，`--status` 及 `last_run.json` 给出已发布数据日、应有数据日、过期状态、请求统计及失败原因。失败后的现有版本仍可打开。原始行情和旧版本用于重放与回滚，应按引用保留。
 
@@ -52,6 +52,13 @@ make watchlist-daily WATCHLIST_FLAGS="--replay <release-version>"
 
 公告更正或撤销先阻止发布。审核后可将核验文件通过 `--event-resolutions <json>` 交给原捕获窗口。文件以新公告 URL 为键，各条记录含 `replacement_sha256`、`supersedes_url`、`supersedes_sha256`、`kind`、`operation`（`REPLACE` 或 `WITHDRAW`）和 `review_note`。程序用原文解析更正条款，保留旧事件和审核记录。涉及已联合排序的事件须另行复核，避免拆散已验收的联合规则。
 
-macOS LaunchAgent 标签为 `com.aksignal.etf-watchlist-daily`。轮询器以 Asia/Shanghai 时间在交易日 20:30 执行 `make watchlist-daily WATCHLIST_FLAGS=--publish`。21:00 和 21:30 只补跑数据未就绪、临时传输失败或已中断的尝试。状态及原始指针检查通过后才开始该槽位，槽位回执位于 `scheduler/YYYY-MM-DD/`。所有业务运行回执位于 `runs/YYYY-MM-DD/`。部署使用已合并的 main，并先检查同名服务，已载入的服务只维护同一份配置。
+## 最新市场状态交付
+
+macOS LaunchAgent `com.aksignal.etf-watchlist-daily` 按上海时间轮询，选择已收盘且已进入 20:30 窗口的最新交易日。跨日直接推进当前目标，补齐中间日行情。历史漏交由启用日以后的交易日历和交付回执计算。调度尝试保存在 `scheduler/YYYY-MM-DD/`，实际业务运行保存在 `runs/YYYY-MM-DD/`。来源暂缺或网络中断时从本轮启动起等待 30 分钟，目录失败等待 2 分钟。按 21:45 评估交付时效，22:30 逾期记录在本地 `scheduler/alerts/`。首次启用前的历史交付时间无法从新回执推断。
+
+- `make watchlist-daily WATCHLIST_FLAGS=--status` 查看当前目标、行情新鲜度、质量、首页一致性、时效、漏交和运行记录。已发布日与当前目标相同但目录失效时，重跑同日 `--publish` 复核版本并修复首页。
+- 新浪、腾讯和官方披露分别准备，临时故障允许其他来源继续。复权、停牌证据、历史修订及 258 个锚点继续全量检查。版本化回放沿用原输入清单的生成时间，重放回执记录本次时间。
+- 历史价格修订保存在 `issues/<摘要>.json`。审核原始响应和前驱版本后，为同一采集窗口提供 JSON 文件，字段为 `id`（事件摘要）、`decision`（ACCEPT）、`reviewer` 和 `reason`。运行 `--date YYYY-MM-DD --price-review 文件路径` 生成影子版本，审阅差异后通过 `--publish-version 版本号` 提升。同日修订须显式指定 `--review-from YYYY-MM-DD`，用相同窗口构建候选后审阅并提升。仅支持已有价格的纠错。新增或消失的历史记录需要另核停牌证据。公告裁决沿用 `--event-resolutions`。
+- 回滚后 `rollback.json` 暂停自动推进。手工明确发布并完成交付后恢复调度。未解决的价格冲突需要先完成复核。
 
 交易日历有效期和距到期天数由 `--status` 及运行回执给出，剩余 30 天以内标记 `calendar_expiry_alert`。当前版本覆盖至 2026-12-31。下一年度规则库支持后，可用 `make watchlist-calendar-stage CALENDAR_YEAR=2027 CALENDAR_OUT=/path/to/staging` 生成候选。规则库尚无下一年数据时，从上交所与深交所正式休市资料人工核对，提供 `CALENDAR_SESSIONS=/path/to/reviewed.json`，字段为 `year`、`source` 和交易日到带时区收盘时间的 `closes` 映射。候选必须保留旧年度全部交易日和收盘时间。复核后将候选提交配置，已捕获批次保留各自的日历快照。 [上交所休市安排](https://www.sse.com.cn/disclosure/dealinstruc/closed/)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from src.research import etf_watchlist_delivery as delivery
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -68,12 +69,23 @@ class RequestBudget:
         self.offline = offline
         self.used = 0
 
+    def progress(self, stage, **fields):
+        if hasattr(self, "attempt"):
+            stamp = delivery.timestamp()
+            if self.attempt.get("stage") != stage:
+                self.attempt.setdefault("stages", []).append({"stage": stage, "at": stamp,
+                                                            "elapsed": monotonic() - self.started})
+            self.attempt.update(stage=stage, heartbeat_at=stamp, **fields)
+            atomic_json(self.progress_path, self.attempt)
+
     def request(self, method, url, **kwargs):
         if self.offline:
             raise RuntimeError(f"offline capture missing: {url}")
         if self.maximum is not None and self.used >= self.maximum:
             raise RuntimeError("request budget exhausted")
         self.used += 1
+        if hasattr(self, "attempt"):
+            self.progress(self.attempt["stage"], requests=self.used)
         return self.session.request(method, url, **kwargs)
 
     def get(self, url, **kwargs):
@@ -118,6 +130,7 @@ def capture_prices(out, symbols, start, target, transport, interval):
     ledger = read_optional(out / "prices/transport.json", {})
     prices = {}
     volumes = {}
+    missing = []
     for symbol in symbols:
         try:
             fields, entry = store.fetch_tencent(out, transport, ledger, symbol, "raw",
@@ -131,8 +144,15 @@ def capture_prices(out, symbols, start, target, transport, interval):
         if not store.price_attempt_ok(entry) or "day" not in fields:
             raise ValueError(f"{symbol}: Tencent raw day field unavailable")
         prices[symbol] = store.rows_to_closes(fields["day"], start, target)
+        if target not in prices[symbol]:
+            missing.append(symbol)
+            if not transport.offline:
+                entry["status"] = "TARGET_NOT_READY"
+                atomic_json(out / "prices/transport.json", ledger)
         volumes[symbol] = {bar[0] for bar in fields["day"]
                            if start <= bar[0] <= target and Decimal(str(bar[5])) > 0}
+    if missing:
+        raise SourceNotReady(f"Tencent missing target-day closes: {missing}")
     return prices, volumes, fingerprint(out / "prices/transport.json")
 
 
@@ -409,7 +429,7 @@ def collect_facts(out, indexes, history, ledger, transport, interval, sessions,
             "revisions": revisions}, dispositions
 
 
-def build_asset(path, previous, raw, history, sessions, target, coverage):
+def build_asset(path, previous, raw, history, sessions, target, coverage, *, generated_at=None):
     path.mkdir()
     (path / "prices").mkdir()
     events_path, coverage_path = path / "events.json", path / "coverage.json"
@@ -477,7 +497,7 @@ def build_asset(path, previous, raw, history, sessions, target, coverage):
     manifest = {
         "dataset": WATCHLIST_DATASET, "pipeline_version": WATCHLIST_PIPELINE_VERSION,
         "collection_version": WATCHLIST_COLLECTION_VERSION, "daily_version": "1.0",
-        "as_of": target, "completed_through": target, "lookback_years": 2, "generated_at": now(),
+        "as_of": target, "completed_through": target, "lookback_years": 2, "generated_at": generated_at or now(),
         "watchlist_manifest_sha256": previous["watchlist_manifest_sha256"],
         "corporate_action_store": hashes,
         "adjustment_engine": {"version": "0.1", "anchor_date": target,
@@ -572,6 +592,7 @@ def collect_spot(out, codes, target, transport, interval):
 
     out.mkdir(parents=True, exist_ok=True)
     frames = []
+    missing = []
     for code in codes:
         path = out / f"{code}.parquet"
         receipt = out / f"{code}.json"
@@ -606,7 +627,11 @@ def collect_spot(out, codes, target, transport, interval):
         if frame is None:
             if transport.offline:
                 raise SourceNotReady(f"{code}: offline Sina close unavailable")
-            frame, original = fetch_sina(out, code, target, transport, interval)
+            try:
+                frame, original = fetch_sina(out, code, target, transport, interval)
+            except SourceNotReady:
+                missing.append(code)
+                continue
             temporary = path.with_suffix(".tmp")
             frame.to_parquet(temporary, index=False)
             os.replace(temporary, path)
@@ -618,6 +643,8 @@ def collect_spot(out, codes, target, transport, interval):
                                   "raw_response": original,
                                   "archive_scope": "RAW_RESPONSE" if original else "LEGACY_NORMALIZED"})
         frames.append(frame)
+    if missing:
+        raise SourceNotReady(f"Sina missing target-day closes: {missing}")
     return pd.concat(frames, ignore_index=True)
 
 
@@ -812,12 +839,14 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
         raise ValueError("revision window must overlap the prior completed batch")
     overlap = [str(day) for day in calendar.days if review_from <= day <= previous]
     pending = [str(day) for day in calendar.days if previous < day <= target]
-    if not pending:
-        raise ValueError("target does not advance the source version")
+    if not pending and not args.review_from:
+        raise ValueError("same-day revision requires an explicit review window")
     if len(overlap) + len(pending) > 640:
         raise ValueError("Tencent output limit exceeded; catch up with an intermediate target")
     notice_start = min(previous - timedelta(days=30), review_from)
     capture_root = state / "captures" / f"{target:%Y%m%d}" / f"{previous:%Y%m%d}"
+    if target == previous:
+        capture_root = capture_root / parent.name
     default_review = review_from == recent[0]
     out = capture_root if default_review else capture_root / f"from-{review_from:%Y%m%d}"
     context = {"target": str(target), "prices_from": str(review_from), "notices_from": str(notice_start),
@@ -855,17 +884,37 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
     spot = spot.resolve()
     if not spot.is_relative_to((state / "captures").resolve()):
         raise ValueError("spot capture must be inside the state captures directory")
-    bars = collect_spot(spot, [row["code"] for row in records], str(target), transport, args.interval)
     symbols = [row["provider_symbol"] for row in records]
-    observed, volumes, price_digest = capture_prices(out, symbols, context["prices_from"], str(target),
-                                                     transport, args.interval)
+    failures = []
+    for source in ("sina", "tencent", "official"):
+        transport.progress(source)
+        try:
+            if source == "sina":
+                bars = collect_spot(spot, [row["code"] for row in records], str(target),
+                                    transport, args.interval)
+            elif source == "tencent":
+                observed, volumes, price_digest = capture_prices(
+                    out, symbols, context["prices_from"], str(target), transport, args.interval)
+            else:
+                indexes, ledger = capture_official(
+                    out, records, base_indexes, context["notices_from"], str(target),
+                    transport, args.interval)
+        except (SourceNotReady, TemporarySource, requests.Timeout, requests.ConnectionError) as exc:
+            failures.append(f"{source}: {exc}")
+    if failures:
+        raise SourceNotReady(" | ".join(failures))
+    transport.progress("quality", data_ready_at=delivery.timestamp())
+    review_path = getattr(args, "price_review", None)
+    review = store.read_json(review_path) if review_path else None
+    if expected_replay:
+        review = store.read_json(expected_replay / "asset/coverage.json").get("price_review")
+    delivery.check_revisions(state, parent, prior_raw, observed, overlap, price_digest,
+                             review, bool(expected_replay))
     raw = {}
     for item in manifest["instruments"]:
         symbol = item["provider_symbol"]
         eligible = [day for day in overlap if day >= item["source_window_start"]]
         raw[symbol] = merge_raw(symbol, prior_raw[symbol], observed[symbol], eligible, pending)
-    indexes, ledger = capture_official(out, records, base_indexes, context["notices_from"],
-                                       str(target), transport, args.interval)
     session_strings = [str(day) for day in calendar.days]
     resolution_path = out / "reviewed_events.json"
     requested = getattr(args, "event_resolutions", None)
@@ -900,11 +949,19 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
             for row in records
         },
     }
+    if target == previous:
+        coverage["supersedes"] = parent.name
+    if review:
+        coverage["price_review"] = review
     stage = state / "versions" / f".stage-{uuid4().hex}"
     stage.mkdir(parents=True)
     try:
-        build_asset(stage / "asset", manifest, raw, history, session_strings, str(target), coverage)
+        # The rolling HPR evidence includes the exact input manifest digest.
+        original = delivery.read(expected_replay / "asset/manifest.json") if expected_replay else {}
+        build_asset(stage / "asset", manifest, raw, history, session_strings, str(target), coverage,
+                    generated_at=original.get("generated_at"))
         atomic_json(stage / "state.json", history)
+        transport.progress("build")
         render_release(stage, parent, target, bars, calendar.days)
         if expected_replay:
             verified = validate_release(expected_replay)
@@ -928,7 +985,10 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
 def execute(args, clock, state=STATE):
     calendar = SessionCalendar.load(CALENDAR)
     if args.status:
-        return {"status": "STATUS", **report_status(state, calendar, clock)}
+        result = report_status(state, calendar, clock)
+        if result["calendar_covered"]:
+            result.update(delivery.health(state, release_path(state), calendar, clock))
+        return {"status": "STATUS", **result}
     if args.dry_run:
         previous = current_date(release_path(state))
         target, pending, status = session_plan(calendar, args.date, previous, clock)
@@ -939,15 +999,43 @@ def execute(args, clock, state=STATE):
         transport = RequestBudget(requests.Session(), args.max_requests, args.offline or args.replay)
         target = args.date or clock.astimezone(SHANGHAI).date()
         result = {}
+        transport.started = started
+        transport.progress_path = state / "progress.json"
+        transport.attempt = {"id": uuid4().hex, "started_at": clock.isoformat()}
+        transport.progress("start", target=str(target), scheduled=getattr(args, "scheduled", False))
+        switched = False
+
+        def publish(path):
+            nonlocal switched
+            if getattr(args, "scheduled", False):
+                if delivery.active_date(calendar, datetime.now(SHANGHAI)) != target:
+                    raise ValueError("scheduled target superseded")
+                if delivery.read(state / "rollback.json"):
+                    raise ValueError("rollback hold")
+            if not args.rollback:
+                approved = delivery.read(path / "asset/coverage.json").get("price_review") or {}
+                for issue in delivery.open_reviews(state):
+                    if issue["id"] != approved.get("id") or not args.publish_version:
+                        raise ValueError(f"pending price review: {issue['id']}")
+            transport.progress("publish", intended_version=path.name)
+            point_latest(state, path)
+            switched = True
+            transport.progress("published", validated_at=delivery.timestamp())
+
         try:
             latest = release_path(state)
+            if getattr(args, "scheduled", False) and delivery.read(state / "rollback.json"):
+                result = {"status": "ROLLBACK_HOLD"}
+                return result
             if args.rollback:
                 if latest is None:
                     raise ValueError("no published release to roll back")
                 previous = validate_release(latest)["source_version"]
                 if previous is None:
                     raise ValueError("bootstrap release has no predecessor")
-                point_latest(state, safe_version(state, previous))
+                target = current_date(safe_version(state, previous))
+                atomic_json(state / "rollback.json", {"version": previous, "at": delivery.timestamp()})
+                publish(safe_version(state, previous))
                 result = {"status": "ROLLED_BACK", "version": previous}
                 return result
             if args.publish_version:
@@ -962,7 +1050,7 @@ def execute(args, clock, state=STATE):
                 parent = latest or bootstrap(state, calendar)
                 if receipt["source_version"] != parent.name and release != parent:
                     raise ValueError("shadow release does not extend current publication")
-                point_latest(state, release)
+                publish(release)
                 result = {"status": "PUBLISHED", "version": release.name}
                 return result
             replay = safe_version(state, args.replay) if args.replay else None
@@ -990,23 +1078,29 @@ def execute(args, clock, state=STATE):
                 return result
             if target < previous:
                 raise ValueError("historical target requires --replay against its archived release")
-            if target == previous and latest:
+            revising = bool(target == previous and latest and args.review_from)
+            if revising and args.publish:
+                raise ValueError("review same-day differences before --publish-version")
+            if target == previous and latest and not revising:
                 result = {"status": "ALREADY_PUBLISHED", "version": latest.name}
                 return result
             parent = latest or bootstrap(state, calendar)
-            if not pending:
+            if not pending and not revising:
                 path = parent
             else:
                 version = None
-                if not replay and not args.review_from and not getattr(args, "reuse_capture", None) and not getattr(args, "event_resolutions", None) and not getattr(args, "spot_capture", None):
+                overrides = ("price_review", "review_from", "reuse_capture", "event_resolutions", "spot_capture")
+                if not replay and not any(getattr(args, key, None) for key in overrides):
                     for candidate in sorted((state / "versions").glob(f"{target:%Y%m%d}-*")):
                         receipt = validate_release(candidate)
+                        if delivery.read(candidate / "asset/coverage.json").get("price_review"):
+                            continue
                         if receipt["source_version"] == parent.name:
                             version = candidate
                             break
                 path = version or run_version(state, target, parent, calendar, args, transport, replay)
             if args.publish:
-                point_latest(state, path)
+                publish(path)
             result = {"status": "PUBLISHED" if args.publish else "REPLAYED" if replay else "SHADOW_ACCEPTED",
                       "version": path.name, "pending_sessions": [str(day) for day in pending]}
             return result
@@ -1018,20 +1112,47 @@ def execute(args, clock, state=STATE):
                       else "NON_RETRYABLE"}
             return result
         finally:
+            if (args.publish or args.publish_version or args.rollback) and result.get("status") in {
+                "PUBLISHED", "ALREADY_PUBLISHED", "ROLLED_BACK"
+            }:
+                version = release_path(state)
+                if (version / "release.json").is_file():
+                    transport.progress("catalog", target=str(target))
+                    try:
+                        result.update(delivery.complete(state, version, switched))
+                        if args.publish_version:
+                            review = delivery.read(version / "asset/coverage.json").get("price_review")
+                            for issue in delivery.open_reviews(state):
+                                if review and review["id"] == issue["id"]:
+                                    issue.update(status="CLOSED", resolution=review, version=version.name)
+                                    atomic_json(state / "issues" / (issue["id"] + ".json"), issue)
+                        if not args.rollback and not getattr(args, "scheduled", False):
+                            (state / "rollback.json").unlink(missing_ok=True)
+                    except Exception as exc:
+                        result.update(report_status=result["status"], status="FAILED",
+                                      failure_class="CATALOG_SYNC", error=str(exc))
             transport.session.close()
+            transport.progress("finished", finished_at=delivery.timestamp(), outcome=result.get("status"), error=result.get("error"))
+            result["attempt"] = transport.attempt
             result.update({"target": str(target), "network_requests_budgeted": transport.used,
                            "elapsed_seconds": round(monotonic() - started, 3)})
             try:
                 result.update(report_status(state, calendar, clock))
             except (OSError, ValueError, KeyError) as exc:
                 result["publication_status_error"] = str(exc)
+            if result.get("failure_class") == "NON_RETRYABLE":
+                key = sha256(result["error"].encode()).hexdigest()
+                issue = state / "issues" / f"{key}.json"
+                if not issue.exists():
+                    atomic_json(issue, {"id": key, "status": "OPEN", "first_seen": result})
             atomic_json(state / "last_run.json", result)
-            atomic_json(state / "runs" / str(target) / f"{uuid4().hex}.json", result)
+            atomic_json(state / "runs" / str(target) / (transport.attempt["id"] + ".json"), result)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", type=date.fromisoformat)
+    parser.add_argument("--price-review", type=Path)
     parser.add_argument("--review-from", type=date.fromisoformat,
                         help="include older archived raw sessions in revision detection")
     parser.add_argument("--event-resolutions", type=Path)
@@ -1047,6 +1168,7 @@ def main():
     mode.add_argument("--publish", action="store_true")
     mode.add_argument("--publish-version", metavar="VERSION")
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--scheduled", action="store_true")
     args = parser.parse_args()
     if args.interval < 0 or args.max_requests < 0:
         parser.error("interval and request budget must be nonnegative")
