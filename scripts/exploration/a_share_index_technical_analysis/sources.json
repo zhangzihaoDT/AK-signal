@@ -7,87 +7,87 @@
   "indices": {
     "000905": {
       "index_name": "中证500",
-      "source": "data/sources/csindex/processed/history/000905/research-20261203-d37f10162d1b/000905.csv",
-      "source_sha256": "843c228279512d96611d9b9fec4f0579471aacd2cdff93609893a3c961fd6f08",
-      "source_audit": "data/sources/csindex/audits/history/000905/research-20261203-d37f10162d1b/audit.json",
+      "source": "data/sources/csindex/processed/history/000905/research-20261204-608a42097d52/000905.csv",
+      "source_sha256": "61e6d9daa3dc4d8b8a7dcaa945948753e8445f9f25363fadf6667fad7a1ea0c9",
+      "source_audit": "data/sources/csindex/audits/history/000905/research-20261204-608a42097d52/audit.json",
       "start": "2007-01-15",
-      "end": "2026-12-03",
-      "bars": 4833,
+      "end": "2026-12-04",
+      "bars": 4834,
       "calendar_checked_from": "2015-01-01"
     },
     "000852": {
       "index_name": "中证1000",
-      "source": "data/sources/csindex/processed/history/000852/research-20261203-d37f10162d1b/000852.csv",
-      "source_sha256": "1a65c9ad1c2500b88df3b5daa04756e4d359d68a847d60c98858f423dbc30200",
-      "source_audit": "data/sources/csindex/audits/history/000852/research-20261203-d37f10162d1b/audit.json",
+      "source": "data/sources/csindex/processed/history/000852/research-20261204-608a42097d52/000852.csv",
+      "source_sha256": "b0ea5ac7728c40a2386650e22b1d80b876540e63dbf43d3124696dd5ec49923f",
+      "source_audit": "data/sources/csindex/audits/history/000852/research-20261204-608a42097d52/audit.json",
       "start": "2014-10-17",
-      "end": "2026-12-03",
-      "bars": 2950,
+      "end": "2026-12-04",
+      "bars": 2951,
       "calendar_checked_from": "2015-01-01"
     },
     "000300": {
       "index_name": "沪深300",
-      "source": "data/sources/csindex/processed/history/000300/research-20261203-d37f10162d1b/000300.csv",
-      "source_sha256": "79607734687e793c35152afd46b084def41cbf6bbd0d62d169fa0ed872fd0bdf",
-      "source_audit": "data/sources/csindex/audits/history/000300/research-20261203-d37f10162d1b/audit.json",
+      "source": "data/sources/csindex/processed/history/000300/research-20261204-608a42097d52/000300.csv",
+      "source_sha256": "05015cd9bbb61dbf9cf49fb5734f1bf7c41df7fb290f2c68329d2ae050112a34",
+      "source_audit": "data/sources/csindex/audits/history/000300/research-20261204-608a42097d52/audit.json",
       "start": "2005-04-08",
-      "end": "2026-12-03",
-      "bars": 5262,
+      "end": "2026-12-04",
+      "bars": 5263,
       "calendar_checked_from": "2015-01-01"
     },
     "931643": {
       "index_name": "科创创业50",
-      "source": "data/sources/csindex/processed/history/931643/research-20261203-d37f10162d1b/931643.csv",
-      "source_sha256": "720d8d002e6120e8d6adf4a7fb65f608f660a1e6a3d8d0da8ba63f5b45dc493f",
-      "source_audit": "data/sources/csindex/audits/history/931643/research-20261203-d37f10162d1b/audit.json",
+      "source": "data/sources/csindex/processed/history/931643/research-20261204-608a42097d52/931643.csv",
+      "source_sha256": "9f7739d400856e6ea6ff9cbdfd0271c187e31b086baee62a1f84149362326cbd",
+      "source_audit": "data/sources/csindex/audits/history/931643/research-20261204-608a42097d52/audit.json",
       "start": "2021-06-01",
-      "end": "2026-12-03",
-      "bars": 1337,
+      "end": "2026-12-04",
+      "bars": 1338,
       "calendar_checked_from": "2021-06-01"
     },
     "000688": {
       "index_name": "科创50",
-      "source": "data/sources/csindex/processed/history/000688/research-20261203-d37f10162d1b/000688.csv",
-      "source_sha256": "c0dc216ce4ebe6143096132c5079cf63ffc78fce835af25d8acd3ed6cdfed778",
-      "source_audit": "data/sources/csindex/audits/history/000688/research-20261203-d37f10162d1b/audit.json",
+      "source": "data/sources/csindex/processed/history/000688/research-20261204-608a42097d52/000688.csv",
+      "source_sha256": "a42d0fe138d5bfab8edd4ee69b4081d29f3593c8e2093eb34b02ffd4b8a7c07c",
+      "source_audit": "data/sources/csindex/audits/history/000688/research-20261204-608a42097d52/audit.json",
       "start": "2020-07-23",
-      "end": "2026-12-03",
-      "bars": 1544,
+      "end": "2026-12-04",
+      "bars": 1545,
       "calendar_checked_from": "2020-07-23"
     }
   },
-  "update_batch": "research-20261203-d37f10162d1b",
-  "updated_at": "2026-12-04T12:35:31.903651+08:00",
+  "update_batch": "research-20261204-608a42097d52",
+  "updated_at": "2026-12-07T08:31:22.382446+08:00",
   "etf_overlays": {
     "000688": {
       "symbol": "588000.SH",
       "name": "华夏科创50ETF",
-      "source": "data/sources/etf_em_sina/audits/a_share_index_technical_analysis/research-20261203-d37f10162d1b/588000.parquet",
-      "source_sha256": "1495fea82b369eb4c2812c61d0dfea7d71b7494419df174c3ae83516d77da25d",
+      "source": "data/sources/etf_em_sina/audits/a_share_index_technical_analysis/research-20261204-608a42097d52/588000.parquet",
+      "source_sha256": "6e17acef044b173292a0a517fcbd3f58c13f1e5c67774c56322619935b49be3e",
       "provider": "sina",
       "endpoint": "fund_etf_hist_sina",
       "price_basis": "unadjusted",
       "start": "2020-11-16",
-      "end": "2026-12-03",
-      "bars": 1468
+      "end": "2026-12-04",
+      "bars": 1469
     },
     "931643": {
       "name": "易方达科创创业ETF",
       "symbol": "159781.SZ",
-      "source": "data/sources/etf_em_sina/audits/a_share_index_technical_analysis/research-20261203-d37f10162d1b/159781.parquet",
-      "source_sha256": "9a71c8bc8ffd2db095721c1a36c752c6d07748f7dbe4ab27d456f1b607aeee92",
+      "source": "data/sources/etf_em_sina/audits/a_share_index_technical_analysis/research-20261204-608a42097d52/159781.parquet",
+      "source_sha256": "6ebb7df69b3d709de72a5ed1ae0fd2bf6a549e87e526e3bebbe37900dd9dd928",
       "provider": "sina",
       "endpoint": "fund_etf_hist_sina",
       "price_basis": "unadjusted",
       "start": "2021-07-05",
-      "end": "2026-12-03",
-      "bars": 1314
+      "end": "2026-12-04",
+      "bars": 1315
     }
   },
   "core_cards": {
-    "source": "data/audits/a_share_index_technical_analysis/research-20261203-d37f10162d1b/core_indices.json",
-    "source_sha256": "49ec5ae55a88598b85db9ed57dbbdd70c8641cc76ed7513d9a8b0f329415523b",
-    "trade_date": "20261203",
+    "source": "data/audits/a_share_index_technical_analysis/research-20261204-608a42097d52/core_indices.json",
+    "source_sha256": "f809f7efcb34889b5c6607b97b5fb8ecf2649b163b875e62d0241150332f07fb",
+    "trade_date": "20261204",
     "provenance": "专题同日快照 · 腾讯备份补齐"
   }
 }

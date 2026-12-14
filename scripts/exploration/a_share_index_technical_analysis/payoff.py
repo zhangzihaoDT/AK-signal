@@ -11,6 +11,7 @@ from src.common.indicators.hpr import calculate
 from src.market_facts.calendar import SessionCalendar
 
 WINDOWS = (1, 2)
+MA_WINDOWS = (20, 40, 120)
 
 
 def checked_bytes(path, expected):
@@ -113,3 +114,30 @@ def calculate_card_payoffs(root, scopes, facts, supplemental):
                 for years in WINDOWS
             }
     return results
+
+
+def card_moving_averages(root, scopes, facts, supplemental):
+    """Average the same source-checked closes used by the HPR cards.
+
+    The daily facts expose only the registered MA30/MA50/MA200 windows, so the
+    page's MA20/MA40/MA120 cells are derived here from the identical audited
+    series; a card without a verified target-day close gets no average.
+    """
+    day = f'{facts["trade_date"][:4]}-{facts["trade_date"][4:6]}-{facts["trade_date"][6:]}'
+    assets = archived_histories(root, day)
+    rows = [r for r in facts['rows'] if r['category'] == 'broad']
+    if supplemental:
+        rows.append(supplemental['row'])
+    averages = {}
+    for row in rows:
+        if row['status'] != 'AVAILABLE' or row['source_trade_date'] != day:
+            continue
+        _, prices = index_history(root, scopes, assets, facts, row, day)
+        if prices.get(day) != Decimal(str(row['close'])):
+            continue
+        sessions = sorted(prices)
+        averages[row['code']] = {
+            f'ma{window}': float(sum(prices[session] for session in sessions[-window:]) / window)
+            for window in MA_WINDOWS if len(sessions) >= window
+        }
+    return averages

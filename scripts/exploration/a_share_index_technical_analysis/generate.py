@@ -82,7 +82,7 @@ def load_etf_history(scope, index_dates):
     return sessions, [prices.get(d) for d in sessions]
 
 
-def render_core_indices(document, supplemental, provenance, payoffs):
+def render_core_indices(document, supplemental, provenance, payoffs, moving_averages):
     heading = '<section class="core-indices" aria-labelledby="core-heading"><h2 id="core-heading">核心宽基观察</h2>'
     if document is None:
         return heading + '<p class="subtitle">本地暂无已发布的核心宽基事实。</p></section>'
@@ -107,11 +107,12 @@ def render_core_indices(document, supplemental, provenance, payoffs):
         metrics = []
         same_day = row["source_trade_date"] == day
         close = row.get("close") if same_day else None
-        for window in (1, 30, 50, 200):
+        averages = moving_averages.get(row["code"], {})
+        for window in (1, 20, 40, 120):
             if window == 1:
                 value = row.get("return_1d") if same_day else None
             else:
-                average = row.get(f"ma{window}")
+                average = averages.get(f"ma{window}")
                 value = close / average - 1 if close is not None and average and average > 0 else None
             formatted = f"{value:+.2%}" if value is not None and math.isfinite(value) else "—"
             metrics.append(f"<div><dt>MA{window}</dt><dd>{formatted}</dd></div>")
@@ -219,7 +220,7 @@ def add_middle_rail(chart, dates, upper, lower):
     )
 
 
-def recent_range(dates, years=3):
+def recent_range(dates, years=1):
     end = pd.Timestamp(dates[-1])
     start = max(pd.Timestamp(dates[0]), end - pd.DateOffset(years=years))
     return [start.strftime("%Y-%m-%d"), dates[-1]]
@@ -289,7 +290,7 @@ common_layout = dict(
         rangeslider=dict(visible=False),
     ),
     yaxis=dict(
-        title=dict(text="指数点位", standoff=8), tickformat=",d",
+        type="log", title=dict(text="指数点位（对数）", standoff=8), tickformat=",d",
         gridcolor=GRID, zeroline=False, fixedrange=True,
     ),
 )
@@ -353,8 +354,16 @@ function adjustY() {
   }
   const ranges = {};
   for (const [axis, [low, high]] of Object.entries(bounds)) {
-    const pad = Math.max((high - low) * 0.065, Math.abs(low) * 0.002);
-    ranges[axis + '.range'] = [low - pad, high + pad];
+    const layoutAxis = chart._fullLayout[axis] || {};
+    if (layoutAxis.type === 'log' && low > 0) {
+      const lo = Math.log10(low);
+      const hi = Math.log10(high);
+      const pad = Math.max((hi - lo) * 0.065, 0.004);
+      ranges[axis + '.range'] = [lo - pad, hi + pad];
+    } else {
+      const pad = Math.max((high - low) * 0.065, Math.abs(low) * 0.002);
+      ranges[axis + '.range'] = [low - pad, high + pad];
+    }
   }
   if (Object.keys(ranges).length) return Plotly.relayout(chart, ranges);
 }
@@ -414,11 +423,11 @@ def index_etf_panel(code, name, heading_id, chart_id, filename):
     figure.update_layout(common_layout)
     figure.update_layout(
         margin=dict(r=78),
-        yaxis2=dict(title=dict(text="ETF 价格（元）", font=dict(color=color)),
+        yaxis2=dict(type="log", title=dict(text="ETF 价格（元，对数）", font=dict(color=color)),
                     tickfont=dict(color=color), tickformat=".3f", side="right",
                     overlaying="y", showgrid=False, fixedrange=True),
     )
-    figure.update_xaxes(range=[index_dates[0], index_dates[-1]])
+    figure.update_xaxes(range=recent_range(index_dates))
     add_current_price(figure, index_close[-1])
     plot = render_chart(figure, chart_id, filename)
     return f"""
@@ -426,7 +435,7 @@ def index_etf_panel(code, name, heading_id, chart_id, filename):
   <p class="subtitle">{history_caption(code)}</p>
   <section class="panel" aria-labelledby="{heading_id}">
     <div class="chart">{plot}</div>
-    <p class="note">{escape(symbol)} · {escape(scope["name"])} · 新浪日收盘价（未复权） · {scope["start"]} 至 {scope["end"]} · 右轴，单位为元。</p>
+    <p class="note">{escape(symbol)} · {escape(scope["name"])} · 新浪日收盘价（未复权） · {scope["start"]} 至 {scope["end"]} · 右轴，单位为元。左轴指数点位与右轴 ETF 价格均为对数坐标。</p>
   </section>
 """
 
@@ -463,6 +472,7 @@ if facts:
             if hashlib.sha256(raw.read_bytes()).hexdigest() != supplemental["raw_sha256"]:
                 raise ValueError("双创50原始行情摘要不匹配")
 payoffs = {}
+moving_averages = {}
 payoff_path = TOPIC_DIR / "core_index_payoffs.json"
 if facts:
     facts_digest = hashlib.sha256(facts_path.read_bytes()).hexdigest()
@@ -472,13 +482,17 @@ if facts:
                 or payoff_document['core_cards_sha256'] != facts_digest):
             raise ValueError("宽基赔率与核心宽基卡片快照不匹配")
         payoffs = payoff_document['results']
+        moving_averages = payoff_document.get('moving_averages', {})
     elif facts_path != packaged_facts:
         sys.path.insert(0, str(repo_root))
-        from scripts.exploration.a_share_index_technical_analysis.payoff import calculate_card_payoffs
+        from scripts.exploration.a_share_index_technical_analysis.payoff import (
+            calculate_card_payoffs, card_moving_averages)
 
         payoffs = calculate_card_payoffs(repo_root, scopes, facts, supplemental)
+        moving_averages = card_moving_averages(repo_root, scopes, facts, supplemental)
     payoff_document = dict(trade_date=facts['trade_date'],
-                           core_cards_sha256=facts_digest, results=payoffs)
+                           core_cards_sha256=facts_digest, results=payoffs,
+                           moving_averages=moving_averages)
 
 html = f"""<!doctype html>
 <html lang="zh-CN">
@@ -522,18 +536,18 @@ html = f"""<!doctype html>
 <main>
   <h1>{escape(manifest["topic"])}</h1>
   <p class="subtitle">{escape(manifest["subtitle"])}</p>
-  {render_core_indices(facts, supplemental, card_scope["provenance"] if card_scope else "正式日报", payoffs)}
+  {render_core_indices(facts, supplemental, card_scope["provenance"] if card_scope else "正式日报", payoffs, moving_averages)}
   <h2>中证500全历史价格轨道</h2>
   <p class="subtitle">{history_caption("000905")}</p>
   <section class="panel" aria-label="中证500价格与上下轨">
     <div class="chart">{plot}</div>
-    <p class="note">蓝色上轨连接 2010 年最高收盘点与 {UPPER_2025_DATE} 锚点（非交易日，点位取 {upper_source_date} 收盘）。紫色下轨连接 2010 年最低收盘点与 {LOWER_2025_DATE} 收盘点。虚线延长到最后一个交易日，灰色中轨取上下轨在当日的中间位置。</p>
+    <p class="note">蓝色上轨连接 2010 年最高收盘点与 {UPPER_2025_DATE} 锚点（非交易日，点位取 {upper_source_date} 收盘）。紫色下轨连接 2010 年最低收盘点与 {LOWER_2025_DATE} 收盘点。虚线延长到最后一个交易日，灰色中轨取上下轨在当日的中间位置。纵轴为对数坐标，上下轨仍按线性价格计算。</p>
   </section>
   <h2 id="csi1000-heading">中证1000全历史价格轨道</h2>
   <p class="subtitle">{history_caption("000852")}</p>
   <section class="panel" aria-labelledby="csi1000-heading">
     <div class="chart">{plot_1000}</div>
-    <p class="note">蓝色上轨连接 2019 年最高收盘点 {upper_start_date_1000} 与 {UPPER_2025_DATE} 锚点（非交易日，点位取 {upper_source_date_1000} 收盘）。紫色下轨连接全区间最低收盘点 {dates_1000[lower_start_1000]} 与 2025 年最低收盘点 {lower_anchor_date_1000}。虚线延长到最后一个交易日，灰色中轨取上下轨在当日的中间位置。</p>
+    <p class="note">蓝色上轨连接 2019 年最高收盘点 {upper_start_date_1000} 与 {UPPER_2025_DATE} 锚点（非交易日，点位取 {upper_source_date_1000} 收盘）。紫色下轨连接全区间最低收盘点 {dates_1000[lower_start_1000]} 与 2025 年最低收盘点 {lower_anchor_date_1000}。虚线延长到最后一个交易日，灰色中轨取上下轨在当日的中间位置。纵轴为对数坐标，上下轨仍按线性价格计算。</p>
   </section>
   {star_panel}
   {dual_panel}
