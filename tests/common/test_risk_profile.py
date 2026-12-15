@@ -87,17 +87,27 @@ class RiskProfileTests(unittest.TestCase):
         result = self.calc()
         self.assertEqual(result['algorithm_version'], ENGINE_VERSION)
         self.assertEqual(result['profile_version'], PROFILE_VERSION)
-        self.assertEqual(result['algorithm_version'], '1.2.0')
+        self.assertEqual(result['algorithm_version'], '1.3.0')
         self.assertEqual(result['holding_period_trading_days'], HPLR_HORIZON_DAYS)
         self.assertEqual(result['calculation_status'], 'OK')
         self.assertEqual(result['data_quality_status'], 'FULL')
         metrics = result['metrics']
+        self.assertEqual(
+            list(metrics),
+            [
+                'max_drawdown',
+                'down_day_ratio',
+                'longest_drawdown_duration_trading_days',
+                'rolling_holding_loss_ratio',
+            ],
+        )
+        self.assertNotIn('time_under_water_ratio', metrics)
         self.assertAlmostEqual(metrics['max_drawdown'], 1 / 3)
-        self.assertAlmostEqual(metrics['time_under_water_ratio'], 0.5)
         self.assertEqual(metrics['longest_drawdown_duration_trading_days'], 3)
         self.assertAlmostEqual(metrics['down_day_ratio'], 4 / 9)
         self.assertIsNone(metrics['rolling_holding_loss_ratio'])
         details = result['details']
+        self.assertNotIn('underwater_observations', details)
         self.assertEqual(details['max_drawdown_peak_date'], '2026-01-09')
         self.assertEqual(details['max_drawdown_trough_date'], '2026-01-13')
         self.assertEqual(details['drawdown_episode_count'], 3)
@@ -105,7 +115,6 @@ class RiskProfileTests(unittest.TestCase):
         self.assertEqual(details['longest_drawdown_recovery_date'], '2026-01-09')
         self.assertEqual(details['longest_drawdown_duration_calendar_days'], 3)
         self.assertFalse(details['longest_drawdown_ongoing'])
-        self.assertEqual(details['underwater_observations'], 5)
         self.assertEqual(details['return_observations'], 9)
         self.assertEqual(details['down_observations'], 4)
         self.assertEqual(details['holding_window_count'], 0)
@@ -122,10 +131,10 @@ class RiskProfileTests(unittest.TestCase):
         result = self.calc()
         metrics = result['metrics']
         self.assertEqual(metrics['max_drawdown'], 0.0)
-        self.assertEqual(metrics['time_under_water_ratio'], 0.0)
         self.assertEqual(metrics['longest_drawdown_duration_trading_days'], 0)
         self.assertEqual(metrics['down_day_ratio'], 0.0)
         self.assertIsNone(metrics['rolling_holding_loss_ratio'])
+        self.assertNotIn('time_under_water_ratio', metrics)
         self.assertEqual(result['data_quality_status'], 'FULL')
         self.assertEqual(result['details']['drawdown_episode_count'], 0)
         self.assertIsNone(result['details']['max_drawdown_peak_date'])

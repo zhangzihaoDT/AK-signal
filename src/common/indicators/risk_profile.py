@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic ETF Risk Profile V1.2 operator (HPLR-40D); Python 3.10+, stdlib only."""
+"""Deterministic ETF Risk Profile V1.3 operator (four core risks, HPLR-40D); Python 3.10+, stdlib only."""
 from __future__ import annotations
 
 import argparse
@@ -12,8 +12,8 @@ from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 
 HPLR_HORIZON_DAYS = 40
-ENGINE_VERSION = '1.2.0'
-PROFILE_VERSION = 'ETF Risk Profile V1.2'
+ENGINE_VERSION = '1.3.0'
+PROFILE_VERSION = 'ETF Risk Profile V1.3'
 QUALITY_STATUSES = (
     'FULL', 'PARTIAL', 'TRUNCATED', 'GAPPED', 'UNVERIFIED',
     'UNAVAILABLE', 'INVALID_DATA',
@@ -23,9 +23,8 @@ CALCULATION_STATUSES = (
 )
 METRIC_NAMES = (
     'max_drawdown',
-    'time_under_water_ratio',
-    'longest_drawdown_duration_trading_days',
     'down_day_ratio',
+    'longest_drawdown_duration_trading_days',
     'rolling_holding_loss_ratio',
 )
 ALLOWED_BASIS = 'adjusted_etf_close'
@@ -141,7 +140,6 @@ def _empty_result(spec, requested, lookback_years):
             longest_drawdown_recovery_date=None,
             longest_drawdown_duration_calendar_days=None,
             longest_drawdown_ongoing=None,
-            underwater_observations=None,
             return_observations=None,
             down_observations=None,
             holding_window_count=None,
@@ -156,7 +154,7 @@ def _empty_result(spec, requested, lookback_years):
 
 
 def calculate(spec, requested_as_of, lookback_years=None, base_dir='.'):
-    """Calculate R01-R05 for one explicitly declared ETF adjusted-close series."""
+    """Calculate four core risks R01/R04/R03/R05 for one declared ETF adjusted-close series."""
     requested = day(requested_as_of)
     if lookback_years is not None and (
         type(lookback_years) is not int or lookback_years < 1
@@ -194,7 +192,7 @@ def calculate(spec, requested_as_of, lookback_years=None, base_dir='.'):
     if spec.get('series_mode', 'etf') != 'etf':
         return stop(
             'INVALID_DATA',
-            'ETF Risk Profile V1.2 only accepts series_mode=etf',
+            'ETF Risk Profile V1.3 only accepts series_mode=etf',
             'INVALID_DATA',
         )
     if not result['source']:
@@ -448,13 +446,10 @@ def _compute_metrics(ordered, first, last, metrics, details):
     max_dd = Decimal(0)
     max_peak_date = None
     max_trough_date = None
-    underwater = 0
     for trade_date, price in ordered:
         if running_peak is None or price >= running_peak:
             running_peak = price
             running_peak_date = trade_date
-        else:
-            underwater += 1
         drawdown = (running_peak - price) / running_peak
         if drawdown > max_dd:
             max_dd = drawdown
@@ -524,11 +519,10 @@ def _compute_metrics(ordered, first, last, metrics, details):
 
     metrics.update(
         max_drawdown=_decimal_to_float(max_dd) if max_dd else 0.0,
-        time_under_water_ratio=_ratio(underwater, n),
+        down_day_ratio=_ratio(down_observations, n - 1),
         longest_drawdown_duration_trading_days=(
             longest['duration_trading_days'] if longest else 0
         ),
-        down_day_ratio=_ratio(down_observations, n - 1),
         rolling_holding_loss_ratio=(
             _ratio(loss_windows, window_count) if loss_windows is not None else None
         ),
@@ -548,7 +542,6 @@ def _compute_metrics(ordered, first, last, metrics, details):
             longest['duration_calendar_days'] if longest else 0
         ),
         longest_drawdown_ongoing=longest['ongoing'] if longest else False,
-        underwater_observations=underwater,
         return_observations=n - 1,
         down_observations=down_observations,
         holding_window_count=window_count if window_count >= 1 else 0,

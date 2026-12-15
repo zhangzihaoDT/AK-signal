@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ETF Risk Calculator: input an ETF code and return ETF Risk Profile V1.2 metrics."""
+"""ETF Risk Calculator: input an ETF code and return ETF Risk Profile V1.3 metrics."""
 from __future__ import annotations
 
 import argparse

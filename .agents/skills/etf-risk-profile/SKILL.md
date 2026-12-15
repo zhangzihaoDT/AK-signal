@@ -1,43 +1,49 @@
 ---
 name: etf-risk-profile
-description: Calculate deterministic ETF Risk Profile V1.2 metrics from an ETF's own adjusted close series: max drawdown (MDD), time under water (TUW), longest drawdown duration (MDD Duration), down-day ratio (DDR), and fixed rolling 40-trading-day holding-period loss ratio (HPLR-40D). Use for ETF风险画像、最大回撤、回撤时间占比、最长回撤持续时间、下跌交易日占比、滚动持有亏损率 HPLR-40D 计算；按 ETF 代码查询使用 etf-risk-calculator。
+description: Calculate deterministic ETF Risk Profile V1.3 metrics from an ETF's own adjusted close series across four core risk dimensions: max drawdown (MDD, magnitude), down-day ratio (DDR, frequency), longest drawdown duration (duration), and fixed rolling 40-trading-day holding-period loss ratio (HPLR-40D, loss frequency). Use for ETF风险画像、最大回撤、下跌交易日占比、最长回撤持续时间、滚动持有亏损率 HPLR-40D 计算；按 ETF 代码查询使用 etf-risk-calculator。
 ---
 
-# ETF Risk Profile V1.2（HPLR-40D）
+# ETF Risk Profile V1.3（四项核心风险 · HPLR-40D）
 
 ## 1. 目标与边界
 
-对单一 ETF 的自身复权收盘价序列计算五个确定性历史风险指标。只描述已经发生的历史价格路径，不预测未来收益、不估计概率分布、不输出买卖或仓位指令。
+对单一 ETF 的自身复权收盘价序列计算四项确定性核心历史风险指标，分别对应四个独立风险观察维度：
 
-ETF Risk Profile V1.2 与 `etf-portfolio-risk-metrics` 的区别：
+```text
+幅度（Magnitude）× 频率（Frequency）× 时间（Duration）× 持有亏损频率（Loss Frequency）
+```
+
+只描述已经发生的历史价格路径，不预测未来收益、不估计概率分布、不输出买卖或仓位指令。
+
+ETF Risk Profile V1.3 与 `etf-portfolio-risk-metrics` 的区别：
 
 - 本指标组针对**单一 ETF 自身复权收盘价**，不是多资产加权组合，不需要权重或基准。
 - 本指标组关注回撤路径与历史亏损频率，不包含波动率、夏普、索提诺、Calmar、Beta 或相关性。
-- V1.2 起 R05 固定为 40 个交易日滚动持有亏损率（HPLR-40D），不再接受持有期限参数；算法版本为 `1.2.0`。
+- V1.3 收敛为四个核心风险指标：R01 MDD（幅度）、R04 DDR（频率）、R03 Longest Drawdown Duration / LDD（时间）、R05 HPLR-40D（持有亏损频率）。原 R02 TUW 移出核心指标体系。
+- 术语约定：R03 中文名保持「最长回撤持续时间」，英文名使用 **Longest Drawdown Duration**，简称 **LDD**，编号 R03 与输出字段 `longest_drawdown_duration_trading_days` 保持不变；不使用可能被误解为“最大回撤事件持续时间”的旧称。
+- R05 固定为 40 个交易日滚动持有亏损率（HPLR-40D），不接受持有期限参数；算法版本为 `1.3.0`。
 
-五个指标共用同一份有效价格序列、同一观察窗口和同一复权口径。
+四个核心指标共用同一份有效价格序列、同一观察窗口和同一复权口径。
 
 ## 2. 指标定义
 
-| 编号 | 指标 | 英文缩写 | 输出字段 | 衡量的风险 | 单位与方向 |
-|---|---|---|---|---|---|
-| R01 | 最大回撤幅度 | MDD | `max_drawdown` | 最坏能亏多少 | 非负小数，`0.25` 表示最大回撤 25% |
-| R02 | 回撤时间占比 | TUW | `time_under_water_ratio` | 多长时间处于回撤状态 | `[0,1]` 小数 |
-| R03 | 最长回撤持续时间 | MDD Duration | `longest_drawdown_duration_trading_days` | 最长被套多久 | 非负整数，交易日 |
-| R04 | 下跌交易日占比 | DDR | `down_day_ratio` | 下跌发生得有多频繁 | `[0,1]` 小数 |
-| R05 | 滚动持有亏损率（40D） | HPLR-40D | `rolling_holding_loss_ratio` | 买入并持有 40 个交易日后亏损的历史频率 | `[0,1]` 小数 |
+| 编号 | 风险维度 | 指标 | 英文缩写 | 输出字段 | 衡量的风险 | 单位与方向 |
+|---|---|---|---|---|---|---|
+| R01 | 幅度 Magnitude | 最大回撤幅度 | MDD | `max_drawdown` | 极端损失 / 最多会跌多少 | 非负小数，`0.25` 表示最大回撤 25% |
+| R04 | 频率 Frequency | 下跌交易日占比 | DDR | `down_day_ratio` | 日度下跌频率 / 下跌有多频繁 | `[0,1]` 小数 |
+| R03 | 时间 Duration | 最长回撤持续时间 | Longest Drawdown Duration（LDD） | `longest_drawdown_duration_trading_days` | 资本修复时间 / 最长多久无法收复前高 | 非负整数，交易日 |
+| R05 | 持有亏损频率 Loss Frequency | 滚动持有亏损率（40D） | HPLR-40D | `rolling_holding_loss_ratio` | 特定持有周期的亏损频率 / 持有 40 日有多容易亏损 | `[0,1]` 小数 |
 
-所有比率为小数而不是百分数；展示时可乘 100。`null` 表示未定义，不能当作 0。
+所有比率为小数而不是百分数；展示时可乘 100。`null` 表示未定义，不能当作 0。原 R02 回撤时间占比（TUW）已在 V1.3 移出核心指标，不再出现在 `metrics` 或 `details` 中。
 
 设有效观察窗口内按交易日升序排列的复权收盘价为 `P_0, ..., P_{n-1}`，`n` 为有效交易日数：
 
 ```text
 M_t = max(P_0, ..., P_t)                      # 截至 t 的滚动最高收盘价
 D_t = (M_t - P_t) / M_t                       # t 日回撤幅度，>= 0
-r_t = P_t / P_{t-1} - 1,  t = 1, ..., n-1     # 简单日收益
 ```
 
-### R01 最大回撤幅度（MDD）
+### R01 最大回撤幅度（MDD · 幅度）
 
 ```text
 MDD = max_t D_t = max_t (M_t - P_t) / M_t
@@ -48,26 +54,7 @@ MDD = max_t D_t = max_t (M_t - P_t) / M_t
 - 无回撤（单调不降或恒定）时为 `0.0`，峰谷日期为 `null`。
 - 最深回撤并列时取最早出现的谷底；`details.max_drawdown_peak_date` 为谷底之前最近一次达到该峰值的日期，`details.max_drawdown_trough_date` 为谷底日期。
 
-### R02 回撤时间占比（TUW）
-
-```text
-TUW = count(P_t < M_t) / n
-```
-
-- 统计收盘价低于此前滚动最高收盘价的交易日占比。
-- 创出新高或回到此前高点的交易日不属于回撤状态；窗口首日因 `P_0 = M_0` 不属于回撤状态，但仍计入分母 `n`。
-- 反映“多长时间处于回撤状态”，不区分回撤深浅。
-
-### R03 最长回撤持续时间（MDD Duration）
-
-- 一次回撤事件：从某个处于滚动高点的峰值日开始，到之后首次收盘价 `P >= 该峰值` 的恢复日为止。
-- 持续时间为峰值日到恢复日的交易日间隔数：`恢复日序号 - 峰值日序号`。
-- 若窗口结束时仍未恢复，持续时间计算到窗口最后一个有效交易日，并在 `details.longest_drawdown_ongoing` 标记 `true`。这是右删失的已知下限，不代表回撤已经结束。
-- 取所有回撤事件中最长的持续时间；并列时取峰值日更早的事件。无回撤事件时为 `0`。
-- `details.longest_drawdown_duration_calendar_days` 同时给出自然日跨度；主指标以交易日计。
-- R03 是“最长被套多久”，不是 R01 最深回撤事件的专属持续时间。
-
-### R04 下跌交易日占比（DDR）
+### R04 下跌交易日占比（DDR · 频率）
 
 ```text
 DDR = count(P_t < P_{t-1}) / (n - 1),  t = 1, ..., n-1
@@ -75,8 +62,18 @@ DDR = count(P_t < P_{t-1}) / (n - 1),  t = 1, ..., n-1
 
 - 只统计严格下跌日；平盘（`P_t = P_{t-1}`）不算下跌日。
 - 分母为日收益观测数 `n - 1`；`n < 2` 时未定义。
+- 衡量日度下跌发生频率，V1.3 提升其优先级，在四项核心风险中紧随 MDD 展示。
 
-### R05 滚动持有亏损率（HPLR-40D）
+### R03 最长回撤持续时间（Longest Drawdown Duration / LDD · 时间）
+
+- 一次回撤事件：从某个处于滚动高点的峰值日开始，到之后首次收盘价 `P >= 该峰值` 的恢复日为止。
+- 持续时间为峰值日到恢复日的交易日间隔数：`恢复日序号 - 峰值日序号`。
+- 若窗口结束时仍未恢复，持续时间计算到窗口最后一个有效交易日，并在 `details.longest_drawdown_ongoing` 标记 `true`。这是右删失的已知下限，不代表回撤已经结束。
+- 取所有回撤事件中最长的持续时间；并列时取峰值日更早的事件。无回撤事件时为 `0`。
+- `details.longest_drawdown_duration_calendar_days` 同时给出自然日跨度；主指标以交易日计。
+- R03 是“最长被套多久”，取所有回撤事件中持续时间最长的一次，不是 R01 最深回撤事件的专属持续时间；英文名 Longest Drawdown Duration，简称 LDD。
+
+### R05 滚动持有亏损率（HPLR-40D · 持有亏损频率）
 
 持有期固定为 `H = 40` 个交易日，不接受 `holding_days` 参数：
 
@@ -153,13 +150,13 @@ HPLR-40D = count(P_{t+40} < P_t) / (n - 40),  t = 0, ..., n-41
 
 | 状态 | 含义 |
 |---|---|
-| `OK` | 至少 2 个有效收盘价；R01-R04 有定义，R05 在历史足够时定义 |
-| `INSUFFICIENT_HISTORY` | 有效收盘价少于 2 个，五个指标均为 `null` |
+| `OK` | 至少 2 个有效收盘价；R01 MDD、R04 DDR、R03 Duration 有定义，R05 HPLR-40D 在至少 41 个有效交易日时定义 |
+| `INSUFFICIENT_HISTORY` | 有效收盘价少于 2 个，四项核心指标均为 `null` |
 | `STALE` | 窗口内有历史价格但目标交易日缺价 |
 | `INVALID_DATA` | 价格非法、同日冲突、复权口径不符或输入契约校验失败 |
 | `UNAVAILABLE` | 无可用价格序列或必要输入缺失 |
 
-`calculation_status=OK` 但有效交易日少于 41 个时，R01-R04 正常输出，R05（HPLR-40D）为 `null` 并列入 `undefined_metrics`。
+`calculation_status=OK` 但有效交易日少于 41 个时，R01、R04、R03 正常输出，R05（HPLR-40D）为 `null` 并列入 `undefined_metrics`。
 
 ### `data_quality_status`
 
@@ -183,8 +180,8 @@ HPLR-40D = count(P_{t+40} < P_t) / (n - 40),  t = 0, ..., n-41
 
 ```json
 {
-  "algorithm_version": "1.2.0",
-  "profile_version": "ETF Risk Profile V1.2",
+  "algorithm_version": "1.3.0",
+  "profile_version": "ETF Risk Profile V1.3",
   "symbol": "EXAMPLE_ETF",
   "requested_as_of": "2025-11-28",
   "as_of": "2025-11-28",
@@ -200,9 +197,8 @@ HPLR-40D = count(P_{t+40} < P_t) / (n - 40),  t = 0, ..., n-41
   "n_observations": 65,
   "metrics": {
     "max_drawdown": 0.14186431737629673,
-    "time_under_water_ratio": 0.8153846153846154,
-    "longest_drawdown_duration_trading_days": 37,
     "down_day_ratio": 0.53125,
+    "longest_drawdown_duration_trading_days": 37,
     "rolling_holding_loss_ratio": 0.24
   },
   "details": {
@@ -213,7 +209,6 @@ HPLR-40D = count(P_{t+40} < P_t) / (n - 40),  t = 0, ..., n-41
     "longest_drawdown_recovery_date": "2025-10-30",
     "longest_drawdown_duration_calendar_days": 51,
     "longest_drawdown_ongoing": false,
-    "underwater_observations": 53,
     "return_observations": 64,
     "down_observations": 34,
     "holding_window_count": 25,
@@ -227,11 +222,11 @@ HPLR-40D = count(P_{t+40} < P_t) / (n - 40),  t = 0, ..., n-41
 }
 ```
 
-上述仅为结构示例，具体数值与示例文件 [`examples/result.json`](examples/result.json) 由共享算子生成。批量 JSON 顶层包含 `engine_version`、`profile_version`、`requested_as_of`、`lookback_years`、`holding_period_trading_days`（固定 40）、`summary` 和 `results`；`summary` 包含总数、可计算数、五指标齐全数、数据覆盖状态计数和计算状态计数。
+上述仅为结构示例，具体数值与示例文件 [`examples/result.json`](examples/result.json) 由共享算子生成。批量 JSON 顶层包含 `engine_version`、`profile_version`、`requested_as_of`、`lookback_years`、`holding_period_trading_days`（固定 40）、`summary` 和 `results`；`summary` 包含总数、可计算数、四项核心指标齐全数、数据覆盖状态计数和计算状态计数。
 
 ## 6. Python 共享算子与 CLI
 
-ETF Risk Profile V1.2（算法版本 `1.2.0`）是 AKsignal Financial Operators 的正式公共算子，共享实现唯一位于 `src/common/indicators/risk_profile.py`，公开 API 为 `calculate()` 和 `scan()`。本 Skill 负责说明公式、口径与解释边界；技能目录中的 `scripts/calculate.py` 仅保留兼容 CLI 包装，不维护第二份算法。算子使用 Python 3.10+ 标准库，不联网、不依赖 LLM、不写生产数据库。行情获取、复权、来源声明和交易日历由上游负责。
+ETF Risk Profile V1.3（算法版本 `1.3.0`）是 AKsignal Financial Operators 的正式公共算子，共享实现唯一位于 `src/common/indicators/risk_profile.py`，公开 API 为 `calculate()` 和 `scan()`。本 Skill 负责说明公式、口径与解释边界；技能目录中的 `scripts/calculate.py` 仅保留兼容 CLI 包装，不维护第二份算法。算子使用 Python 3.10+ 标准库，不联网、不依赖 LLM、不写生产数据库。行情获取、复权、来源声明和交易日历由上游负责。
 
 按 ETF 代码直接查询（无需手写 Manifest）使用 [ETF Risk Calculator](../etf-risk-calculator/SKILL.md)：
 
@@ -266,13 +261,13 @@ single = calculate(manifest["instruments"][0], "2025-11-28",
 
 ## 7. 验收测试
 
-测试覆盖：五个指标公式与边界（无回撤、持续回撤右删失、平盘、并列最长回撤最早峰值）、R05 固定 HPLR-40D 窗口与不足 41 个交易日时 `null`、拒绝 `holding_days` 参数、历史不足与 `undefined_metrics`、价格缩放不变性、未来与窗口外记录忽略、闰日/窗口映射、`FULL/PARTIAL/TRUNCATED/GAPPED/UNVERIFIED/UNAVAILABLE/INVALID_DATA` 质量状态、未复权/复权混用/非法价格/日期冲突拒绝、批量 `scan()` 以及 CLI JSON 序列化。
+测试覆盖：四项核心指标公式与边界（无回撤、持续回撤右删失、平盘、并列最长回撤最早峰值）、R02 TUW 不再出现在输出中、R05 固定 HPLR-40D 窗口与不足 41 个交易日时 `null`、拒绝 `holding_days` 参数、历史不足与 `undefined_metrics`、价格缩放不变性、未来与窗口外记录忽略、闰日/窗口映射、`FULL/PARTIAL/TRUNCATED/GAPPED/UNVERIFIED/UNAVAILABLE/INVALID_DATA` 质量状态、未复权/复权混用/非法价格/日期冲突拒绝、批量 `scan()` 以及 CLI JSON 序列化。
 
 ## 8. 解释约束
 
 - 所有指标是历史样本描述；窗口选择、上市时间、复权方式和数据质量会改变数值，窗口较短的 ETF 不应与长历史 ETF 被解读为严格同口径。
 - MDD 只说明历史收盘价路径上的最深跌幅，不保证未来最大损失不超过该值，也不代表可成交的止损幅度。
-- TUW、R03 和 DDR 对交易频率敏感；R05 固定为 40 个交易日滚动持有（HPLR-40D），滚动窗口重叠、非独立。
+- R03 和 DDR 对交易频率敏感；R05 固定为 40 个交易日滚动持有（HPLR-40D），滚动窗口重叠、非独立。
 - 计算不包含交易成本、税费、滑点、流动性、跟踪偏离、折溢价或跨币种影响。
 - 禁止仅依据本指标组自动生成买入、卖出、仓位或择时信号；需要与数据质量、估值/位置指标和实际约束结合阅读。
 - 公共算子定位、契约与版本治理见 [`docs/FINANCIAL_OPERATORS.md`](../../../docs/FINANCIAL_OPERATORS.md)；目录登记见 [`src/common/indicators/registry.yaml`](../../../src/common/indicators/registry.yaml)。

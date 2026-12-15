@@ -1,5 +1,7 @@
 # ETF Adjusted Price Store — 公共研究行情资产（P2 初始接入）
 
+> 当前架构更新：`src/market_facts/etf_adjusted` 已由单文件转为包结构并成为 ETF 复权行情公共数据资产与生命周期管理的唯一归属；既有读取 API 通过 `__init__.py` 兼容。采集、公司行为、自主复权、覆盖检查与按需生产见 [ETF 复权行情资产与生命周期管理](ETF_ADJUSTED_ASSET_LIFECYCLE.md)；Data Publishing 与 Product Publishing 边界见 [ETF Adjusted Publishing Contract](ETF_ADJUSTED_PUBLISHING_CONTRACT.md)。
+
 ## 定位
 
 复用已验收的 V1.0 长桥前复权批次，不复制价格资产，不另建交易策略系统。

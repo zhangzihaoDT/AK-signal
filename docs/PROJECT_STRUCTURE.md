@@ -12,6 +12,7 @@
 |---|---|
 | `src/common/indicators/` | Financial Operators 公共计算层；消费已声明价格序列，不负责行情采集、来源适配或业务结论；治理见 `docs/FINANCIAL_OPERATORS.md` |
 | `src/market_facts/` | 正式事实契约、来源适配、日历/质量门控、长桥股票、ETF观察事实、核心指数、CFFEX与TDX行业数据 |
+| `src/market_facts/etf_adjusted/` | ETF 复权行情公共数据资产与生命周期管理唯一归属：只读读取、腾讯/CNINFO/SSE采集、公司行为与年报复核、自主复权、覆盖检查/按需生产、隔离候选验收与回归；不依赖 Financial Operators，不隐式发布 |
 | `src/observation/` | 汇总已生成事实，输出日报并验收 |
 | `src/etf_signal/` | ETF来源路由、主表、历史采集/补齐、分类输入及日指标计算；不含信号、账户映射或独立 Rotation 报告 |
 | `src/hub/` | 只读Hub通信：daily状态/报告、baskets研究报告引用与摘要验证；不抓行情、不计算策略 |
@@ -21,12 +22,14 @@
 | `src/research/etf_bottom/` | ETF历史价格位置观察；由日报消费，不生成策略动作 |
 | `src/trend_engine/`、`src/selection/universe.py` | 现有股票指标计算、资产身份与观察池来源；按 Market Facts 消费边界保留 |
 | `scripts/exploration/` | 手动调查与探测，生产不导入 |
-| `scripts/validation/` | 可复现离线批量验收 |
+| `scripts/validation/` | 可复现离线批量验收与历史回放 CLI；不得再承载可复用生产核心，`src/` 禁止反向依赖 `scripts.validation/` |
 | `scripts/audits/` | 价格依据等专项审计，默认只读 |
 | `dashboards/` | 本地研究看板目录页及目录刷新工具；报告本体仍保存在`data/audits/`，不在此复制或托管 |
 | `tests/` | 对应生产/研究/通信边界的回归与失败路径 |
 
 `src/research/baskets/` 只保留正式 Basket Compare V2：`comparison.py` 计算、`nav.py` 提供净值、`report.py` 渲染；旧 `src/research/baskets/legacy/` 及 legacy CLI 已删除。
+
+`src/research/etf_full_history/` 已移除。ETF 复权行情采集、公司行为证据、自主复权与按需生产归 `src/market_facts/etf_adjusted/`，架构与发布契约见 [ETF_ADJUSTED_ASSET_LIFECYCLE.md](ETF_ADJUSTED_ASSET_LIFECYCLE.md) 与 [ETF_ADJUSTED_PUBLISHING_CONTRACT.md](ETF_ADJUSTED_PUBLISHING_CONTRACT.md)。`src/research/etf_watchlist_archive.py` 仅保留冻结观察池归档验证语义；`src/research/etf_watchlist_daily.py` 对 `scripts.exploration` 的动态看板渲染依赖为已登记的既有例外，不属于本次迁移范围。架构门禁由 `tests/market_facts/test_etf_adjusted_architecture.py` 执行。
 
 `longbridge_pilot.py`中的生产适配能力已提取为`longbridge_source.py`，旧试运行命令与无调用审计脚本删除；不能为历史名称再复制一套生产实现。
 

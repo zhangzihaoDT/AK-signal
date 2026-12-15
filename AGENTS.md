@@ -8,7 +8,7 @@ AKsignal = **Financial Data Assets & Research Platform（金融数据资产与�
 
 GridTrading 独立承担策略开发、参数优化、策略回测、交易信号、交易账本和策略自动化。AKsignal **不新增或维护独立交易策略运行体系**，不将废弃的 ETF Rotation、SW 行业 RPS、Selection、账户映射或旧回测链重新包装成正式能力，也不把退役代码迁移到 GridTrading。
 
-ETF 复权与未复权行情、HPR 历史赔率、ETF Risk Profile V1.2 风险画像（MDD/TUW/最长回撤持续时间/DDR/HPLR-40D）、MA200 / MA250 趋势指标、历史价格通道及通用组合风险指标归 AKsignal。NTWR-A、等额网格、SMA200 趋势交易策略及其回测与绩效评估归 GridTrading。MA200 是研究指标，GridTrading 可以复用其计算结果，自行维护 SMA200 策略规则。
+ETF 复权与未复权行情、HPR 历史赔率、ETF Risk Profile V1.3 风险画像（MDD/DDR/LDD 最长回撤持续时间/HPLR-40D 四项核心风险）、MA200 / MA250 趋势指标、历史价格通道及通用组合风险指标归 AKsignal。NTWR-A、等额网格、SMA200 趋势交易策略及其回测与绩效评估归 GridTrading。MA200 是研究指标，GridTrading 可以复用其计算结果，自行维护 SMA200 策略规则。
 
 跨项目仅通过版本化 Data Serving Contract 交付标准化行情与约定的指标产物，附带 Manifest、版本和质量状态。双方不得直接依赖对方内部代码或目录，不重复建设同类行情资产。完整归属见 [架构图](docs/ARCHITECTURE_MAP.md#aksignal-与-gridtrading-职责边界)。
 
@@ -17,7 +17,7 @@ AKsignal 的正式输出是带来源、交易日、价格口径、覆盖状态�
 ## 正式来源
 
 - **个股**：仅长桥 OpenAPI / Longbridge ForwardAdjust，趋势、收益与位置共用同一快照；沪深300基准同源，000300.SH 为指数值。观察池为固定股票池与8个研究篮子并集，统一代码后69只；禾赛02525明确排除，当前68只有效。研究新增注册仅 monitor_only，不扩展主题确认权或策略准入。
-- **ETF**：东方财富/新浪模块内部路由；AKShare 是适配器而非供应商。保留实际来源和价格依据，不拼接已知不同口径。ETF与个股/行业不互为备用。
+- **ETF**：东方财富/新浪模块内部路由；AKShare 是适配器而非供应商。保留实际来源和价格依据，不拼接已知不同口径。ETF与个股/行业不互为备用。ETF 复权行情公共数据资产与生命周期管理唯一归属 `src/market_facts/etf_adjusted/`：统一提供只读读取、`run/scan`、只读 `check_coverage` 与显式按需生产 `ensure_coverage`；不依赖 Risk Profile/HPR 等 Financial Operators，不隐式切正式 `latest`。Data Publishing 与 Product Publishing 分离，依赖方向禁止 `src/` 反向导入 `scripts.validation/`；架构门禁见 `tests/market_facts/test_etf_adjusted_architecture.py`，契约见 `docs/ETF_ADJUSTED_ASSET_LIFECYCLE.md` 与 `docs/ETF_ADJUSTED_PUBLISHING_CONTRACT.md`。
 - **核心指数**：`core_indices.yaml` 固定8个宽基+1个红利低波风格参照；按指数固定来源：7个宽基为长桥NoAdjust，中证2000（932000）与红利低波H30269为中证官方价格指数；不强求单一供应商，不自动跨源回退或拼接，独立于ETF产品池。日报01固定展示全部行，映射/目标日缺失保留UNAVAILABLE，不用ETF代替；模块不完整进入PARTIAL。规范见 `docs/CORE_INDEX_OBSERVATION.md`。
 - **衍生品**：`derivatives.yaml`首期注册中金所IC，使用中金所官方HTTP日行情文件；按具体到期合约记录收盘、结算、量仓及同批现货基差，不拼接连续合约。日期使用CN独立日历代理，来源文件日期与摘要独立记录。见 `docs/DERIVATIVE_OBSERVATION.md`。
 - **行业**：通达信官方 .day；固定128个TDX二级研究行业，分类版本20261016，清单在 `config/tdx_research_industry_20261016.csv`。`data/sources/tdx/raw/day` 为历史基座，命中目标日零请求；缺日按官方ZIP成员做Range获取、本地仅追加。重叠历史改写必须明确报错，不静默覆盖。独立计算收益/RPS；SW2021仅历史研究，无正式备用回退。

@@ -178,14 +178,16 @@ def render(payload: dict) -> str:
     .pill.bad { background:#FBECEC; color:#963B36; }
     .pill.neutral { background:#F1F3F5; color:#7A8792; }
     .pill.gold { background:#FFF7E8; color:#8B5D16; }
-    .metric-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; margin-top:16px; }
+    .metric-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-top:16px; }
     .metric { min-height:176px; padding:14px 14px 13px; border:1px solid #E0EBF0; border-radius:14px; background:linear-gradient(180deg,#FBFDFE,#FFF); display:flex; flex-direction:column; }
     .metric.top { border-color:#E9D6AE; background:linear-gradient(180deg,#FFFCF5,#FFF); }
     .metric-head { display:flex; align-items:center; justify-content:space-between; gap:6px; color:var(--blue); font-size:11px; font-weight:760; }
     .metric-code { display:inline-grid; place-items:center; min-width:30px; height:21px; border-radius:6px; background:var(--light-blue); color:var(--blue); font-size:10px; letter-spacing:.03em; }
     .metric.top .metric-code { background:#FBEBCF; color:#7A4A24; }
     .metric-abbr { color:var(--muted); font-weight:650; font-size:10px; letter-spacing:.04em; }
-    .metric h3 { margin:11px 0 4px; color:var(--deep); font-size:15px; }
+    .metric-dim { margin-top:10px; color:var(--blue); font-size:10px; font-weight:760; letter-spacing:.06em; }
+    .metric.top .metric-dim { color:#9A6214; }
+    .metric h3 { margin:4px 0 4px; color:var(--deep); font-size:15px; }
     .metric-value { margin-top:4px; color:var(--blue); font-size:29px; font-weight:780; letter-spacing:-.04em; line-height:1.15; }
     .metric.top .metric-value { color:#9A6214; }
     .metric-sub { margin-top:auto; padding-top:9px; color:var(--muted); font-size:11px; line-height:1.55; }
@@ -231,7 +233,7 @@ def render(payload: dict) -> str:
       <div>
         <div class="eyebrow">AKsignal · Local tools</div>
         <h1>ETF 风险计算器</h1>
-        <p class="intro">输入六位 ETF 代码，查看最新观察池复权收盘价下的 __PROFILE__ 五项历史风险指标：最大回撤、回撤时间占比、最长回撤持续时间、下跌交易日占比与滚动 40 交易日持有亏损率（HPLR-40D）。</p>
+        <p class="intro">输入六位 ETF 代码，查看最新观察池复权收盘价下的 __PROFILE__ 四项核心风险指标：风险幅度（MDD）、风险频率（DDR）、风险时间（LDD / Longest Drawdown Duration）与持有亏损频率（HPLR-40D）。四个维度分别为幅度、频率、时间与持有亏损频率。</p>
       </div>
       <div class="brand" aria-label="ZH mark">ZH</div>
     </header>
@@ -268,12 +270,11 @@ def render(payload: dict) -> str:
         <input id="table-search" type="search" placeholder="筛选代码或名称" aria-label="筛选代码或名称">
         <select id="table-sort" aria-label="排序方式">
           <option value="mdd">最大回撤从高到低</option>
+          <option value="ddr">下跌日占比从高到低</option>
+          <option value="duration">最长回撤从高到低</option>
+          <option value="hplr">持有亏损率从高到低</option>
           <option value="code">代码升序</option>
           <option value="name">名称升序</option>
-          <option value="hplr">持有亏损率从高到低</option>
-          <option value="tuw">回撤时间占比从高到低</option>
-          <option value="duration">最长回撤从高到低</option>
-          <option value="ddr">下跌日占比从高到低</option>
         </select>
       </div>
     </div>
@@ -285,9 +286,8 @@ def render(payload: dict) -> str:
               <th data-sort="code">代码</th>
               <th data-sort="name">简称</th>
               <th class="num" data-sort="mdd">最大回撤 MDD</th>
-              <th class="num" data-sort="tuw">回撤时间占比 TUW</th>
-              <th class="num" data-sort="duration">最长回撤 MDD Duration</th>
               <th class="num" data-sort="ddr">下跌日占比 DDR</th>
+              <th class="num" data-sort="duration" title="Longest Drawdown Duration">最长回撤 LDD</th>
               <th class="num" data-sort="hplr">持有亏损率 HPLR-40D</th>
               <th>数据覆盖状态</th>
             </tr>
@@ -295,7 +295,7 @@ def render(payload: dict) -> str:
           <tbody id="risk-table-body"></tbody>
         </table>
       </div>
-      <div class="table-foot"><span id="table-count"></span><span>比率展示为百分数；R03 单位为交易日；R05 为固定 40 交易日滚动持有亏损率（HPLR-40D）；— 表示未定义。</span></div>
+      <div class="table-foot"><span id="table-count"></span><span>四项核心风险指标：MDD 幅度、DDR 频率、LDD（Longest Drawdown Duration）时间、HPLR-40D 持有亏损频率；比率展示为百分数，时长单位为交易日，— 表示未定义。</span></div>
     </section>
 
     <details class="notes" aria-label="数据覆盖状态说明">
@@ -309,7 +309,7 @@ def render(payload: dict) -> str:
       </div>
     </details>
 
-    <div class="disclaimer">指标为历史样本描述，不预测未来收益、不构成投资建议或交易动作。数据来自 AKsignal 最新已验收观察池复权收盘资产（adjusted_etf_close / qfq）；MDD 为历史收盘价最大回撤幅度，TUW 为低于前高的交易日占比，MDD Duration 为峰值至恢复的最长交易日间隔（期末未恢复为右删失下限），DDR 为严格下跌交易日占比，HPLR-40D 为滚动持有 __HOLDING__ 个交易日（并持有至期末卖出）后亏损窗口占比。统计窗口可选近1年、近2年（默认）或全部可用历史；「全部可用历史」使用当前复权资产所能提供的最长历史，实际基金上市时间早于资产采集起点的 ETF 会显式标记为“历史受限”。不同 ETF 的上市与可用历史不同，结果不含费用、税费、滑点或流动性影响。</div>
+    <div class="disclaimer">指标为历史样本描述，不预测未来收益、不构成投资建议或交易动作。数据来自 AKsignal 最新已验收观察池复权收盘资产（adjusted_etf_close / qfq）；四项核心风险分别观察：幅度——MDD 为历史收盘价最大回撤幅度；频率——DDR 为严格下跌交易日占比；时间——LDD（Longest Drawdown Duration，最长回撤持续时间）为所有回撤事件中持续时间最长的一次峰值至恢复交易日间隔（期末未恢复为右删失下限）；持有亏损频率——HPLR-40D 为滚动持有 __HOLDING__ 个交易日（并持有至期末卖出）后亏损窗口占比。统计窗口可选近1年、近2年（默认）或全部可用历史；「全部可用历史」使用当前复权资产所能提供的最长历史，实际基金上市时间早于资产采集起点的 ETF 会显式标记为“历史受限”。不同 ETF 的上市与可用历史不同，结果不含费用、税费、滑点或流动性影响。</div>
     <footer><span>本地静态页 · 不上传数据 · 指标 __PROFILE__ · 资产版本 __RELEASE__</span><span>生成时间 __GENERATED__</span></footer>
   </main>
   <script id="risk-data" type="application/json">__PAYLOAD__</script>
@@ -370,9 +370,8 @@ def render(payload: dict) -> str:
     };
     const METRIC_LABELS = {
       max_drawdown: '最大回撤幅度 MDD',
-      time_under_water_ratio: '回撤时间占比 TUW',
-      longest_drawdown_duration_trading_days: '最长回撤持续时间 MDD Duration',
       down_day_ratio: '下跌交易日占比 DDR',
+      longest_drawdown_duration_trading_days: '最长回撤持续时间 Longest Drawdown Duration（LDD）',
       rolling_holding_loss_ratio: '滚动持有亏损率 HPLR-40D'
     };
     const WARNING_LABELS = {
@@ -424,9 +423,10 @@ def render(payload: dict) -> str:
       }
       return {record};
     }
-    function metricCard({code, name, abbr, value, sub, top}) {
+    function metricCard({code, dimension, name, abbr, value, sub, top}) {
       return `<article class="metric${top ? ' top' : ''}">
         <div class="metric-head"><span class="metric-code">${code}</span><span class="metric-abbr">${abbr}</span></div>
+        <div class="metric-dim">${dimension}</div>
         <h3>${name}</h3>
         <div class="metric-value">${value}</div>
         <div class="metric-sub">${sub}</div>
@@ -447,11 +447,10 @@ def render(payload: dict) -> str:
         ? `历史不足 ${DATA.hplrHorizonDays + 1} 个交易日`
         : `${integer(d.loss_window_count)} / ${integer(d.holding_window_count)} 个滚动 ${DATA.hplrHorizonDays} 日窗口亏损`;
       const cards = [
-        metricCard({code:'R01', name:'最大回撤幅度', abbr:'MDD', value:pct(m.max_drawdown), sub:mddSub, top:true}),
-        metricCard({code:'R02', name:'回撤时间占比', abbr:'TUW', value:pct(m.time_under_water_ratio), sub:`${integer(d.underwater_observations)} / ${integer(record.n)} 个交易日低于前高`}),
-        metricCard({code:'R03', name:'最长回撤持续时间', abbr:'MDD Duration', value:m.longest_drawdown_duration_trading_days == null ? '—' : `${m.longest_drawdown_duration_trading_days} 日`, sub:durationSub}),
-        metricCard({code:'R04', name:'下跌交易日占比', abbr:'DDR', value:pct(m.down_day_ratio), sub:`${integer(d.down_observations)} / ${integer(d.return_observations)} 个下跌交易日`}),
-        metricCard({code:'R05', name:'滚动持有亏损率（40D）', abbr:'HPLR-40D', value:pct(m.rolling_holding_loss_ratio), sub:hplrSub})
+        metricCard({code:'R01', dimension:'风险幅度', name:'最大回撤幅度', abbr:'MDD', value:pct(m.max_drawdown), sub:mddSub, top:true}),
+        metricCard({code:'R04', dimension:'风险频率', name:'下跌交易日占比', abbr:'DDR', value:pct(m.down_day_ratio), sub:`${integer(d.down_observations)} / ${integer(d.return_observations)} 个下跌交易日`}),
+        metricCard({code:'R03', dimension:'风险时间', name:'最长回撤持续时间', abbr:'LDD', value:m.longest_drawdown_duration_trading_days == null ? '—' : `${m.longest_drawdown_duration_trading_days} 日`, sub:durationSub}),
+        metricCard({code:'R05', dimension:'持有风险', name:'滚动持有亏损率（40D）', abbr:'HPLR-40D', value:pct(m.rolling_holding_loss_ratio), sub:hplrSub})
       ].join('');
       const quality = qualityInfo(record.quality);
       const flags = (record.qualityFlags || []).map(flag => `<span class="pill neutral" title="${escapeHtml(flag)}">${escapeHtml(translateFlag(flag))}</span>`).join('');
@@ -486,8 +485,8 @@ def render(payload: dict) -> str:
             ${warnings ? `<div style="margin-top:5px"><strong>提示</strong> ${warnings}</div>` : ''}
           </div>
         </div>
-        <details class="notes"><summary>查看 R01-R05 口径说明与限制</summary>
-          <p>R01 MDD 为窗口内收盘价相对滚动最高收盘价的最大跌幅，非负小数；本页显示为百分数。R02 TUW 为收盘价低于此前滚动最高收盘价的交易日占比。R03 从峰值日计到首次恢复到该峰值的交易日，期末未恢复时以窗口末日为右删失下限。R04 DDR 为严格下跌交易日占日收益观测的比例，平盘不计入下跌日。R05 HPLR-40D 为所有滚动 ${DATA.hplrHorizonDays} 个交易日买入持有窗口中，期末复权收盘价低于期初的窗口占比；持有期固定为 ${DATA.hplrHorizonDays} 个交易日，不提供持有期参数，窗口相互重叠，不是独立概率样本。</p>
+        <details class="notes"><summary>查看四项核心风险指标口径说明与限制</summary>
+          <p>V1.3 收敛为四个独立风险观察维度：幅度（MDD）× 频率（DDR）× 时间（Duration）× 持有亏损频率（HPLR-40D）。R01 MDD 为窗口内收盘价相对滚动最高收盘价的最大跌幅，非负小数，本页显示为百分数。R04 DDR 为严格下跌交易日占日收益观测的比例，平盘不计入下跌日。R03 Longest Drawdown Duration（LDD，最长回撤持续时间）取所有回撤事件中持续时间最长的一次，从峰值日计到首次恢复到该峰值的交易日，期末未恢复时以窗口末日为右删失下限；它衡量“最长被套多久”，不是 R01 最大回撤事件的持续时间。R05 HPLR-40D 为所有滚动 ${DATA.hplrHorizonDays} 个交易日买入持有窗口中，期末复权收盘价低于期初的窗口占比；持有期固定为 ${DATA.hplrHorizonDays} 个交易日，不提供持有期参数，窗口相互重叠，不是独立概率样本。原 R02 TUW 已移出核心指标体系。</p>
           <p>所有指标基于 AKsignal 最新已验收观察池复权收盘资产，采用 adjusted_etf_close / qfq 口径。统计窗口可切换近1年、近2年（默认）或全部可用历史；「全部可用历史」受资产可用历史起点限制，数据覆盖状态会显式标记为“历史受限”。历史窗口、上市时间、复权方式和数据覆盖状态会改变结果；缺少历史时返回 —，不会补造价格。结果不包含交易成本、税费、滑点、跟踪偏离、折溢价或流动性影响，不构成投资建议。</p>
         </details>`;
       selectedCode = record.code;
@@ -505,9 +504,8 @@ def render(payload: dict) -> str:
       if (sortKey === 'code') return rows.sort((a, b) => a.code.localeCompare(b.code));
       if (sortKey === 'name') return rows.sort((a, b) => compareName(a, b) || a.code.localeCompare(b.code));
       if (sortKey === 'mdd') return rows.sort((a, b) => numberValue(b.metrics.max_drawdown) - numberValue(a.metrics.max_drawdown) || a.code.localeCompare(b.code));
-      if (sortKey === 'tuw') return rows.sort((a, b) => numberValue(b.metrics.time_under_water_ratio) - numberValue(a.metrics.time_under_water_ratio) || a.code.localeCompare(b.code));
-      if (sortKey === 'duration') return rows.sort((a, b) => numberValue(b.metrics.longest_drawdown_duration_trading_days) - numberValue(a.metrics.longest_drawdown_duration_trading_days) || a.code.localeCompare(b.code));
       if (sortKey === 'ddr') return rows.sort((a, b) => numberValue(b.metrics.down_day_ratio) - numberValue(a.metrics.down_day_ratio) || a.code.localeCompare(b.code));
+      if (sortKey === 'duration') return rows.sort((a, b) => numberValue(b.metrics.longest_drawdown_duration_trading_days) - numberValue(a.metrics.longest_drawdown_duration_trading_days) || a.code.localeCompare(b.code));
       return rows.sort((a, b) => numberValue(b.metrics.rolling_holding_loss_ratio) - numberValue(a.metrics.rolling_holding_loss_ratio) || a.code.localeCompare(b.code));
     }
     function renderTable() {
@@ -521,9 +519,8 @@ def render(payload: dict) -> str:
           <td class="code-cell">${escapeHtml(item.code)}</td>
           <td class="name-cell" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</td>
           <td class="num">${pct(m.max_drawdown)}</td>
-          <td class="num">${pct(m.time_under_water_ratio)}</td>
-          <td class="num">${m.longest_drawdown_duration_trading_days == null ? '—' : m.longest_drawdown_duration_trading_days + ' 日'}</td>
           <td class="num">${pct(m.down_day_ratio)}</td>
+          <td class="num">${m.longest_drawdown_duration_trading_days == null ? '—' : m.longest_drawdown_duration_trading_days + ' 日'}</td>
           <td class="num">${pct(m.rolling_holding_loss_ratio)}</td>
           <td><span class="pill ${qualityClass(item.quality)}" title="${escapeHtml(quality.desc)}">${escapeHtml(quality.name)}</span></td>
         </tr>`;

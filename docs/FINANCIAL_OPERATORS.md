@@ -1,6 +1,6 @@
 # AKsignal Financial Operators V1.0.0
 
-**状态：正式建立。** 本版本以 HPR V1.4.1 作为首个正式公共金融计算算子；ETF Risk Profile V1.2（算法版本 `1.2.0`，HPLR 固定 40 个交易日）为第二个正式算子。
+**状态：正式建立。** 本版本以 HPR V1.4.1 作为首个正式公共金融计算算子；ETF Risk Profile V1.3（算法版本 `1.3.0`，四项核心风险：MDD 幅度、DDR 频率、Longest Drawdown Duration（LDD）时间、HPLR-40D 持有亏损频率）为第二个正式算子。
 
 ## 定位
 
@@ -73,8 +73,8 @@ Financial Operators 同时维护三个彼此独立的版本维度：
 | 版本 | 本次基线 | 管理内容 | 变更原则 |
 |---|---|---|---|
 | 架构版本 | `Financial Operators 1.0.0` | 公共计算层的定位、边界、依赖规则与准入治理 | 改变层职责或兼容性治理时更新；不随单个公式升级 |
-| 算法版本 | HPR `1.4.1`；Risk Profile `1.2.0` | 具体算子的数学语义、质量判断及边界行为 | 各算子使用自身 `ENGINE_VERSION` / `algorithm_version`；结果变化须升级对应算法版本 |
-| 输入/输出契约版本 | HPR 输入 `1.0.0`、输出 `1.0.0`；Risk Profile 输入 `2.0.0`、输出 `1.0.0` | Manifest、价格 CSV、结果字段与状态集合 | 破坏兼容时升级主版本；向后兼容的可选扩展升级次版本；仅澄清不改语义时升级修订版本 |
+| 算法版本 | HPR `1.4.1`；Risk Profile `1.3.0` | 具体算子的数学语义、质量判断及边界行为 | 各算子使用自身 `ENGINE_VERSION` / `algorithm_version`；结果变化须升级对应算法版本 |
+| 输入/输出契约版本 | HPR 输入 `1.0.0`、输出 `1.0.0`；Risk Profile 输入 `2.0.0`、输出 `2.0.0` | Manifest、价格 CSV、结果字段与状态集合 | 破坏兼容时升级主版本；向后兼容的可选扩展升级次版本；仅澄清不改语义时升级修订版本 |
 
 契约版本登记在本库文档和 `registry.yaml`，**不额外写入 HPR 既有 JSON 字段**，以保持当前 V1.4.1 输出契约不变。算法版本、契约版本或架构版本不得互相替代，也不要求同步递增。
 
@@ -83,7 +83,7 @@ Financial Operators 同时维护三个彼此独立的版本维度：
 - 机器可读目录：[`src/common/indicators/registry.yaml`](../src/common/indicators/registry.yaml)
 - 开发者入口：[`src/common/indicators/README.md`](../src/common/indicators/README.md)
 
-HPR V1.4.1 为首个正式算子；ETF Risk Profile V1.2（算法 `1.2.0`）为第二个正式算子，公开 API 为 `calculate()` 和 `scan()`，负责单一 ETF 自身复权收盘价的最大回撤、回撤时间占比、最长回撤持续时间、下跌交易日占比与固定 40 个交易日滚动持有亏损率（HPLR-40D）。MA、RPS 和 Portfolio Risk 当前仅登记为候选，本次不迁移、不授予公共 API 状态。
+HPR V1.4.1 为首个正式算子；ETF Risk Profile V1.3（算法 `1.3.0`）为第二个正式算子，公开 API 为 `calculate()` 和 `scan()`，围绕四个独立风险观察维度收敛为四项核心指标：风险幅度 MDD、风险频率 DDR、风险时间 Longest Drawdown Duration（LDD）、持有亏损频率 HPLR-40D（固定 40 个交易日滚动持有亏损率）；原 R02 TUW 已移出核心指标体系。MA、RPS 和 Portfolio Risk 当前仅登记为候选，本次不迁移、不授予公共 API 状态。
 
 ## 消费者接入规范
 
@@ -110,7 +110,7 @@ HPR 的完整数学与质量语义见 [Historical Payoff Ratio Skill](../.agents
 
 ## ETF Risk Profile 消费者接入
 
-ETF Risk Profile V1.2 算子位于 `src/common/indicators/risk_profile.py`，只接受 `series_mode="etf"` 与 `price_basis="adjusted_etf_close"`，默认使用截至目标日的全部可用历史，可选 `lookback_years` 固定共同窗口。R05 固定为 40 个交易日滚动持有亏损率（HPLR-40D），`holding_days` 参数已移除，传入旧参数会显式拒绝。完整公式、状态和质量语义见 [ETF Risk Profile Skill](../.agents/skills/etf-risk-profile/SKILL.md)。
+ETF Risk Profile V1.3 算子位于 `src/common/indicators/risk_profile.py`，只接受 `series_mode="etf"` 与 `price_basis="adjusted_etf_close"`，默认使用截至目标日的全部可用历史，可选 `lookback_years` 固定共同窗口。四项核心指标按 幅度（MDD）× 频率（DDR）× 时间（Longest Drawdown Duration / LDD）× 持有亏损频率（HPLR-40D）组织；R05 固定为 40 个交易日滚动持有亏损率，`holding_days` 参数已移除，传入旧参数会显式拒绝；原 R02 TUW 不再输出。完整公式、状态和质量语义见 [ETF Risk Profile Skill](../.agents/skills/etf-risk-profile/SKILL.md)。
 
 Manifest 模式：
 

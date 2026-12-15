@@ -1,23 +1,22 @@
 ---
 name: etf-risk-calculator
-description: Input one A-share ETF code and return ETF Risk Profile V1.2 metrics (MDD, TUW, MDD Duration, DDR, fixed HPLR-40D) from AKsignal's latest verified adjusted-close asset. Use for ETF风险计算器、输入ETF代码查风险画像、最大回撤、回撤时间占比、最长回撤持续时间、下跌交易日占比、40个交易日滚动持有亏损率 HPLR-40D。
+description: Input one A-share ETF code and return ETF Risk Profile V1.3 four core risks (MDD magnitude, DDR frequency, Longest Drawdown Duration / LDD time, fixed HPLR-40D loss frequency) from AKsignal's latest verified adjusted-close asset. Use for ETF风险计算器、输入ETF代码查风险画像、最大回撤、下跌交易日占比、最长回撤持续时间 LDD、40个交易日滚动持有亏损率 HPLR-40D。
 ---
 
-# ETF Risk Calculator V1.2
+# ETF Risk Calculator V1.3
 
 ## 1. 目标
 
-输入一个六位 ETF 代码（可带 `.SH` / `.SZ` 后缀），读取 AKsignal 已验收的 ETF 复权收盘价资产，返回 [ETF Risk Profile V1.2](../etf-risk-profile/SKILL.md) 的五项指标：
+输入一个六位 ETF 代码（可带 `.SH` / `.SZ` 后缀），读取 AKsignal 已验收的 ETF 复权收盘价资产，返回 [ETF Risk Profile V1.3](../etf-risk-profile/SKILL.md) 的四项核心风险指标：
 
-| 编号 | 指标 | 输出字段 |
-|---|---|---|
-| R01 | 最大回撤幅度 MDD | `metrics.max_drawdown` |
-| R02 | 回撤时间占比 TUW | `metrics.time_under_water_ratio` |
-| R03 | 最长回撤持续时间 MDD Duration | `metrics.longest_drawdown_duration_trading_days` |
-| R04 | 下跌交易日占比 DDR | `metrics.down_day_ratio` |
-| R05 | 滚动持有亏损率 HPLR-40D | `metrics.rolling_holding_loss_ratio` |
+| 编号 | 风险维度 | 指标 | 输出字段 |
+|---|---|---|---|
+| R01 | 风险幅度 Magnitude | 最大回撤幅度 MDD | `metrics.max_drawdown` |
+| R04 | 风险频率 Frequency | 下跌交易日占比 DDR | `metrics.down_day_ratio` |
+| R03 | 风险时间 Duration | 最长回撤持续时间 Longest Drawdown Duration（LDD） | `metrics.longest_drawdown_duration_trading_days` |
+| R05 | 持有风险 Loss Frequency | 滚动持有亏损率 HPLR-40D | `metrics.rolling_holding_loss_ratio` |
 
-**R05 固定为 40 个交易日滚动持有亏损率（HPLR-40D），不再暴露持有期限参数。** 只做历史风险描述，不预测收益、不输出买卖或仓位指令。
+**R05 固定为 40 个交易日滚动持有亏损率（HPLR-40D），不再暴露持有期限参数。** 原 R02 回撤时间占比（TUW）已移出核心指标体系。只做历史风险描述，不预测收益、不输出买卖或仓位指令。
 
 ## 2. 数据来源与边界
 
@@ -74,7 +73,7 @@ all_2y = calculate_etfs(None, lookback_years=2)
 
 另附 `asset_provenance`，包含 `calculator` / `calculator_version` / `operator_version` / `profile_version`、资产 Manifest 路径与 SHA-256、发布版本、ETF 简称、provider symbol、候选质量、公司行为状态和价格文件摘要。
 
-`metrics` 中比率为小数（`0.25` 表示 25%），R03 单位为交易日；`null` 表示未定义，不能当作 0。完整公式、边界和数据覆盖状态见 [ETF Risk Profile V1.2](../etf-risk-profile/SKILL.md) 与 [`docs/FINANCIAL_OPERATORS.md`](../../../docs/FINANCIAL_OPERATORS.md)。
+`metrics` 中比率为小数（`0.25` 表示 25%），R03 单位为交易日；`null` 表示未定义，不能当作 0。完整公式、边界和数据覆盖状态见 [ETF Risk Profile V1.3](../etf-risk-profile/SKILL.md) 与 [`docs/FINANCIAL_OPERATORS.md`](../../../docs/FINANCIAL_OPERATORS.md)。
 
 ## 6. 错误路径
 

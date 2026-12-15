@@ -38,7 +38,7 @@ GridTrading ─────── 策略开发、回测、交易信号、账本�
 
 Financial Operators 是 Market Facts 与 Research & Applications 之间的公共计算层。算子接收调用方明确声明的价格序列和参数，返回带算法版本、计算状态、数据质量状态及实际窗口信息的派生结果；不拥有行情来源、资产身份或研究应用的业务规则。
 
-正式架构与准入规则见 [FINANCIAL_OPERATORS.md](FINANCIAL_OPERATORS.md)，当前算子清单见 [`src/common/indicators/registry.yaml`](../src/common/indicators/registry.yaml)。HPR V1.4.1 是首个正式算子，公开 API 为 `calculate()` 和 `scan()`；ETF Risk Profile V1.2（算法 `1.2.0`）是第二个正式算子，对单只 ETF 自身复权收盘价计算 MDD、TUW、最长回撤持续时间、DDR 与固定 40 个交易日滚动持有亏损率（HPLR-40D），按 ETF 代码查询的适配入口为 `src/research/etf_risk_calculator.py`。MA、RPS、Portfolio Risk 仍是候选，未迁移。
+正式架构与准入规则见 [FINANCIAL_OPERATORS.md](FINANCIAL_OPERATORS.md)，当前算子清单见 [`src/common/indicators/registry.yaml`](../src/common/indicators/registry.yaml)。HPR V1.4.1 是首个正式算子，公开 API 为 `calculate()` 和 `scan()`；ETF Risk Profile V1.3（算法 `1.3.0`）是第二个正式算子，对单只 ETF 自身复权收盘价计算四项核心风险：MDD 幅度、DDR 频率、最长回撤持续时间（Longest Drawdown Duration / LDD）与固定 40 个交易日滚动持有亏损率（HPLR-40D）；原 R02 TUW 已移出核心指标，按 ETF 代码查询的适配入口为 `src/research/etf_risk_calculator.py`。MA、RPS、Portfolio Risk 仍是候选，未迁移。
 
 依赖方向为业务输入适配层 → Market Facts 只读资产 / Financial Operators → Research 展示与分析。`src/common/indicators/` 不依赖业务研究、探索脚本、Agent Skill 或供应商 SDK。跨项目接入必须先把事实序列显式适配到算子输入契约，禁止价格口径的隐式推断。
 
@@ -67,11 +67,15 @@ MA200 是研究指标。SMA200 趋势交易策略属于策略应用，可以消�
 
 AKsignal 通过版本化数据契约交付标准化行情和约定的指标产物，并提供 Manifest、版本和质量状态。交付应注明交易日、来源、价格口径和快照信息，以便下游复现策略输入。双方只通过公开的数据契约集成，不直接依赖对方内部代码或目录，不重复建设同类行情资产。
 
-### ETF 公司行为与自主复权
+### ETF 公司行为、复权资产与生命周期管理
 
-ETF Corporate Action Store 独立保存管理人或交易所披露的公司行为、证据摘要和有效覆盖窗口。自主复权引擎读取该事实资产、原始未复权日线、交易日历和指定锚点，生成版本化研究候选序列。外部供应商的复权序列用于验收对照。公司行为存在、区间内无行为、历史证据不完整分别记录，价格缺口和公告冲突留在质量记录中。V0.1 处于 [研究验证](validation/ETF_CORPORATE_ACTION_STORE_V0.1.md) 阶段，正式日常入口继续使用现有来源契约。
+`src/market_facts/etf_adjusted/` 是 ETF 复权行情公共数据资产及生命周期管理的唯一归属：只读读取、身份解析、腾讯/CNINFO/SSE/PDF 采集、公司行为条款与年度报告核验、自主仿射复权、覆盖检查与按需生产、隔离候选验收均在此维护。旧 `etf_adjusted.py` 已转为包并通过 `__init__.py` 保持既有只读 API 兼容；原 `src/research/etf_full_history/` 已移除。历史 V0.1 公司行为审计保留在 [研究验证](validation/ETF_CORPORATE_ACTION_STORE_V0.1.md)，其核心算法只导入新包，不再保留第二套实现。
 
-消费端通过 `src.market_facts.etf_adjusted` 的只读接口读取版本化候选与质量事实。观察池均线看板复用 P3.3-A 候选资产，不在展示层另造复权计算；缺少目标日候选时 fail closed，现价仍以未复权收盘为准并校验其与复权锚点一致。 观察池每日更新通过 `make watchlist-daily` 生成并校验独立不可变发布，行情、指标、证据和看板由观察池 `latest` 一次切换。20:30 调度及条件补跑与统一市场日报独立。
+依赖方向为 `scripts/validation/*`、`src/research/*` → `src/market_facts/etf_adjusted/`；Market Facts 与 Financial Operators 独立，资产生产不依赖 Risk Profile 或 HPR，研究应用自行读取已验收资产并组合算子。整个 `src/` 禁止反向依赖 `scripts.validation/`。公共入口包括只读读取器、`run_backfill / scan_history_code`、只读 `check_coverage` 与显式按需生产 `ensure_coverage`；研究应用声明所需代码与日期窗口，资产层判断初始化/补全/更新/修复，只写隔离候选，不隐式发布。详见 [ETF 复权行情资产与生命周期管理](ETF_ADJUSTED_ASSET_LIFECYCLE.md)。
+
+消费端通过 `src.market_facts.etf_adjusted` 的只读接口读取版本化候选与质量事实。观察池均线看板复用已验收资产，不在展示层另造复权计算；缺少目标日候选时 fail closed，现价仍以未复权收盘为准并校验其与复权锚点一致。观察池每日更新通过 `make watchlist-daily` 生成并校验独立不可变发布，行情、指标、证据和看板由观察池 `latest` 一次切换；20:30 调度及条件补跑与统一市场日报独立。
+
+**发布所有权**：Data Publishing（数据资产不可变版本、发布回执与正式 `latest` 指针）归 `src/market_facts/etf_adjusted/`；Product Publishing（指标、HPR、Risk Profile、看板、日报）归上层研究/观察应用，必须绑定数据 Manifest 摘要且不得修改数据资产。当前观察池发布代码在 `src/research/etf_watchlist_daily.py` 过渡保留，后续分阶段迁移其 Data Publishing 部分；本轮正式 `latest` 保持不变。契约见 [ETF Adjusted Publishing Contract](ETF_ADJUSTED_PUBLISHING_CONTRACT.md)。
 
 ## 研究分工
 

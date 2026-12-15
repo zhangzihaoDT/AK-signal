@@ -37,7 +37,7 @@ AKsignal **不新增或维护独立交易策略运行体系**，不生成交易�
 
 AKsignal 在公共行情事实之上建立 **Financial Operators V1.0.0**：面向多个研究项目复用的确定性计算层。Market Facts 负责数据来源、身份、价格口径和质量；算子消费明确契约并计算派生指标；Research & Applications 负责项目专属适配、分析与展示。算子不采集行情、不静默转换口径，也不生成交易动作。
 
-首个正式算子为 HPR V1.4.1（历史价格区间赔率），公开 API 位于 `src/common/indicators/hpr.py`；第二个正式算子为 ETF Risk Profile V1.2（单只 ETF 历史风险画像，算法 `1.2.0`，HPLR 固定 40 个交易日），公开 API 位于 `src/common/indicators/risk_profile.py`，按 ETF 代码查询的计算器入口位于 `src/research/etf_risk_calculator.py` 与 `.agents/skills/etf-risk-calculator/`。算子目录与登记表见 [`src/common/indicators/README.md`](src/common/indicators/README.md) 和 [`registry.yaml`](src/common/indicators/registry.yaml)。架构、准入、依赖与版本规则见 [Financial Operators 架构定义](docs/FINANCIAL_OPERATORS.md)。MA、RPS 与 Portfolio Risk 目前仅列为候选，未迁移为公共 API。
+首个正式算子为 HPR V1.4.1（历史价格区间赔率），公开 API 位于 `src/common/indicators/hpr.py`；第二个正式算子为 ETF Risk Profile V1.3（单只 ETF 四项核心风险画像：幅度、频率、时间、持有亏损频率，算法 `1.3.0`，HPLR 固定 40 个交易日），公开 API 位于 `src/common/indicators/risk_profile.py`，按 ETF 代码查询的计算器入口位于 `src/research/etf_risk_calculator.py` 与 `.agents/skills/etf-risk-calculator/`。算子目录与登记表见 [`src/common/indicators/README.md`](src/common/indicators/README.md) 和 [`registry.yaml`](src/common/indicators/registry.yaml)。架构、准入、依赖与版本规则见 [Financial Operators 架构定义](docs/FINANCIAL_OPERATORS.md)。MA、RPS 与 Portfolio Risk 目前仅列为候选，未迁移为公共 API。
 
 ## 日常运行与报告
 

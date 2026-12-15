@@ -60,11 +60,17 @@ def test_risk_profile_is_registered_with_its_public_contract():
     assert risk["status"] == "stable"
     assert risk["module"] == "src.common.indicators.risk_profile"
     assert risk["public_api"] == ["calculate", "scan"]
-    assert risk["algorithm_version"] == "1.2.0"
+    assert risk["algorithm_version"] == "1.3.0"
     assert risk["input_contract"]["version"] == "2.0.0"
-    assert risk["output_contract"]["version"] == "1.0.0"
+    assert risk["output_contract"]["version"] == "2.0.0"
     assert risk["input_contract"]["fixed_parameters"]["hplr_horizon_trading_days"] == 40
     assert "holding_days" not in risk["input_contract"]["defaults"]
     assert risk["input_contract"]["defaults"]["lookback_years"] is None
+    assert risk["output_contract"]["core_metrics"] == [
+        {"id": "R01", "field": "max_drawdown", "dimension": "magnitude"},
+        {"id": "R04", "field": "down_day_ratio", "dimension": "frequency"},
+        {"id": "R03", "field": "longest_drawdown_duration_trading_days", "dimension": "duration"},
+        {"id": "R05", "field": "rolling_holding_loss_ratio", "dimension": "loss_frequency"},
+    ]
     assert risk["test_location"] == "tests/common/test_risk_profile.py"
     assert risk["cli_wrapper"] == ".agents/skills/etf-risk-profile/scripts/calculate.py"

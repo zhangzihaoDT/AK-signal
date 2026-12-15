@@ -162,9 +162,15 @@ def test_calculate_etf_from_latest_asset_returns_profile_metrics(tmp_path):
     assert result["effective_window_end"] == "2026-01-16"
     assert result["n_observations"] == 10
     assert result["metrics"]["max_drawdown"] == pytest.approx(1 / 3)
-    assert result["metrics"]["time_under_water_ratio"] == 0.5
     assert result["metrics"]["longest_drawdown_duration_trading_days"] == 3
     assert result["metrics"]["down_day_ratio"] == pytest.approx(4 / 9)
+    assert "time_under_water_ratio" not in result["metrics"]
+    assert list(result["metrics"]) == [
+        "max_drawdown",
+        "down_day_ratio",
+        "longest_drawdown_duration_trading_days",
+        "rolling_holding_loss_ratio",
+    ]
     assert result["metrics"]["rolling_holding_loss_ratio"] is None
     assert "rolling_holding_loss_ratio" in result["undefined_metrics"]
     assert result["details"]["holding_window_count"] == 0
@@ -172,7 +178,7 @@ def test_calculate_etf_from_latest_asset_returns_profile_metrics(tmp_path):
     assert result["data_quality_status"] == "FULL"
     provenance = result["asset_provenance"]
     assert provenance["calculator"] == "ETF Risk Calculator"
-    assert provenance["calculator_version"] == "1.2.0"
+    assert provenance["calculator_version"] == "1.3.0"
     assert provenance["asset_release_version"] == "20260116-fixture"
     assert provenance["asset_release_status"] == "ACCEPTED"
     assert provenance["etf_name"] == "合成ETF"
@@ -276,8 +282,8 @@ def test_cli_accepts_code_and_returns_json(tmp_path):
         check=True,
     )
     result = json.loads(output.read_text(encoding="utf-8"))
-    assert result["profile_version"] == "ETF Risk Profile V1.2"
-    assert result["algorithm_version"] == "1.2.0"
+    assert result["profile_version"] == "ETF Risk Profile V1.3"
+    assert result["algorithm_version"] == "1.3.0"
     assert result["holding_period_trading_days"] == 40
     assert result["metrics"]["max_drawdown"] == pytest.approx(1 / 3)
 

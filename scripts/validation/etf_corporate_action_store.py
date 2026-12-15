@@ -15,7 +15,8 @@ from urllib.parse import urljoin
 
 import requests
 
-from scripts.validation import etf_adjustment_engine as engine
+from src.market_facts.etf_adjusted import Action, TICK, adjust_affine, compare, decimal_value
+from scripts.validation import etf_adjustment_engine as legacy
 from scripts.validation.validate_tencent_adjustment import OUT as SEMANTICS, V1
 from scripts.validation.validate_tencent_etf import BACKFILL, PILOT, closes, digest, read_json, verify, write_json
 from src.market_facts.etf_adjusted_build import write_csv
@@ -173,7 +174,7 @@ def collect(out, mode):
                         break
             return
         if mode == "indexed":
-            legacy = engine.OUT / "evidence" / "approved_ledger.json"
+            legacy = legacy.OUT / "evidence" / "approved_ledger.json"
             reused = read_json(legacy)
             for symbol, scope in pilot.items():
                 if symbol in reused:
@@ -378,14 +379,14 @@ def event_from_notice(directory, transport, symbol, hit):
 
 
 def previous_facts():
-    path = engine.OUT / "evidence" / "approved_ledger.json"
+    path = legacy.OUT / "evidence" / "approved_ledger.json"
     archive = read_json(path)
-    evidence = engine.OUT / "evidence"
-    old_receipt = read_json(engine.OUT / "receipt.json")
+    evidence = legacy.OUT / "evidence"
+    old_receipt = read_json(legacy.OUT / "receipt.json")
     verify(path, old_receipt["official_ledger_sha256"])
     facts = defaultdict(list)
     for symbol, index in archive.items():
-        engine.check_ledger(evidence, symbol, index, index["start"], index["end"])
+        legacy.check_ledger(evidence, symbol, index, index["start"], index["end"])
         for row in index["events"]:
             facts[symbol].append({
                 "symbol": symbol, "kind": "cash",
@@ -534,17 +535,17 @@ def assemble(out):
 
 
 def rows_for_close(values):
-    return {day: engine.decimal_value(row[0]) for day, row in values.items()}
+    return {day: decimal_value(row[0]) for day, row in values.items()}
 
 
 def case_report(out, symbol, scope, raw, actions, spec, references, calculate, *, joint=None):
     target = scope["end"]
-    values = engine.adjust_affine(raw, actions, target, same_day_order=joint)
+    values = adjust_affine(raw, actions, target, same_day_order=joint)
     evaluated = rows_for_close(values)
     path = out / f"{symbol}.csv"
     write_csv(path, [("trade_date", "raw_close", "close", "scale_exact", "offset_exact", "quoted_close"),
                      *((day, raw[day], evaluated[day], str(values[day][1]), str(values[day][2]),
-                        evaluated[day].quantize(engine.TICK, rounding=ROUND_HALF_UP)) for day in sorted(evaluated))])
+                        evaluated[day].quantize(TICK, rounding=ROUND_HALF_UP)) for day in sorted(evaluated))])
     output = {"path": str(path), "sha256": digest(path)}
     calculate_spec = {**spec, "provider_symbol": symbol, "symbol": symbol,
                       "series_mode": "etf", "price_basis": "adjusted_etf_close",
@@ -565,8 +566,8 @@ def case_report(out, symbol, scope, raw, actions, spec, references, calculate, *
     }
     for provider, reference in references.items():
         report["comparisons"][provider] = {
-            "price": engine.compare(evaluated, reference, target),
-            "hpr": engine.hpr_comparison(out, calculate_spec, target, evaluated,
+            "price": compare(evaluated, reference, target),
+            "hpr": legacy.hpr_comparison(out, calculate_spec, target, evaluated,
                                          reference, calculate, provider),
         }
     return report, evaluated
@@ -586,7 +587,7 @@ def replay(out, profiles, facts, pilot):
     previous = dict(zip(sessions[1:], sessions))
     v1 = transport_at(V1)
     raw_transport = transport_at(SEMANTICS)
-    hpr = engine.load_hpr()
+    hpr = legacy.load_hpr()
     folder = out / "adjusted_pilot"
     folder.mkdir(exist_ok=True)
     reports = []
@@ -598,12 +599,12 @@ def replay(out, profiles, facts, pilot):
             continue
         start, end = scope["start"], scope["end"]
         try:
-            raw, raw_sources = engine.read_tencent(SEMANTICS, raw_transport, symbol, "raw", "day", start, end)
+            raw, raw_sources = legacy.read_tencent(SEMANTICS, raw_transport, symbol, "raw", "day", start, end)
             events = []
             for event in related[symbol]:
                 effective = event["effective_date"]
                 if start < effective <= end:
-                    events.append(engine.Action(effective, previous[effective], event["kind"],
+                    events.append(Action(effective, previous[effective], event["kind"],
                                                 Decimal(event["cash_per_share"] or event["new_to_old_ratio"])))
             if not raw.keys() <= {day for day in sessions if start <= day <= end}:
                 raise ValueError("unexpected_raw_session")
@@ -613,7 +614,7 @@ def replay(out, profiles, facts, pilot):
                 verify(ref_path, specs[symbol]["prices_sha256"])
                 lb = {day: value for day, value in closes(ref_path, "trade_date").items()
                       if start <= day <= end}
-            qfq, qfq_sources = engine.read_tencent(V1, v1, symbol, "", "qfqday", start, end)
+            qfq, qfq_sources = legacy.read_tencent(V1, v1, symbol, "", "qfqday", start, end)
             calendar_base, manifest = ((PILOT, reference_manifest) if end == reference_manifest["as_of"]
                                        else (BACKFILL, backfill_manifest))
             calendar_spec = manifest["instruments"][0]
@@ -655,9 +656,9 @@ def mixed_check(out):
         raise ValueError("joint event terms differ from archived issuer notices")
     symbol = "159922.SZ"
     scope = {"start": "2024-11-29", "end": "2026-11-30"}
-    actions = [engine.Action("2024-12-02", "2024-11-29", "split", Decimal("2.5")),
-               engine.Action("2024-12-02", "2024-11-29", "cash", Decimal(joint_terms[1])),
-               engine.Action("2025-12-08", "2025-12-05", "cash", Decimal(cash_only[1]))]
+    actions = [Action("2024-12-02", "2024-11-29", "split", Decimal("2.5")),
+               Action("2024-12-02", "2024-11-29", "cash", Decimal(joint_terms[1])),
+               Action("2025-12-08", "2025-12-05", "cash", Decimal(cash_only[1]))]
     terms = [(actions[0], docs[1]), (actions[1], docs[0]), (actions[2], docs[2])]
     facts = []
     for action, doc in terms:
@@ -670,9 +671,9 @@ def mixed_check(out):
                       "joint_order": ["split", "cash"] if action.effective == "2024-12-02" else None,
                       "cash_unit": "post_split_share" if action.effective == "2024-12-02" and action.kind == "cash" else None})
     raw_dir = folder / "prices"
-    raw, raw_sources = engine.read_tencent(raw_dir, transport_at(raw_dir), symbol, "raw", "day",
+    raw, raw_sources = legacy.read_tencent(raw_dir, transport_at(raw_dir), symbol, "raw", "day",
                                            scope["start"], scope["end"])
-    explicit, qfq_sources = engine.read_tencent(V1, transport_at(V1), symbol, "", "qfqday",
+    explicit, qfq_sources = legacy.read_tencent(V1, transport_at(V1), symbol, "", "qfqday",
                                                 scope["start"], scope["end"])
     spec = next(row for row in read_json(PILOT / "manifest.json")["instruments"]
                 if row["provider_symbol"] == symbol)
@@ -680,9 +681,9 @@ def mixed_check(out):
     verify(ref_path, spec["prices_sha256"])
     lb = closes(ref_path, "trade_date")
     report, good = case_report(folder, symbol, scope, raw, actions, spec,
-                               {"longbridge": lb, "tencent_explicit": explicit}, engine.load_hpr(),
+                               {"longbridge": lb, "tencent_explicit": explicit}, legacy.load_hpr(),
                                joint={"2024-12-02": ("split", "cash")})
-    wrong = rows_for_close(engine.adjust_affine(raw, actions, scope["end"],
+    wrong = rows_for_close(adjust_affine(raw, actions, scope["end"],
                                                same_day_order={"2024-12-02": ("cash", "split")}))
     pre = "2024-11-29"
     report.update(raw_sources=raw_sources, tencent_reference_sources=qfq_sources,
@@ -721,8 +722,8 @@ def run(out):
     for fact in facts:
         profile = profiles[fact["symbol"]]
         start, end = profile["coverage_start"], profile["coverage_end"]
-        if fact["symbol"] in engine.SPLIT_WINDOWS:
-            start, end = engine.SPLIT_WINDOWS[fact["symbol"]]
+        if fact["symbol"] in legacy.SPLIT_WINDOWS:
+            start, end = legacy.SPLIT_WINDOWS[fact["symbol"]]
         fact.update(coverage_start=start, coverage_end=end, history_complete=profile["history_complete"])
         fact["evidence_summary"] = (
             f"{fact['effective_date']} 每份现金 {fact['cash_per_share']} CNY"

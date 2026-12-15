@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import time
 from time import monotonic
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -20,9 +21,18 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 
-from scripts.validation import etf_watchlist_price_store as store
-from scripts.validation.etf_watchlist_evidence import (
-    DisclosureArchive, checked_archive, suspension_fact, suspension_status,
+from src.market_facts import etf_adjusted as store
+from src.market_facts.etf_adjusted import (
+    DisclosureArchive,
+    checked_archive,
+    suspension_fact,
+    suspension_status,
+)
+from src.research.etf_watchlist_archive import (
+    WATCHLIST_ARCHIVE,
+    load_suspension_evidence,
+    load_watchlist,
+    verify_action_evidence,
 )
 from src.common.batch_release import atomic_json, fingerprint, now
 from src.common.indicators.hpr import ENGINE_VERSION as HPR_ENGINE_VERSION
@@ -42,7 +52,7 @@ from src.research.etf_watchlist_hpr import (
 
 ROOT = store.ROOT
 BASE_DATE = date(2026, 11, 27)
-BASE_MANIFEST = store.CANDIDATE / "manifest.json"
+BASE_MANIFEST = ROOT / "data/sources/etf_adjusted/v1.1/watchlist/20261127-750k/p33a-watchlist-750k/manifest.json"
 BASE_SHA256 = "e91482afc930115d968095209696cef743c74a7b6d91f6d4d74557dd93903e5d"
 BASE_AUDIT = ROOT / "data/audits/etf_volume_watch_750k/20261127"
 COHORT = ROOT / "config/etf_volume_750k_lots_20261120.csv"
@@ -291,6 +301,15 @@ def validate_release(path):
     if set(series) != expected_symbols:
         raise ValueError("release does not contain the frozen 750k cohort")
     return receipt
+
+
+def _manifest_without_implementation_digest(manifest):
+    value = json.loads(json.dumps(manifest))
+    engine = value.get("adjustment_engine") or {}
+    digest = engine.pop("implementation_sha256", None)
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("adjustment engine implementation digest missing")
+    return value
 
 
 def verify_source_captures(state, path, receipt):
@@ -560,7 +579,7 @@ def fetch_sina(out, code, target, transport, interval):
         except (requests.Timeout, requests.ConnectionError):
             if attempt:
                 raise
-            store.time.sleep(max(1, interval))
+            time.sleep(max(1, interval))
             continue
         fetched = now()
         digest = sha256(response.content).hexdigest()
@@ -577,7 +596,7 @@ def fetch_sina(out, code, target, transport, interval):
         if response.status_code in {429, 500, 502, 503, 504}:
             if attempt:
                 raise SourceNotReady(f"{code}: temporary Sina HTTP {response.status_code}")
-            store.time.sleep(max(1, interval))
+            time.sleep(max(1, interval))
             continue
         response.raise_for_status()
         envelope = re.match(r'\s*(?:var\s+)?KLC_K(?:L|2)_([a-z0-9]+)\s*=\s*"([^"]*)"', response.text)
@@ -644,7 +663,7 @@ def collect_spot(out, codes, target, transport, interval):
             temporary = path.with_suffix(".tmp")
             frame.to_parquet(temporary, index=False)
             os.replace(temporary, path)
-            store.time.sleep(interval)
+            time.sleep(interval)
         if not receipt.exists():
             atomic_json(receipt, {"code": code, "trade_date": target, "sha256": fingerprint(path),
                                   "source": "sina:fund_etf_hist_sina",
@@ -755,19 +774,19 @@ def bootstrap(state, calendar):
             return path
     checked_archive(BASE_MANIFEST.parent, BASE_MANIFEST.name, BASE_SHA256)
     manifest, series = read_watchlist_adjusted_batch(BASE_MANIFEST, BASE_DATE)
-    frozen = store.load_watchlist(store.OUT)
-    events, coverage, indexes, dispositions = store.verify_action_evidence(
-        store.OUT, frozen, str(BASE_DATE))
-    prices = store.read_json(store.OUT / "prices/transport.json")
+    frozen = load_watchlist(WATCHLIST_ARCHIVE)
+    events, coverage, indexes, dispositions = verify_action_evidence(
+        WATCHLIST_ARCHIVE, frozen, str(BASE_DATE))
+    prices = store.read_json(WATCHLIST_ARCHIVE / "prices/transport.json")
     for row in frozen["records"]:
         symbol = row["provider_symbol"]
-        raw, _ = store.read_tencent_capture(store.OUT, prices, symbol, "raw",
+        raw, _ = store.read_tencent_capture(WATCHLIST_ARCHIVE, prices, symbol, "raw",
                                           frozen["window_start"], str(BASE_DATE))
         served = {str(bar["trade_date"]): bar["raw_close"] for bar in series[row["code"]]["prices"]}
         if raw != served:
             raise ValueError(f"{symbol}: bootstrap raw prices differ from approved asset")
-    frozen_suspensions = store.load_suspension_evidence(
-        store.OUT, indexes, prices, frozen["window_start"], str(BASE_DATE))
+    frozen_suspensions = load_suspension_evidence(
+        WATCHLIST_ARCHIVE, indexes, prices, frozen["window_start"], str(BASE_DATE))
     history = {
         "events": events,
         "suspensions": {symbol: {item["suspension_date"]: item for item in facts}
@@ -882,14 +901,14 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
         atomic_json(saved_calendar, store.read_json(CALENDAR))
     if SessionCalendar.load(saved_calendar).digest != calendar.digest:
         raise ValueError("capture calendar snapshot mismatch")
-    records = store.load_watchlist(store.OUT)["records"]
+    records = load_watchlist(WATCHLIST_ARCHIVE)["records"]
     base = store.read_json(checked_archive(BASE_MANIFEST.parent, BASE_MANIFEST.name, BASE_SHA256))
     audit = base["evidence_audit"]
     base_audit = store.read_json(checked_archive(BASE_MANIFEST.parent, audit["file"], audit["sha256"]))
     base_indexes = {}
     for row in records:
         symbol = row["provider_symbol"]
-        index = checked_archive(store.OUT, f"actions/indexes/{symbol}.json",
+        index = checked_archive(WATCHLIST_ARCHIVE, f"actions/indexes/{symbol}.json",
                                 base_audit["indexes"][symbol])
         base_indexes[symbol] = store.read_json(index)
     spot = state / getattr(args, "spot_capture", None) if getattr(args, "spot_capture", None) else capture_root / "sina"
@@ -979,11 +998,33 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
             verified = validate_release(expected_replay)
             hashes = digest_entries(stage)
             for name, sha in verified["files"].items():
-                if name.startswith("asset/prices/") or name in {
+                if not (name.startswith("asset/prices/") or name in {
                     "metrics.csv", "hpr.json", "hpr_7d.json",
-                }:
-                    if hashes.get(name) != sha:
-                        raise ValueError(f"offline replay differs: {name}")
+                }):
+                    continue
+                if hashes.get(name) == sha:
+                    continue
+                # Engine relocation changes the provenance implementation digest
+                # and therefore the manifest/HPR binding digest. Business outputs
+                # must still match exactly and the manifest may differ only there.
+                if name != "hpr_7d.json":
+                    raise ValueError(f"offline replay differs: {name}")
+                staged_hpr = store.read_json(stage / name)
+                expected_hpr = store.read_json(expected_replay / name)
+                staged_manifest_sha = hashes.get("asset/manifest.json")
+                expected_manifest_sha = verified["files"].get("asset/manifest.json")
+                if (staged_hpr.pop("adjusted_manifest_sha256", None) != staged_manifest_sha
+                        or expected_hpr.pop("adjusted_manifest_sha256", None) != expected_manifest_sha
+                        or staged_hpr != expected_hpr):
+                    raise ValueError(f"offline replay differs: {name}")
+                staged_manifest = _manifest_without_implementation_digest(
+                    store.read_json(stage / "asset/manifest.json")
+                )
+                expected_manifest = _manifest_without_implementation_digest(
+                    store.read_json(expected_replay / "asset/manifest.json")
+                )
+                if staged_manifest != expected_manifest:
+                    raise ValueError("offline replay differs: asset/manifest.json")
         return finish_version(
             state, stage, target, parent.name, context=context,
             captures=out.relative_to(state).as_posix(),

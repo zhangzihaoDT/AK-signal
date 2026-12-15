@@ -7,8 +7,8 @@ from scripts.exploration import etf_risk_calculator_report as report
 def _fake_result(code, name, lookback_years):
     return {
         "symbol": code,
-        "profile_version": "ETF Risk Profile V1.2",
-        "algorithm_version": "1.2.0",
+        "profile_version": "ETF Risk Profile V1.3",
+        "algorithm_version": "1.3.0",
         "as_of": "2026-12-14",
         "price_basis": "adjusted_etf_close",
         "adjustment_method": "qfq",
@@ -27,9 +27,8 @@ def _fake_result(code, name, lookback_years):
         "holding_period_trading_days": 40,
         "metrics": {
             "max_drawdown": {1: 0.1, 2: 0.2, None: 0.3}[lookback_years],
-            "time_under_water_ratio": 0.5,
-            "longest_drawdown_duration_trading_days": 10,
             "down_day_ratio": 0.45,
+            "longest_drawdown_duration_trading_days": 10,
             "rolling_holding_loss_ratio": 0.2,
         },
         "details": {
@@ -40,14 +39,13 @@ def _fake_result(code, name, lookback_years):
             "longest_drawdown_recovery_date": None,
             "longest_drawdown_duration_calendar_days": 20,
             "longest_drawdown_ongoing": True,
-            "underwater_observations": 242,
             "return_observations": 483,
             "down_observations": 217,
             "holding_window_count": 424,
             "loss_window_count": 85,
         },
         "asset_provenance": {
-            "calculator_version": "1.2.0",
+            "calculator_version": "1.3.0",
             "asset_trade_date": "2026-12-14",
             "asset_release_version": "20261214-fixture",
             "asset_manifest_sha256": "a" * 64,
@@ -86,8 +84,8 @@ def test_build_payload_with_three_windows_and_render_page(tmp_path, monkeypatch)
     assert [window["lookbackYears"] for window in payload["windows"]] == [1, 2, None]
     assert payload["defaultWindow"] == "2y"
     assert payload["hplrHorizonDays"] == 40
-    assert payload["profileVersion"] == "ETF Risk Profile V1.2"
-    assert payload["operatorVersion"] == "1.2.0"
+    assert payload["profileVersion"] == "ETF Risk Profile V1.3"
+    assert payload["operatorVersion"] == "1.3.0"
     assert payload["asOf"] == "2026-12-14"
     assert [call[1]["lookback_years"] for call in seen] == [1, 2, None]
     for window in payload["windows"]:
@@ -101,9 +99,14 @@ def test_build_payload_with_three_windows_and_render_page(tmp_path, monkeypatch)
     assert "<title>ETF 风险计算器 · 2026-12-14</title>" in html
     assert "<\\/script>" in html
     assert "510300" in html and "588000" in html
-    assert "ETF Risk Profile V1.2" in html
+    assert "ETF Risk Profile V1.3" in html
     assert "HPLR-40D" in html
     assert "HPLR-60D" not in html
+    assert "Longest Drawdown Duration" in html
+    assert "LDD" in html
+    assert "MDD Duration" not in html
+    assert "回撤时间占比" not in html
+    assert "时间占比" not in html
     assert "holdingDays" not in html
     assert "近1年" in html and "近2年" in html and "全部可用历史" in html
     assert "上市以来" not in html

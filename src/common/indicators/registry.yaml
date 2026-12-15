@@ -77,8 +77,8 @@ operators:
     public_api:
       - calculate
       - scan
-    scope: Historical single-ETF risk profile from its own adjusted-close series; describes max drawdown, underwater time, longest drawdown duration, down-day frequency, and rolling 40-trading-day holding-period loss frequency (HPLR-40D). Not a forecast, probability estimate, or trading rule.
-    mathematical_definition: "R01 MDD=max_t(M_t-P_t)/M_t; R02 TUW=count(P_t<M_t)/n; R03 longest peak-to-recovery trading-day span; R04 DDR=count(P_t<P_{t-1})/(n-1); R05 HPLR-40D=count(P_{t+40}<P_t)/(n-40)"
+    scope: Historical single-ETF risk profile from its own adjusted-close series; four core risks across magnitude (MDD), frequency (DDR), duration (longest drawdown), and loss frequency (HPLR-40D). TUW is excluded from the core system. Not a forecast, probability estimate, or trading rule.
+    mathematical_definition: "R01 MDD=max_t(M_t-P_t)/M_t; R04 DDR=count(P_t<P_{t-1})/(n-1); R03 longest peak-to-recovery trading-day span; R05 HPLR-40D=count(P_{t+40}<P_t)/(n-40)"
     input_contract:
       id: risk-profile-input
       version: 2.0.0
@@ -106,7 +106,7 @@ operators:
           - adjustment_method
     output_contract:
       id: risk-profile-result
-      version: 1.0.0
+      version: 2.0.0
       fields:
         - algorithm_version
         - profile_version
@@ -121,11 +121,24 @@ operators:
         - details
         - undefined_metrics
         - warnings
+      core_metrics:
+        - id: R01
+          field: max_drawdown
+          dimension: magnitude
+        - id: R04
+          field: down_day_ratio
+          dimension: frequency
+        - id: R03
+          field: longest_drawdown_duration_trading_days
+          dimension: duration
+        - id: R05
+          field: rolling_holding_loss_ratio
+          dimension: loss_frequency
     supported_series:
       etf:
         price_basis:
           - adjusted_etf_close
-    algorithm_version: 1.2.0
+    algorithm_version: 1.3.0
     quality_rules:
       - require_positive_finite_prices
       - require_adjusted_etf_close_only

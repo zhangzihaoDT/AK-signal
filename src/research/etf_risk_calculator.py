@@ -15,7 +15,7 @@ from pathlib import Path
 from src.common.indicators import risk_profile as risk_operator
 from src.market_facts.etf_adjusted import read_watchlist_adjusted_batch
 
-CALCULATOR_VERSION = "1.2.0"
+CALCULATOR_VERSION = "1.3.0"
 DEFAULT_LOOKBACK_YEARS = 2
 WATCHLIST_STATE = Path("data/sources/etf_adjusted/v1.1/watchlist_daily_750k")
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -216,7 +216,7 @@ def calculate_etf(
     lookback_years=DEFAULT_LOOKBACK_YEARS,
     asset_manifest=None,
 ):
-    """Return ETF Risk Profile V1.2 metrics for one six-digit ETF code."""
+    """Return ETF Risk Profile V1.3 metrics for one six-digit ETF code."""
     return calculate_etfs(
         [code],
         root=root,
