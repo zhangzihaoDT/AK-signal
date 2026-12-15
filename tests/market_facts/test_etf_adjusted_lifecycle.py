@@ -111,10 +111,55 @@ def _root_with_latest_asset(tmp_path: Path) -> Path:
         tmp_path / "data/sources/etf_adjusted/v1.1/watchlist_daily_750k"
     )
     version = state / "versions" / "20261214-test"
-    _write_asset(version / "asset", source_start="2026-12-02",
-                 dates=["2026-12-02", "2026-12-14"])
+    manifest_path = _write_asset(
+        version / "asset", source_start="2026-12-02",
+        dates=["2026-12-02", "2026-12-14"],
+    )
+    (version / "release.json").write_text(json.dumps({
+        "status": "ACCEPTED",
+        "trade_date": TARGET,
+        "files": {"asset/manifest.json": _sha(manifest_path)},
+    }), encoding="utf-8")
     (state / "latest").symlink_to(Path("versions") / version.name)
     return tmp_path
+
+
+def _write_candidate_receipt(root: Path, candidate: Path):
+    manifest_path = candidate / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    spec = manifest["instruments"][0]
+    evidence = manifest["evidence_audit"]
+    receipt = {
+        "status": "ACCEPTED",
+        "code": spec["symbol"],
+        "symbol": spec["provider_symbol"],
+        "source_window_start": spec["source_window_start"],
+        "source_window_end": spec["source_window_end"],
+        "price_basis": spec["price_basis"],
+        "adjustment_method": spec["adjustment_method"],
+        "corporate_action_status": spec["corporate_action_status"],
+        "price_rows": spec["trade_days"],
+        "first_trade_date": spec["first_trade_date"],
+        "last_trade_date": spec["last_trade_date"],
+        "full_history_status": "COMPLETE",
+        "corporate_action_history_coverage": "PASS",
+        "unexplained_missing_sessions": 0,
+        "unexplained_adjustment_differences": 0,
+        "candidate": {
+            "directory": str(candidate.relative_to(root)),
+            "manifest": str(manifest_path.relative_to(root)),
+            "manifest_sha256": _sha(manifest_path),
+            "prices_sha256": spec["prices_sha256"],
+            "evidence_audit_sha256": evidence["sha256"],
+        },
+        "latest_untouched": {
+            "manifest_sha256": "c" * 64,
+            "manifest_sha256_after": "c" * 64,
+        },
+    }
+    (candidate / "acceptance_receipt.json").write_text(
+        json.dumps(receipt), encoding="utf-8"
+    )
 
 
 def _add_full_candidate(tmp_path: Path) -> Path:
@@ -123,6 +168,7 @@ def _add_full_candidate(tmp_path: Path) -> Path:
         "/20261214/510300"
     )
     _write_asset(candidate, source_start=LISTING, dates=SESSIONS)
+    _write_candidate_receipt(tmp_path, candidate)
     return candidate
 
 
@@ -188,6 +234,158 @@ def test_accepted_full_history_candidate_satisfies_declared_need(tmp_path):
     assert ensured["published"] is False
 
 
+@pytest.mark.parametrize(
+    "failure",
+    ["missing_receipt", "rejected_receipt", "incomplete_receipt",
+     "manifest_digest", "prices_digest", "evidence_digest", "stale_receipt"],
+)
+def test_candidate_admission_fails_closed_for_bad_or_stale_receipts(tmp_path, failure):
+    root = _root_with_latest_asset(tmp_path)
+    candidate = _add_full_candidate(root)
+    receipt_path = candidate / "acceptance_receipt.json"
+    if failure == "missing_receipt":
+        receipt_path.unlink()
+    else:
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        if failure == "rejected_receipt":
+            receipt["status"] = "REJECTED"
+        elif failure == "incomplete_receipt":
+            receipt["full_history_status"] = "INCOMPLETE"
+        elif failure == "manifest_digest":
+            receipt["candidate"]["manifest_sha256"] = "0" * 64
+        elif failure == "stale_receipt":
+            (candidate / "manifest.json").write_text(
+                (candidate / "manifest.json").read_text(encoding="utf-8") + "\n",
+                encoding="utf-8",
+            )
+        elif failure == "prices_digest":
+            receipt["candidate"]["prices_sha256"] = "0" * 64
+        elif failure == "evidence_digest":
+            receipt["candidate"]["evidence_audit_sha256"] = "0" * 64
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+
+    result = check_coverage("510300", root=root)
+    item = result["results"][0]
+    assert item["covered"] is False
+    assert item["status"] in {"INVALID", "INCOMPLETE"}
+    assert any(not row["valid"] for row in item["candidates"])
+
+
+def _rewrite_candidate_prices(candidate: Path, *, remove_day: str,
+                              with_suspension: bool = False):
+    manifest_path = candidate / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    spec = manifest["instruments"][0]
+    prices_path = candidate / spec["prices_csv"]
+    lines = prices_path.read_text(encoding="utf-8").splitlines()
+    rows = [line for line in lines[1:] if not line.startswith(remove_day + ",")]
+    prices_path.write_text("\n".join([lines[0], *rows]) + "\n", encoding="utf-8")
+    spec["prices_sha256"] = _sha(prices_path)
+    spec["trade_days"] = len(rows)
+    if with_suspension:
+        spec["quality_status"] = "ACCEPTED_OFFICIAL_SUSPENSION"
+        spec["missing_trade_dates"] = [remove_day]
+        spec["suspension_evidence"] = [{
+            "code": spec["symbol"],
+            "suspension_date": remove_day,
+            "scope": "FULL_SESSION",
+            "status": "OFFICIAL_FULL_DAY_SUSPENSION",
+            "document_sha256": "d" * 64,
+            "url": "https://example.invalid/suspension.pdf",
+        }]
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    receipt_path = candidate / "acceptance_receipt.json"
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    receipt["candidate"]["manifest_sha256"] = _sha(manifest_path)
+    receipt["candidate"]["prices_sha256"] = spec["prices_sha256"]
+    receipt["price_rows"] = spec["trade_days"]
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+
+
+def test_coverage_rejects_missing_price_inside_calendar_window(tmp_path):
+    root = _root_with_latest_asset(tmp_path)
+    candidate = _add_full_candidate(root)
+    _rewrite_candidate_prices(candidate, remove_day="2026-12-02")
+
+    result = check_coverage(
+        "510300", start=LISTING, end=TARGET, root=root
+    )
+    assert result["results"][0]["covered"] is False
+    assert any(
+        "unexplained missing trading sessions" in row.get("error", "")
+        for row in result["results"][0]["candidates"]
+    )
+
+
+def test_coverage_accepts_calendar_gap_with_bound_official_suspension_evidence(tmp_path):
+    root = _root_with_latest_asset(tmp_path)
+    candidate = _add_full_candidate(root)
+    _rewrite_candidate_prices(
+        candidate, remove_day="2026-12-02", with_suspension=True
+    )
+
+    result = check_coverage(
+        "510300", start=LISTING, end=TARGET, root=root
+    )
+    item = result["results"][0]
+    assert item["covered"] is True
+    assert item["source"]["suspended_sessions"] == 1
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [("2026-12-06", TARGET), ("2026-12-02", "2026-12-13")],
+)
+def test_coverage_accepts_non_trading_window_boundaries(tmp_path, start, end):
+    root = _root_with_latest_asset(tmp_path)
+    _add_full_candidate(root)
+
+    result = check_coverage("510300", start=start, end=end, root=root)
+    assert result["results"][0]["covered"] is True
+
+
+def test_coverage_rejects_calendar_that_does_not_span_requested_history(tmp_path):
+    root = _root_with_latest_asset(tmp_path)
+    candidate = _add_full_candidate(root)
+    manifest_path = candidate / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["calendar"]["start"] = "2026-12-02"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    receipt_path = candidate / "acceptance_receipt.json"
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    receipt["candidate"]["manifest_sha256"] = _sha(manifest_path)
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+
+    result = check_coverage(
+        "510300", start=LISTING, end=TARGET, root=root
+    )
+    assert result["results"][0]["covered"] is False
+    assert any(
+        "trading calendar does not cover" in row.get("error", "")
+        for row in result["results"][0]["candidates"]
+    )
+
+
+def test_published_latest_requires_accepted_release_and_manifest_digest(tmp_path):
+    root = _root_with_latest_asset(tmp_path)
+    release_path = (
+        root / "data/sources/etf_adjusted/v1.1/watchlist_daily_750k"
+        / "versions/20261214-test/release.json"
+    )
+    release = json.loads(release_path.read_text(encoding="utf-8"))
+    release["files"]["asset/manifest.json"] = "0" * 64
+    release_path.write_text(json.dumps(release), encoding="utf-8")
+
+    result = check_coverage(
+        "510300", start="2026-12-02", end=TARGET, root=root
+    )
+    assert result["results"][0]["covered"] is False
+    assert any(
+        "manifest digest mismatch" in row.get("error", "")
+        for row in result["results"][0]["candidates"]
+    )
+
+
 def test_ensure_coverage_produces_on_demand_without_publishing(tmp_path, monkeypatch):
     root = _root_with_latest_asset(tmp_path)
     latest_manifest = (
@@ -203,6 +401,7 @@ def test_ensure_coverage_produces_on_demand_without_publishing(tmp_path, monkeyp
             "/20261214/510300"
         )
         _write_asset(candidate, source_start=LISTING, dates=SESSIONS)
+        _write_candidate_receipt(root, candidate)
         return {"status": "ACCEPTED", "code": code, "published": False}
 
     monkeypatch.setattr(coverage, "run_backfill", fake_backfill)
@@ -225,16 +424,28 @@ def test_ensure_coverage_fails_closed_when_production_fails(tmp_path, monkeypatc
     )
     latest_before = _sha(latest_manifest)
 
-    def fail(*args, **kwargs):
+    candidate = (
+        root / "data/sources/etf_adjusted/v1.1/full_history_candidates"
+        / "20261214/510300"
+    )
+
+    def fail_after_manifest(code, **kwargs):
+        _write_asset(candidate, source_start=LISTING, dates=SESSIONS)
         raise ValueError("annual report verification failed")
 
-    monkeypatch.setattr(coverage, "run_backfill", fail)
+    monkeypatch.setattr(coverage, "run_backfill", fail_after_manifest)
     result = ensure_coverage("510300", root=root)
     assert result["status"] == "FAILED"
     assert result["published"] is False
     assert result["results"][0]["status"] == "FAILED"
     assert "annual report verification failed" in result["results"][0]["error"]
     assert _sha(latest_manifest) == latest_before
+    after = check_coverage("510300", start=LISTING, end=TARGET, root=root)
+    assert after["results"][0]["covered"] is False
+    assert any(
+        "acceptance receipt missing" in row.get("error", "")
+        for row in after["results"][0]["candidates"]
+    )
 
 
 def test_check_coverage_unknown_symbol_is_unavailable(tmp_path):

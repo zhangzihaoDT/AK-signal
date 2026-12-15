@@ -74,6 +74,7 @@ from .io import (
 from .lifecycle.acceptance import regression_against_latest
 from .lifecycle.backfill import run_backfill, scan_history_code
 from .lifecycle.coverage import check_coverage, ensure_coverage
+from .admission import validate_asset_admission
 from .readers import (
     BASIS,
     METHOD,
@@ -238,6 +239,7 @@ __all__ = [
     "tencent_params",
     "tx_symbol",
     "utc_now",
+    "validate_asset_admission",
     "verify_annual_reports",
     "verify_file",
     "watchlist_adjusted_manifest_path",

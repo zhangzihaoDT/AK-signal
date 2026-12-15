@@ -1,19 +1,22 @@
 """ETF-code input adapter for the shared ETF Risk Profile operator.
 
-Reads verified series from the latest published watchlist adjusted-price asset
-and forwards an explicitly declared input projection to the shared Financial
-Operator. No price adjustment, interpolation or basis fallback is performed
-here. R05 is fixed at HPLR-40D (40 trading days).
+Reads verified series from the formally published asset or an explicitly
+admitted isolated candidate, then forwards an explicitly declared input
+projection to the shared Financial Operator. No price adjustment,
+interpolation or basis fallback is performed here. R05 is fixed at HPLR-40D
+(40 trading days).
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from pathlib import Path
 
 from src.common.indicators import risk_profile as risk_operator
-from src.market_facts.etf_adjusted import read_watchlist_adjusted_batch
+from src.market_facts.etf_adjusted import (
+    read_watchlist_adjusted_batch,
+    validate_asset_admission,
+)
 
 CALCULATOR_VERSION = "1.3.0"
 DEFAULT_LOOKBACK_YEARS = 2
@@ -53,25 +56,18 @@ def _resolve_asset_manifest(root, asset_manifest):
         manifest_path = Path(asset_manifest).resolve()
         if not manifest_path.is_file():
             raise ValueError(f"asset manifest not found: {manifest_path}")
-        release = None
-        release_version = None
     else:
         state = root_path / WATCHLIST_STATE
         version_dir = _latest_version_dir(state)
         manifest_path = version_dir / "asset" / "manifest.json"
-        release_path = version_dir / "release.json"
         if not manifest_path.is_file():
             raise ValueError(f"latest asset manifest missing: {manifest_path}")
-        if not release_path.is_file():
-            raise ValueError(f"latest release receipt missing: {release_path}")
-        release = json.loads(release_path.read_text(encoding="utf-8"))
-        if release.get("status") != "ACCEPTED":
-            raise ValueError("latest ETF adjusted asset release is not ACCEPTED")
-        release_version = version_dir.name
-        digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
-        expected = (release.get("files") or {}).get("asset/manifest.json")
-        if expected != digest:
-            raise ValueError("latest release manifest digest mismatch")
+    admission = validate_asset_admission(manifest_path, root=root_path)
+    release = (
+        admission["receipt_data"]
+        if admission["kind"] == "published" else None
+    )
+    release_version = manifest_path.parent.parent.name if release else None
 
     preview = json.loads(manifest_path.read_text(encoding="utf-8"))
     target_text = preview.get("as_of") or preview.get("completed_through")
@@ -80,10 +76,14 @@ def _resolve_asset_manifest(root, asset_manifest):
     asset_target = risk_operator.day(target_text)
     if release is not None and release.get("trade_date") != asset_target.isoformat():
         raise ValueError("latest release trade_date does not match asset manifest")
-    return root_path, manifest_path, release, release_version, asset_target
+    return (
+        root_path, manifest_path, release, release_version, asset_target, admission
+    )
 
 
-def _asset_provenance(manifest_path, manifest, asset_target, release, release_version, root):
+def _asset_provenance(
+    manifest_path, manifest, asset_target, release, release_version, root, admission
+):
     try:
         display_path = str(manifest_path.resolve().relative_to(root.resolve()))
     except ValueError:
@@ -99,6 +99,10 @@ def _asset_provenance(manifest_path, manifest, asset_target, release, release_ve
         "asset_release_version": release_version,
         "asset_source_version": release.get("source_version") if release else None,
         "asset_release_status": release.get("status") if release else None,
+        "asset_admission_kind": admission["kind"],
+        "asset_admission_status": admission["status"],
+        "asset_admission_receipt": admission["receipt"],
+        "asset_admission_receipt_sha256": admission["receipt_sha256"],
     }
 
 
@@ -144,7 +148,7 @@ def calculate_etfs(
         if not suffix_by_code:
             raise ValueError("codes must be a nonempty iterable of ETF code strings")
 
-    root_path, manifest_path, release, release_version, asset_target = (
+    root_path, manifest_path, release, release_version, asset_target, admission = (
         _resolve_asset_manifest(root, asset_manifest)
     )
     calc_target = asset_target
@@ -187,7 +191,8 @@ def calculate_etfs(
         lookback_years=lookback_years,
     )
     common = _asset_provenance(
-        manifest_path, manifest, asset_target, release, release_version, root_path
+        manifest_path, manifest, asset_target, release, release_version, root_path,
+        admission,
     )
     results = []
     for result in output["results"]:

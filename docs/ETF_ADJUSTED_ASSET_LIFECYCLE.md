@@ -42,6 +42,7 @@ src/market_facts/etf_adjusted/
 │   ├── disclosures.py       # 披露采集与事件处置
 │   ├── annual_reports.py    # 年报发现、份额勾稽、利润分配核验
 │   └── evidence.py          # 披露归档重放、停复牌事实识别
+├── admission.py              # 候选回执 / 正式 release 的统一准入校验
 └── lifecycle/
     ├── backfill.py          # run_backfill / scan_history_code
     ├── acceptance.py        # 新候选与正式资产的重叠回归
@@ -136,6 +137,8 @@ result = ensure_coverage(
 语义：
 
 - `check_coverage` 只读校验正式 `latest` 与已验收隔离候选：若正式资产已覆盖则优先返回 `published=true`；已验收全历史候选可标记 `published=false` 满足研究需求。
+- 正式资产必须通过 Market Facts 的统一准入检查：`latest` 指向版本的 `release.json` 必须为 `ACCEPTED`，且 `files["asset/manifest.json"]` 与 Manifest 摘要一致。隔离候选必须有 `acceptance_receipt.json`，状态为 `ACCEPTED`、`full_history_status=COMPLETE`；回执中的 Manifest、价格文件与 evidence audit 摘要及资产摘要均须匹配。无回执、失败/不完整回执、生产中断后的半成品、旧回执残留或摘要不一致一律拒绝。
+- 覆盖窗口按资产日历逐交易日核对价格行，而不是仅检查首尾交易日期。窗口起止可落在非交易日；窗口内缺价仅在 Manifest 绑定了对应日期、`FULL_SESSION` 和 `OFFICIAL_FULL_DAY_SUSPENSION` 停牌证据时计为已解释缺席。超出 Manifest 日历声明范围、内部缺价无有效停牌证据或日历不足均不算覆盖。
 - `ensure_coverage` 对 `INITIALIZE / FILL_HISTORY / UPDATE / REPAIR` 逐只调用 `run_backfill`，只写隔离候选；即使生产成功，`published` 仍为 `false`，`data_publishing` 为 `NOT_PERFORMED`。
 - 证据未决、日历不足、名称/代码无法核验或生产失败时 fail closed，返回失败状态与原因，不修改已有资产。
 - 读取接口永远不隐式调用 `ensure_coverage` 或任何生产/发布逻辑。
@@ -156,9 +159,16 @@ Data Publishing 与 Product Publishing 的职责和契约见 [ETF Adjusted Publi
 
 当前 `run_backfill`、`ensure_coverage` 只生成/验收隔离候选，不切换正式 `data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest`。观察池每日发布代码仍在 `src/research/etf_watchlist_daily.py` 中过渡保留，后续按契约迁移其 Data Publishing 部分。
 
+## 已知架构约束（本轮不扩围）
+
+- **身份与日历依赖**：ETF 身份、上市日和目标日仍由观察池 `latest` Manifest、固定 roster/上市证据解析；交易日集合来自被校验资产携带的日历。覆盖检查可验证日历文件摘要、声明边界及窗口内价格完整性，但不构成交易所全历史日历的独立认证，也不替代身份数据源迁移。
+- **发布过渡实现**：观察池每日 Data Publishing 仍暂留在 `src/research/etf_watchlist_daily.py`，与产品发布逻辑尚未彻底拆分；保持现状，不在本轮迁移。
+- **生命周期执行限制**：按需生产是逐代码同步执行，候选目录按目标日/代码复用；没有全池队列、并行协调或原子构建/续跑保证。并发生产同一代码和目标日不属于支持场景，部分产物只能依靠回执与摘要校验 fail closed。资产生产不自动发布，也不因此启动全量补全。
+
 ## 回归基线
 
 - `159611`：1,195 行完整历史，无事件，raw/qfq 一致，候选 Manifest 摘要迁移前后一致。
 - `159545`：648 行完整历史，10 次现金分红事件，候选 Manifest 摘要迁移前后一致。
+- 本轮消费闭环：本地 `check_coverage` 选择上述两只已验收候选，再由 ETF Risk Calculator 以显式可信 Manifest 执行全历史计算；无联网采集，正式 `latest` 摘要保持不变。
 - 观察池离线增量重放（2026-11-27 → 2026-12-14 归档捕获）：317 只 ETF，282 条事件；价格 CSV、指标、HPR、覆盖率与已验收版本一致；正式 `latest` 未被修改。
 - 原有测试全部通过；新增架构、生命周期覆盖与按需生产测试。

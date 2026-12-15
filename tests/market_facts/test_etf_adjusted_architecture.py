@@ -121,6 +121,7 @@ def test_etf_adjusted_is_a_single_package_not_a_parallel_module():
         "check_coverage",
         "ensure_coverage",
         "run_backfill",
+        "validate_asset_admission",
     ):
         assert name in init_source
 

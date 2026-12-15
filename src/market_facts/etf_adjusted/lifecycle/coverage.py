@@ -1,9 +1,11 @@
 """Read-only public data coverage checks and explicit on-demand production."""
 from __future__ import annotations
 
+import re
 from datetime import date
 from pathlib import Path
 
+from ..admission import validate_asset_admission
 from ..identity import CANDIDATE_ROOT, WATCHLIST_STATE, normalize_code, resolve_identity
 from ..io import ROOT, read_json, sha256
 from ..readers import read_watchlist_adjusted_batch
@@ -63,6 +65,7 @@ def _validate_asset(manifest_path: Path, root: Path, code: str,
     manifest_path = manifest_path.resolve()
     relative_manifest = str(manifest_path.relative_to(root))
     try:
+        admission = validate_asset_admission(manifest_path, root=root)
         raw_manifest = read_json(manifest_path)
         target = date.fromisoformat(raw_manifest["as_of"])
         manifest, series = read_watchlist_adjusted_batch(
@@ -72,18 +75,72 @@ def _validate_asset(manifest_path: Path, root: Path, code: str,
             raise ValueError(f"requested symbol missing: {code}")
         value = series[code]
         prices = value["prices"]
+        spec = next(
+            item for item in manifest["instruments"] if item.get("symbol") == code
+        )
         first_day = prices[0]["trade_date"]
         last_day = prices[-1]["trade_date"]
         asset_start = date.fromisoformat(value["source_window_start"])
         asset_end = date.fromisoformat(value["source_window_end"])
+        calendar_spec = raw_manifest.get("calendar") or {}
+        calendar_start = date.fromisoformat(calendar_spec["start"])
+        calendar_end = date.fromisoformat(calendar_spec["end"])
+        if calendar_start > required_start or calendar_end < required_end:
+            raise ValueError("asset trading calendar does not cover requested window")
+        calendar_days = value["calendar"]
+        if (not calendar_days or calendar_start != calendar_days[0]
+                or calendar_end != calendar_days[-1]):
+            raise ValueError("asset trading calendar declared bounds do not match its file")
         if asset_start > first_day:
             raise ValueError("source window starts after first price")
         if asset_end > last_day:
             raise ValueError("source window ends after last price")
+        coverage_start = max(required_start, asset_start)
+        coverage_end = min(required_end, asset_end)
+        expected_sessions = {
+            day for day in calendar_days if coverage_start <= day <= coverage_end
+        }
+        price_sessions = {row["trade_date"] for row in prices}
+        missing_sessions = expected_sessions - price_sessions
+        missing_dates = set(spec.get("missing_trade_dates") or [])
+        suspension_evidence = spec.get("suspension_evidence") or []
+        if missing_dates and spec.get("quality_status") != "ACCEPTED_OFFICIAL_SUSPENSION":
+            raise ValueError("missing sessions require accepted official-suspension quality")
+        evidenced_suspensions = {
+            item.get("suspension_date")
+            for item in suspension_evidence
+            if item.get("status") == "OFFICIAL_FULL_DAY_SUSPENSION"
+            and item.get("scope") == "FULL_SESSION"
+            and item.get("code") == code
+            and isinstance(item.get("document_sha256"), str)
+            and re.fullmatch(r"[0-9a-f]{64}", item["document_sha256"])
+            and item.get("url")
+        }
+        if missing_dates - evidenced_suspensions:
+            raise ValueError(
+                "manifest declares missing sessions without verified suspension evidence"
+            )
+        declared_suspension_days = {date.fromisoformat(day) for day in missing_dates}
+        if declared_suspension_days - set(calendar_days):
+            raise ValueError("declared suspension dates are not trading-calendar sessions")
+        evidenced_suspension_days = {
+            date.fromisoformat(day) for day in evidenced_suspensions
+        }
+        unexplained = missing_sessions - evidenced_suspension_days
+        if unexplained:
+            raise ValueError(
+                "price series has unexplained missing trading sessions: "
+                + ", ".join(sorted(day.isoformat() for day in unexplained)[:5])
+            )
+        if evidenced_suspensions - missing_dates:
+            raise ValueError(
+                "suspension evidence is not bound to a declared missing session"
+            )
         return {
             "valid": True,
             "manifest": relative_manifest,
             "manifest_sha256": sha256(manifest_path),
+            "admission": admission,
             "dataset": manifest.get("dataset"),
             "pipeline_version": manifest.get("pipeline_version"),
             "as_of": target.isoformat(),
@@ -92,6 +149,8 @@ def _validate_asset(manifest_path: Path, root: Path, code: str,
             "first_trade_date": first_day.isoformat(),
             "last_trade_date": last_day.isoformat(),
             "trade_days": len(prices),
+            "covered_sessions": len(expected_sessions - missing_sessions),
+            "suspended_sessions": len(missing_sessions),
             "quality_status": value["quality_status"],
             "corporate_action_status": value["corporate_action_status"],
             "corporate_action_history_complete": value["corporate_action_history_complete"],
@@ -114,6 +173,7 @@ def _public_source(asset: dict, *, published: bool, kind: str):
         "published": published,
         "manifest": asset["manifest"],
         "manifest_sha256": asset["manifest_sha256"],
+        "admission": asset["admission"],
         "dataset": asset["dataset"],
         "pipeline_version": asset["pipeline_version"],
         "as_of": asset["as_of"],
@@ -122,6 +182,8 @@ def _public_source(asset: dict, *, published: bool, kind: str):
         "first_trade_date": asset["first_trade_date"],
         "last_trade_date": asset["last_trade_date"],
         "trade_days": asset["trade_days"],
+        "covered_sessions": asset["covered_sessions"],
+        "suspended_sessions": asset["suspended_sessions"],
         "quality_status": asset["quality_status"],
         "corporate_action_status": asset["corporate_action_status"],
         "corporate_action_history_complete": asset["corporate_action_history_complete"],
@@ -242,6 +304,7 @@ def check_coverage(
                 reverse=True,
             )
             diagnostics = []
+            rejected_diagnostics = list(entry["candidates"])
             for source in observed_sources:
                 diagnostics.append({
                     "kind": source["kind"],
@@ -253,7 +316,7 @@ def check_coverage(
                     "source_window_start": source["source_window_start"],
                     "source_window_end": source["source_window_end"],
                 })
-            entry["candidates"] = diagnostics
+            entry["candidates"] = rejected_diagnostics + diagnostics
             if ordered:
                 selected = ordered[0]
                 entry.update(

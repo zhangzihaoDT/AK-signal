@@ -22,7 +22,8 @@ description: Input one A-share ETF code and return ETF Risk Profile V1.3 four co
 
 - 默认读取 `data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest/asset/manifest.json`，即当前已发布观察池复权资产（当前 317 只 ETF，`adjusted_etf_close` / `qfq`）。
 - 通过 `src.market_facts.etf_adjusted.read_watchlist_adjusted_batch` 校验 Manifest、公司行为证据摘要、日历、所选 ETF 价格 CSV 摘要及锚点后，再投影给共享算子 `src.common.indicators.risk_profile.scan`。
-- 若 `latest/release.json` 存在，校验 `status=ACCEPTED`、`trade_date` 与 Manifest 一致，以及 `asset/manifest.json` 摘要与发布回执一致。
+- 正式 `latest` 必须有 `release.json`，由 Market Facts 校验 `status=ACCEPTED`、`trade_date` 与 Manifest 一致，以及 `asset/manifest.json` 摘要与发布回执一致；不会因回执缺失而降级放行。
+- `--asset-manifest` 不能绕过资产准入：正式版本仍校验 release；隔离候选必须有 `ACCEPTED / COMPLETE` 的 `acceptance_receipt.json`，并绑定 Manifest、价格文件和 evidence audit 摘要。应先使用 `check_coverage` 选出可信来源，再将返回的 Manifest 传入计算器。
 - **不回退到未复权行情、其他来源或旧日期文件。** 代码不在当前资产内、复权口径不符或完整性校验失败时报错退出，不伪造结果。
 - 计算口径沿用共享算子：只接受 `adjusted_etf_close`，不插值、不补价；不包含费用、税费、滑点、流动性或跟踪偏离。
 
@@ -71,7 +72,7 @@ all_2y = calculate_etfs(None, lookback_years=2)
 
 返回单条 JSON，字段与共享算子单条结果一致：`algorithm_version`、`profile_version`、`symbol`、`requested_as_of`、`as_of`、`window_mode`、`lookback_years`、`holding_period_trading_days`（固定 40）、`window_start/end`、`effective_window_start/end`、`n_observations`、`metrics`、`details`、`undefined_metrics`、`calculation_status`、`data_quality_status`、`data_quality_flags`、`warnings`。
 
-另附 `asset_provenance`，包含 `calculator` / `calculator_version` / `operator_version` / `profile_version`、资产 Manifest 路径与 SHA-256、发布版本、ETF 简称、provider symbol、候选质量、公司行为状态和价格文件摘要。
+另附 `asset_provenance`，包含 `calculator` / `calculator_version` / `operator_version` / `profile_version`、资产 Manifest 路径与 SHA-256、准入类型/状态/回执路径与摘要、发布版本、ETF 简称、provider symbol、候选质量、公司行为状态和价格文件摘要。
 
 `metrics` 中比率为小数（`0.25` 表示 25%），R03 单位为交易日；`null` 表示未定义，不能当作 0。完整公式、边界和数据覆盖状态见 [ETF Risk Profile V1.3](../etf-risk-profile/SKILL.md) 与 [`docs/FINANCIAL_OPERATORS.md`](../../../docs/FINANCIAL_OPERATORS.md)。
 

@@ -181,6 +181,8 @@ def test_calculate_etf_from_latest_asset_returns_profile_metrics(tmp_path):
     assert provenance["calculator_version"] == "1.3.0"
     assert provenance["asset_release_version"] == "20260116-fixture"
     assert provenance["asset_release_status"] == "ACCEPTED"
+    assert provenance["asset_admission_kind"] == "published"
+    assert provenance["asset_admission_status"] == "ACCEPTED"
     assert provenance["etf_name"] == "合成ETF"
     assert provenance["provider_symbol"] == "510300.SH"
     assert provenance["source_series_checked"] is True
@@ -207,8 +209,8 @@ def test_suffix_as_of_explicit_manifest_and_full_history(tmp_path):
 
     explicit = calculate_etf("510300", asset_manifest=manifest_path)
     assert explicit["metrics"]["max_drawdown"] == pytest.approx(1 / 3)
-    assert explicit["asset_provenance"]["asset_release_version"] is None
-    assert explicit["asset_provenance"]["asset_release_status"] is None
+    assert explicit["asset_provenance"]["asset_release_version"] == "20260116-fixture"
+    assert explicit["asset_provenance"]["asset_release_status"] == "ACCEPTED"
 
     with pytest.raises(ValueError, match="suffix mismatch"):
         calculate_etf("510300.SZ", root=tmp_path)
@@ -250,6 +252,23 @@ def test_coverage_errors_and_integrity_failures(tmp_path):
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         calculate_etf("510300", root=tmp_path)
     prices.write_bytes(original_prices)
+
+
+def test_explicit_candidate_manifest_requires_market_facts_acceptance_receipt(tmp_path):
+    manifest_path, _ = write_asset_fixture(tmp_path)
+    candidate_dir = (
+        tmp_path / "data/sources/etf_adjusted/v1.1/full_history_candidates"
+        / "20260116" / "510300"
+    )
+    candidate_dir.parent.mkdir(parents=True)
+    manifest_path.parent.rename(candidate_dir)
+
+    with pytest.raises(ValueError, match="acceptance receipt missing"):
+        calculate_etf(
+            "510300",
+            root=tmp_path,
+            asset_manifest=candidate_dir / "manifest.json",
+        )
 
 
 def test_hplr_40d_for_etf_code(tmp_path):
