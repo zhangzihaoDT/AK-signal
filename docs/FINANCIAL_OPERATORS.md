@@ -121,7 +121,7 @@ batch = scan(manifest, base_dir=manifest_directory, as_of="2026-12-14",
              lookback_years=2)
 ```
 
-按 ETF 代码查询的统一入口由适配层 `src/research/etf_risk_calculator.py` 提供：校验最新发布的观察池复权资产（`data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest`）后，将单只或多只 ETF 投影为显式算子输入，不自行复权、不插值、不回退到未复权或其他来源。默认观察窗口为 2 年（与 HPR / ETF Watchlist 对齐），支持近 1 年与全部可用历史（资产所能提供的最长历史）；命令行入口见 [ETF Risk Calculator Skill](../.agents/skills/etf-risk-calculator/SKILL.md)：
+按 ETF 代码查询的统一入口由适配层 `src/research/etf_risk_calculator.py` 提供：单只代码先通过 Market Facts `check_coverage` 检查完整上市历史，优先使用覆盖完整且已验收的隔离候选；否则使用已验收正式观察池复权资产（`data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest`）。显式 Manifest 也必须通过候选回执或正式 release 准入。批量/全观察池计算仍读取正式 latest，不拼接多份隔离候选。适配层不自行复权、不插值、不回退到未复权或其他来源。默认观察窗口为 2 年（与 HPR / ETF Watchlist 对齐），支持近 1 年与全部可用历史；明确请求全历史但来源覆盖不足时拒绝将部分历史描述为完整历史。命令行入口见 [ETF Risk Calculator Skill](../.agents/skills/etf-risk-calculator/SKILL.md)：
 
 ```bash
 .venv/bin/python .agents/skills/etf-risk-calculator/scripts/calculate.py --code 510300

@@ -50,6 +50,8 @@ def _fake_result(code, name, lookback_years):
             "asset_release_version": "20261214-fixture",
             "asset_manifest_sha256": "a" * 64,
             "asset_manifest": "data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest/asset/manifest.json",
+            "asset_admission_kind": "published",
+            "asset_admission_status": "ACCEPTED",
             "etf_name": name,
             "provider_symbol": f"{code}.SH",
         },
@@ -121,3 +123,75 @@ def test_build_payload_with_three_windows_and_render_page(tmp_path, monkeypatch)
     assert "risk-table-body" in html
     assert "https://" not in html
     assert "http://" not in html
+
+
+def test_build_payload_overlays_only_coverage_admitted_candidates(tmp_path, monkeypatch):
+    state = tmp_path / report.WATCHLIST_STATE
+    version = state / "versions" / "20261214-fixture"
+    asset = version / "asset"
+    asset.mkdir(parents=True)
+    codes = ["159611", "510300"]
+    (asset / "manifest.json").write_text(json.dumps({
+        "as_of": "2026-12-14",
+        "instruments": [{"symbol": code} for code in codes],
+    }), encoding="utf-8")
+    (state / "latest").symlink_to(Path("versions") / version.name)
+
+    candidate_manifest = (
+        tmp_path / "data/sources/etf_adjusted/v1.1/full_history_candidates"
+        / "20261214/159611/manifest.json"
+    )
+    candidate_manifest.parent.mkdir(parents=True)
+    candidate_manifest.write_text("{}", encoding="utf-8")
+    coverage_calls = []
+    calculator_calls = []
+
+    def fake_coverage(code, *, root):
+        coverage_calls.append(code)
+        return {"results": [{
+            "covered": True,
+            "source": {
+                "kind": "accepted_full_history_candidate",
+                "published": False,
+                "manifest": str(candidate_manifest.relative_to(root)),
+            },
+        }]}
+
+    def fake_calculator(requested, **kwargs):
+        return [
+            _fake_result(code, code, kwargs["lookback_years"])
+            for code in reversed(codes)
+        ]
+
+    def fake_calculate_etf(code, **kwargs):
+        calculator_calls.append((code, kwargs["lookback_years"]))
+        result = _fake_result(code, code, kwargs["lookback_years"])
+        result["asset_provenance"].update(
+            asset_admission_kind="candidate",
+            asset_manifest=str(candidate_manifest.relative_to(tmp_path)),
+            asset_manifest_sha256="b" * 64,
+        )
+        return result
+
+    monkeypatch.setattr(report, "check_coverage", fake_coverage)
+    monkeypatch.setattr(report, "calculate_etfs", fake_calculator)
+    monkeypatch.setattr(report, "calculate_etf", fake_calculate_etf)
+    payload = report.build_payload(tmp_path)
+
+    assert coverage_calls == ["159611"]
+    assert calculator_calls == [("159611", 1), ("159611", 2), ("159611", None)]
+    for window in payload["windows"]:
+        records = {record["code"]: record for record in window["etfs"]}
+        assert records["159611"]["assetAdmissionKind"] == "candidate"
+        assert records["510300"]["assetAdmissionKind"] == "published"
+    assert {source["admissionKind"] for source in payload["assetSources"]} == {
+        "candidate", "published",
+    }
+    assert payload["assetReleaseVersion"] == "mixed"
+    assert payload["candidateAssetCount"] == 1
+
+    html = report.render(payload)
+    assert "已验收隔离候选" in html
+    assert "正式 latest" in html
+    assert "全历史候选覆盖" in html
+    assert "数据资产" in html

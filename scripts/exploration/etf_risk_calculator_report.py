@@ -1,4 +1,4 @@
-"""Build the offline ETF Risk Calculator page from the latest accepted adjusted asset."""
+"""Build the offline ETF Risk Calculator page from admitted adjusted assets."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -14,7 +14,10 @@ sys.path.insert(0, str(ROOT))
 from src.research.etf_risk_calculator import (  # noqa: E402
     WATCHLIST_STATE,
     calculate_etfs,
+    calculate_etf,
 )
+from src.market_facts.etf_adjusted import check_coverage  # noqa: E402
+from src.market_facts.etf_adjusted.identity import CANDIDATE_ROOT  # noqa: E402
 
 OUTPUT = ROOT / "data/audits/etf_risk_calculator/etf_risk_calculator.html"
 DEFAULT_WINDOW = "2y"
@@ -45,6 +48,10 @@ def _compact_record(result):
         "code": result["symbol"],
         "name": item.get("etf_name") or result["symbol"],
         "provider": item.get("provider_symbol"),
+        "assetAdmissionKind": item.get("asset_admission_kind"),
+        "assetAdmissionStatus": item.get("asset_admission_status"),
+        "assetManifest": item.get("asset_manifest"),
+        "assetManifestSha256": item.get("asset_manifest_sha256"),
         "calculation": result["calculation_status"],
         "quality": result["data_quality_status"],
         "qualityFlags": result["data_quality_flags"],
@@ -68,6 +75,21 @@ def build_payload(root: Path = ROOT) -> dict:
     if not codes:
         raise ValueError("latest asset manifest has no instruments")
 
+    candidate_codes = {
+        path.parent.name
+        for path in (root / CANDIDATE_ROOT).glob("*/*/manifest.json")
+        if path.parent.name.isdigit() and len(path.parent.name) == 6
+    } & set(codes)
+    candidate_manifests = {}
+    for code in sorted(candidate_codes):
+        coverage = check_coverage(code, root=root)
+        item = coverage["results"][0]
+        source = item.get("source") or {}
+        if (item.get("covered")
+                and source.get("kind") == "accepted_full_history_candidate"
+                and source.get("published") is False):
+            candidate_manifests[code] = root / source["manifest"]
+
     windows = []
     reference = None
     for window in WINDOWS:
@@ -76,6 +98,15 @@ def build_payload(root: Path = ROOT) -> dict:
             root=root,
             lookback_years=window["lookback_years"],
         )
+        results_by_code = {result["symbol"]: result for result in results}
+        for code, candidate_manifest in candidate_manifests.items():
+            results_by_code[code] = calculate_etf(
+                code,
+                root=root,
+                asset_manifest=candidate_manifest,
+                lookback_years=window["lookback_years"],
+            )
+        results = list(results_by_code.values())
         if sorted(result["symbol"] for result in results) != codes:
             raise ValueError(f"{window['id']}: calculated symbol set does not match asset")
         results = sorted(results, key=lambda result: result["symbol"])
@@ -89,18 +120,48 @@ def build_payload(root: Path = ROOT) -> dict:
         })
 
     provenance = reference.get("asset_provenance", {})
+    asset_sources = {
+        (
+            record.get("assetAdmissionKind"),
+            record.get("assetManifest"),
+            record.get("assetManifestSha256"),
+        )
+        for record in windows[0]["etfs"]
+    }
+    mixed_sources = len(asset_sources) > 1
+    source_summary = [
+        {
+            "admissionKind": kind,
+            "manifest": path,
+            "manifestSha256": digest,
+        }
+        for kind, path, digest in sorted(
+            asset_sources, key=lambda source: (source[0] or "", source[1] or "")
+        )
+    ]
     return {
         "profileVersion": reference["profile_version"],
         "operatorVersion": reference["algorithm_version"],
         "calculatorVersion": provenance.get("calculator_version"),
         "hplrHorizonDays": reference["holding_period_trading_days"],
         "defaultWindow": DEFAULT_WINDOW,
+        "candidateAssetCount": sum(
+            record.get("assetAdmissionKind") == "candidate"
+            for record in next(
+                window for window in windows if window["id"] == DEFAULT_WINDOW
+            )["etfs"]
+        ),
         "windows": windows,
         "asOf": provenance.get("asset_trade_date") or reference["as_of"],
         "generatedAt": datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z"),
-        "assetReleaseVersion": provenance.get("asset_release_version"),
-        "assetManifestSha256": provenance.get("asset_manifest_sha256"),
-        "assetManifest": provenance.get("asset_manifest"),
+        "assetReleaseVersion": (
+            "mixed" if mixed_sources else provenance.get("asset_release_version")
+        ),
+        "assetManifestSha256": (
+            None if mixed_sources else provenance.get("asset_manifest_sha256")
+        ),
+        "assetManifest": None if mixed_sources else provenance.get("asset_manifest"),
+        "assetSources": source_summary,
         "priceBasis": reference["price_basis"],
         "adjustmentMethod": reference["adjustment_method"],
         "source": reference["source"],
@@ -233,11 +294,11 @@ def render(payload: dict) -> str:
       <div>
         <div class="eyebrow">AKsignal · Local tools</div>
         <h1>ETF 风险计算器</h1>
-        <p class="intro">输入六位 ETF 代码，查看最新观察池复权收盘价下的 __PROFILE__ 四项核心风险指标：风险幅度（MDD）、风险频率（DDR）、风险时间（LDD / Longest Drawdown Duration）与持有亏损频率（HPLR-40D）。四个维度分别为幅度、频率、时间与持有亏损频率。</p>
+        <p class="intro">输入六位 ETF 代码，查看已验收复权收盘资产下的 __PROFILE__ 四项核心风险指标。若 check_coverage 选择已验收隔离候选则使用候选，其余使用正式 latest；来源会按 ETF 标明。</p>
       </div>
       <div class="brand" aria-label="ZH mark">ZH</div>
     </header>
-    <p class="summary"><strong>__COUNT__</strong> 只 ETF <span class="dot"></span> 数据截至 <strong>__AS_OF__</strong> <span class="dot"></span> 支持近1年 / 近2年（默认）/ 全部可用历史 <span class="dot"></span> HPLR 固定 40 交易日 <span class="dot"></span> 离线静态快照</p>
+    <p class="summary"><strong>__COUNT__</strong> 只 ETF <span class="dot"></span> 全历史候选覆盖 <strong>__CANDIDATE_COUNT__</strong> 只 <span class="dot"></span> 数据截至 <strong>__AS_OF__</strong> <span class="dot"></span> 支持近1年 / 近2年（默认）/ 全部可用历史 <span class="dot"></span> HPLR 固定 40 交易日 <span class="dot"></span> 离线静态快照</p>
 
     <section class="card search-card" aria-label="ETF 代码与统计窗口查询">
       <div class="window-row">
@@ -285,6 +346,7 @@ def render(payload: dict) -> str:
             <tr>
               <th data-sort="code">代码</th>
               <th data-sort="name">简称</th>
+              <th>数据资产</th>
               <th class="num" data-sort="mdd">最大回撤 MDD</th>
               <th class="num" data-sort="ddr">下跌日占比 DDR</th>
               <th class="num" data-sort="duration" title="Longest Drawdown Duration">最长回撤 LDD</th>
@@ -309,7 +371,7 @@ def render(payload: dict) -> str:
       </div>
     </details>
 
-    <div class="disclaimer">指标为历史样本描述，不预测未来收益、不构成投资建议或交易动作。数据来自 AKsignal 最新已验收观察池复权收盘资产（adjusted_etf_close / qfq）；四项核心风险分别观察：幅度——MDD 为历史收盘价最大回撤幅度；频率——DDR 为严格下跌交易日占比；时间——LDD（Longest Drawdown Duration，最长回撤持续时间）为所有回撤事件中持续时间最长的一次峰值至恢复交易日间隔（期末未恢复为右删失下限）；持有亏损频率——HPLR-40D 为滚动持有 __HOLDING__ 个交易日（并持有至期末卖出）后亏损窗口占比。统计窗口可选近1年、近2年（默认）或全部可用历史；「全部可用历史」使用当前复权资产所能提供的最长历史，实际基金上市时间早于资产采集起点的 ETF 会显式标记为“历史受限”。不同 ETF 的上市与可用历史不同，结果不含费用、税费、滑点或流动性影响。</div>
+    <div class="disclaimer">指标为历史样本描述，不预测未来收益、不构成投资建议或交易动作。数据来自 AKsignal 已验收复权收盘资产（adjusted_etf_close / qfq）；对本地候选目录内代码以 check_coverage 的已验收来源选择为准，仅在选中隔离候选时使用候选资产，其余使用正式 latest；未联网采集、未发布或修改正式指针。四项核心风险分别观察：幅度——MDD 为历史收盘价最大回撤幅度；频率——DDR 为严格下跌交易日占比；时间——LDD（Longest Drawdown Duration，最长回撤持续时间）为所有回撤事件中持续时间最长的一次峰值至恢复交易日间隔（期末未恢复为右删失下限）；持有亏损频率——HPLR-40D 为滚动持有 __HOLDING__ 个交易日（并持有至期末卖出）后亏损窗口占比。统计窗口可选近1年、近2年（默认）或全部可用历史；「全部可用历史」使用所选资产所能提供的最长历史，实际基金上市时间早于资产采集起点的 ETF 会显式标记为“历史受限”。不同 ETF 的上市与可用历史不同，结果不含费用、税费、滑点或流动性影响。</div>
     <footer><span>本地静态页 · 不上传数据 · 指标 __PROFILE__ · 资产版本 __RELEASE__</span><span>生成时间 __GENERATED__</span></footer>
   </main>
   <script id="risk-data" type="application/json">__PAYLOAD__</script>
@@ -395,6 +457,10 @@ def render(payload: dict) -> str:
       if (status === 'UNVERIFIED') return 'neutral';
       return 'bad';
     }
+    function assetSourceLabel(kind) {
+      return kind === 'candidate' ? '已验收隔离候选'
+        : kind === 'published' ? '正式 latest' : '已验收资产';
+    }
     function translateFlag(flag) {
       return QUALITY_FLAG_LABELS[flag] || flag;
     }
@@ -462,7 +528,7 @@ def render(payload: dict) -> str:
         <div class="result-head">
           <div>
             <h2 class="result-title">${escapeHtml(record.name)}<small>${escapeHtml(record.code)} · ${escapeHtml(record.provider || '')}</small></h2>
-            <p class="result-meta">${escapeHtml(windowLabel(currentWindow))} · 有效窗口 ${valueOrDash(record.effectiveStart)} ~ ${valueOrDash(record.effectiveEnd)} · ${integer(record.n)} 个交易日 · ${escapeHtml(DATA.priceBasis)} / ${escapeHtml(DATA.adjustmentMethod)}</p>
+            <p class="result-meta">${escapeHtml(windowLabel(currentWindow))} · 有效窗口 ${valueOrDash(record.effectiveStart)} ~ ${valueOrDash(record.effectiveEnd)} · ${integer(record.n)} 个交易日 · ${escapeHtml(DATA.priceBasis)} / ${escapeHtml(DATA.adjustmentMethod)} · ${escapeHtml(assetSourceLabel(record.assetAdmissionKind))}</p>
           </div>
           <div class="badges">
             <span class="pill partial">统计窗口 ${escapeHtml(windowLabel(currentWindow))}</span>
@@ -475,7 +541,7 @@ def render(payload: dict) -> str:
         <div class="result-detail">
           <div class="detail-box"><h4>窗口与口径</h4>
             <div><strong>统计窗口</strong> ${escapeHtml(windowLabel(currentWindow))}（名义起点 ${valueOrDash(record.windowStart)}） · <strong>数据截至</strong> ${escapeHtml(DATA.asOf)}</div>
-            <div><strong>来源</strong> ${escapeHtml(DATA.source || '—')} / ${escapeHtml(DATA.sourceEndpoint || '—')} · <strong>资产发布</strong> ${escapeHtml(DATA.assetReleaseVersion || '—')}</div>
+            <div><strong>来源</strong> ${escapeHtml(DATA.source || '—')} / ${escapeHtml(DATA.sourceEndpoint || '—')} · <strong>资产</strong> ${escapeHtml(assetSourceLabel(record.assetAdmissionKind))} · Manifest ${escapeHtml(record.assetManifest || '—')} · SHA-256 ${escapeHtml(record.assetManifestSha256 || '—')}</div>
             <div><strong>指标版本</strong> ${escapeHtml(DATA.profileVersion || '')} · <strong>算子版本</strong> ${escapeHtml(DATA.operatorVersion || '')} · <strong>未定义指标</strong> ${escapeHtml(undefinedMetrics)}</div>
             <div><strong>回撤事件</strong> ${integer(d.drawdown_episode_count)} 次 · <strong>HPLR 持有期</strong> 固定 ${DATA.hplrHorizonDays} 个交易日</div>
           </div>
@@ -518,6 +584,7 @@ def render(payload: dict) -> str:
         return `<tr data-code="${escapeHtml(item.code)}" class="${item.code === selectedCode ? 'selected' : ''}">
           <td class="code-cell">${escapeHtml(item.code)}</td>
           <td class="name-cell" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</td>
+          <td><span class="pill neutral">${escapeHtml(assetSourceLabel(item.assetAdmissionKind))}</span></td>
           <td class="num">${pct(m.max_drawdown)}</td>
           <td class="num">${pct(m.down_day_ratio)}</td>
           <td class="num">${m.longest_drawdown_duration_trading_days == null ? '—' : m.longest_drawdown_duration_trading_days + ' 日'}</td>
@@ -589,10 +656,11 @@ def render(payload: dict) -> str:
 </html>
 '''
     return (page
-            .replace('__AS_OF__', str(as_of))
-            .replace('__GENERATED__', str(generated_at))
-            .replace('__COUNT__', str(count))
-            .replace('__HOLDING__', str(horizon))
+             .replace('__AS_OF__', str(as_of))
+             .replace('__GENERATED__', str(generated_at))
+             .replace('__COUNT__', str(count))
+             .replace('__CANDIDATE_COUNT__', str(payload.get('candidateAssetCount', 0)))
+             .replace('__HOLDING__', str(horizon))
             .replace('__PROFILE__', str(payload.get('profileVersion') or ''))
             .replace('__RELEASE__', str(payload.get('assetReleaseVersion') or '—'))
             .replace('__WINDOW_BUTTONS__', window_buttons)

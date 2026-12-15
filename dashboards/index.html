@@ -95,8 +95,8 @@
         <div class="card-kicker"><span>本地工具</span><span class="status fixed">离线工具</span></div>
         <h2>ETF 风险计算器</h2>
         <p class="subtitle">ETF Risk Profile V1.3 · 幅度×频率×时间×持有亏损频率 · HPLR-40D</p>
-        <p class="description">输入六位 ETF 代码，切换近1年、近2年或全部可用历史窗口，查看最新观察池复权行情下的四项核心风险：最大回撤（MDD）、下跌交易日占比（DDR）、最长回撤持续时间（Longest Drawdown Duration / LDD）与固定 40 交易日滚动持有亏损率（HPLR-40D）；离线静态快照。</p>
-        <div class="meta"><span>数据截至 <strong>2026-12-14</strong></span><span>页面生成 <strong>2026-12-15 13:31</strong></span></div>
+        <p class="description">输入六位 ETF 代码，切换近1年、近2年或全部可用历史窗口，查看已验收复权行情下的四项核心风险；若 check_coverage 选择已验收隔离候选则使用候选，其余使用正式 latest，并标注各自来源。离线静态快照。</p>
+        <div class="meta"><span>数据截至 <strong>2026-12-14</strong></span><span>页面生成 <strong>2026-12-15 14:46</strong></span></div>
         <div class="card-actions"><a class="open-link" href="../data/audits/etf_risk_calculator/etf_risk_calculator.html">打开看板 <span aria-hidden="true">↗</span></a><span class="local-mark">本机文件</span></div>
       </div>
     </article>
@@ -289,7 +289,7 @@
       <p>静态页不执行 shell；在终端运行对应命令后，再执行 <code>make dashboards-index</code> 刷新本页。也可以直接告诉我更新哪个看板。</p>
       <div class="table-wrap"><table><tbody><tr><td>ETF 风险计算器</td><td><code>.venv/bin/python scripts/exploration/etf_risk_calculator_report.py &amp;&amp; make dashboards-index</code></td></tr><tr><td>新能源汽车产业观察</td><td><code>.venv/bin/python scripts/exploration/new_energy_industry_watch.py</code></td></tr><tr><td>75万手 ETF 均线观察</td><td><code>make watchlist-daily WATCHLIST_FLAGS=&quot;--date YYYY-MM-DD --publish&quot;</code></td></tr><tr><td>ashare-cycle</td><td><code>.venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py</code></td></tr><tr><td>AZ 仓位观察</td><td><code>.venv/bin/python scripts/exploration/az_position_watch.py --snapshot data/audits/az_position_watch/YYYYMMDD/snapshot.json</code></td></tr><tr><td>Holdings Dashboard</td><td><code>重建 Data App 并导出 HTML 后执行 make dashboards-index</code></td></tr><tr><td>Market Facts 日报</td><td><code>make run-day</code></td></tr><tr><td>IC500 Full Trend</td><td><code>.venv/bin/python scripts/exploration/ic500_trend_full.py --inline --output data/audits/ic500_trend/ic500_trend_full.html</code></td></tr><tr><td>A-Shape V2</td><td><code>重跑扫描后：.venv/bin/python scripts/exploration/a_shape_v2_report.py</code></td></tr><tr><td>Basket Compare V2</td><td><code>make basket-refresh START=YYYY-MM-DD END=YYYY-MM-DD</code></td></tr></tbody></table></div>
     </details>
-    <footer><span>本地目录 · 不上传报告与行情快照</span><span>目录刷新 2026-12-15 13:31</span></footer>
+    <footer><span>本地目录 · 不上传报告与行情快照</span><span>目录刷新 2026-12-15 14:46</span></footer>
   </main>
 </body>
 </html>

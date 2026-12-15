@@ -185,7 +185,7 @@ def etf_risk_calculator_entry() -> dict:
         "title": "ETF 风险计算器",
         "subtitle": "ETF Risk Profile V1.3 · 幅度×频率×时间×持有亏损频率 · HPLR-40D",
         "kind": "本地工具",
-        "description": "输入六位 ETF 代码，切换近1年、近2年或全部可用历史窗口，查看最新观察池复权行情下的四项核心风险：最大回撤（MDD）、下跌交易日占比（DDR）、最长回撤持续时间（Longest Drawdown Duration / LDD）与固定 40 交易日滚动持有亏损率（HPLR-40D）；离线静态快照。",
+        "description": "输入六位 ETF 代码，切换近1年、近2年或全部可用历史窗口，查看已验收复权行情下的四项核心风险；若 check_coverage 选择已验收隔离候选则使用候选，其余使用正式 latest，并标注各自来源。离线静态快照。",
         "thumbnail": "risk",
         "report": report if report.is_file() else None,
         "data_date": data_date,
