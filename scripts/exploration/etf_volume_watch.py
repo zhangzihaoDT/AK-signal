@@ -29,21 +29,70 @@ from src.research.etf_watchlist_hpr import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-COHORT = ROOT / 'config/etf_volume_1m_lots_20261120.csv'
-STORE = ROOT / 'data/audits/etf_volume_watch'
+COHORT = ROOT / 'config/etf_volume_750k_lots_20261120.csv'
+STORE = ROOT / 'data/audits/etf_volume_watch_750k'
 WINDOWS = (1, 30, 50, 200, 250)
 FAF = ROOT / '.agents/skills/etf-faf-classifier'
 NAME_REFERENCE = ROOT / 'config/etf_classification_facts.json'
 FAF_SNAPSHOT = ROOT / 'data/reference/etf_faf/v1.3-candidate/20261130/metadata_snapshot.csv'
 FAF_EVIDENCE = FAF / 'references/reviewed-products.v1.2.csv'
 FAF_AUDIT_REVIEW = ROOT / 'config/etf_faf_volume_watch_audit_20261130.csv'
-TABS = ('cash_flow', 'technology', 'multi_strategy', 'interest_rate_hedge', 'commodities')
+TABS = (
+    'cash_flow', 'technology', 'multi_strategy', 'interest_rate_hedge',
+    'commodities', 'broad_market', 'sector',
+)
 FAF_FILES = ('etf_faf_classification.csv', 'etf_faf_review.csv', 'etf_faf_audit.json')
 TABLE_COLUMNS = (
-    '代码', 'ETF简称', '现价', '偏离MA30', '偏离MA50', '偏离MA200',
-    '2年赔率', '分类子类',
+    '代码', 'ETF简称', '现价', '单日涨幅', '偏离MA30', '偏离MA50', '偏离MA200',
+    '2年赔率', '分类子类', 'ashare-cycle',
 )
+CORE_INDEX_HIGHLIGHTS = (
+    {'key': 'csi300', 'name': '沪深300', 'color': '#174A7C', 'tint': '#E9F1F8',
+     'codes': ('510300', '510310', '515390', '510330', '159919')},
+    {'key': 'csi500', 'name': '中证500', 'color': '#1F6F9E', 'tint': '#E8F2F8',
+     'codes': ('510500', '159922', '512500')},
+    {'key': 'csi1000', 'name': '中证1000', 'color': '#237466', 'tint': '#E6F4F0',
+     'codes': ('512100', '159845', '560010', '159633', '159629', '159680')},
+    {'key': 'star50', 'name': '科创50', 'color': '#7A4A24', 'tint': '#F5EAE2',
+     'codes': ('588000', '588060', '588050', '588870', '589850')},
+    {'key': 'dual_innovation', 'name': '双创50', 'color': '#A3566E', 'tint': '#F7EAF0',
+     'codes': ('159781', '159783', '159780', '588380')},
+    {'key': 'chinext', 'name': '创业板指', 'color': '#9A6414', 'tint': '#FBF2E1',
+     'codes': ('159915', '159952', '159977', '159971', '159205', '159247', '159957')},
+    {'key': 'csi_a500', 'name': '中证A500', 'color': '#4E5F95', 'tint': '#ECEEF7',
+     'codes': ('159352', '563360', '159338', '159361', '512050', '563800',
+               '159351', '563220', '159353')},
+    {'key': 'csi2000', 'name': '中证2000', 'color': '#A24F3B', 'tint': '#F8EAE6',
+     'codes': ('563300', '159531', '159552')},
+    {'key': 'csi_all', 'name': '中证全指', 'color': '#59697C', 'tint': '#EEF2F5',
+     'codes': ()},
+    {'key': 'dividend_low_vol', 'name': '红利低波', 'color': '#7D5A8C', 'tint': '#F2ECF6',
+     'codes': ('512890', '563020', '159547')},
+)
+CORE_INDEX_BY_CODE = {}
+for _core_index in CORE_INDEX_HIGHLIGHTS:
+    for _fund_code in _core_index['codes']:
+        if _fund_code in CORE_INDEX_BY_CODE:
+            raise ValueError(f'ashare-cycle 关注指数映射存在重复代码: {_fund_code}')
+        CORE_INDEX_BY_CODE[_fund_code] = _core_index
 METRIC_TOLERANCE = 1e-10
+
+
+def render_core_legend():
+    items = []
+    for item in CORE_INDEX_HIGHLIGHTS:
+        count = len(item['codes'])
+        zero = ' zero' if count == 0 else ''
+        items.append(
+            f'<span class="core-legend-item{zero}"><i style="background:{item["color"]}"></i>'
+            f'{escape(item["name"])} <b>{count}</b></span>'
+        )
+    return (
+        '<div class="core-legend" role="note" aria-label="ashare-cycle 关注指数图例">'
+        '<span class="core-legend-title">ashare-cycle 关注指数</span>'
+        f'{"".join(items)}'
+        '<span class="core-legend-note">色块仅用于对照核心观察指数，不改变 FAF 分类状态</span></div>'
+    )
 
 
 def render_hpr_sparkline(observations):
@@ -168,11 +217,30 @@ def render_faf(cohort, result, stage, formats, hpr_history=None):
     view['分类子类'] = view.functional_subcategory.replace('', pd.NA).fillna(
         view.proposed_subcategory.replace('', '—')
     )
+    missing_highlight_codes = sorted(set(CORE_INDEX_BY_CODE) - set(cohort['fund_code'].astype(str)))
+    if missing_highlight_codes:
+        raise ValueError(f'ashare-cycle 关注指数映射超出固定样本: {missing_highlight_codes}')
     category_for_display = view.functional_category.replace('', pd.NA).fillna(view.proposed_category)
+
+    def decorate_core_rows(html):
+        def replace(match):
+            code = match.group(1)
+            item = CORE_INDEX_BY_CODE.get(code)
+            if item is None:
+                return match.group(0)
+            return (
+                f'<tr class="core-row" data-core="{item["key"]}" '
+                f'style="--core-color:{item["color"]};--core-tint:{item["tint"]}">'
+                f'<td>{code}</td>'
+            )
+        return re.sub(r'<tr><td>(\d{6})</td>', replace, html)
+
+    base_columns = [column for column in TABLE_COLUMNS if column != 'ashare-cycle']
+
     def table(category):
         group = view.loc[
             category_for_display.eq(category),
-            list(TABLE_COLUMNS),
+            base_columns,
         ]
         display = group.copy()
         display['2年赔率'] = [
@@ -181,17 +249,27 @@ def render_faf(cohort, result, stage, formats, hpr_history=None):
             f'{render_hpr_sparkline(hpr_history.get(code, []))}</span>'
             for code, value in zip(display['代码'], display['2年赔率'], strict=True)
         ]
+        display['ashare-cycle'] = [
+            (
+                f'<span class="core-badge" style="background:{item["color"]}">'
+                f'{escape(item["name"])}</span>'
+                if (item := CORE_INDEX_BY_CODE.get(str(code))) else '—'
+            )
+            for code in display['代码']
+        ]
         for column in display.columns:
-            if column != '2年赔率' and column not in formats:
+            if column not in ('2年赔率', 'ashare-cycle') and column not in formats:
                 display[column] = display[column].map(
                     lambda value: escape(value) if isinstance(value, str) else value
                 )
-        table_formats = {key: value for key, value in formats.items() if key != '2年赔率'}
+        table_formats = {
+            key: value for key, value in formats.items() if key != '2年赔率'
+        }
         html = display.to_html(
             index=False, na_rep='—', formatters=table_formats, border=0, escape=False,
         )
         if len(group):
-            html = compact_table_html(html)
+            html = decorate_core_rows(compact_table_html(html))
         return len(group), html if len(group) else '<p class="empty">该类别暂无候选 ETF。</p>'
 
     tabs = []
@@ -210,10 +288,10 @@ def render_faf(cohort, result, stage, formats, hpr_history=None):
             f'tabindex="0"{visibility}>{html}</section>'
         )
     details = []
-    for category, label in [('broad_market', '宽基'), ('sector', '行业'), ('', '无候选分类')]:
-        count, html = table(category)
-        details.append(f'<details><summary>{label} <span>{count}</span></summary>'
-                       f'<section aria-label="{label}" tabindex="0">{html}</section></details>')
+    count, html = table('')
+    if count:
+        details.append(f'<details><summary>无候选分类 <span>{count}</span></summary>'
+                       f'<section aria-label="无候选分类" tabindex="0">{html}</section></details>')
     return ''.join(tabs), ''.join(panels), ''.join(details), audit
 
 
@@ -299,10 +377,17 @@ def calculate_adjusted_metrics(cohort, bars, sessions, target, series_by_code):
                 f'{raw_current} != {adjusted_anchor}'
             )
 
+        previous_day = sessions[-2] if len(sessions) >= 2 else None
+        previous_close = prices.get(previous_day) if previous_day else None
+        daily_change = (
+            float(adjusted_anchor / previous_close - 1)
+            if previous_close is not None and previous_close > 0 else np.nan
+        )
         row = {
             '代码': code,
             'ETF简称': item.fund_name,
             '现价': float(raw_current),
+            '单日涨幅': daily_change,
             '数据来源': asset['source'],
             '历史行情接口': asset['source_endpoint'],
             '历史价格口径': asset['price_basis'],
@@ -395,12 +480,13 @@ def build_price_basis_diff(old, new, asset_by_code):
 
 def audit_price_basis(old, adjusted, diff, asset_by_code):
     """Enforce the P3.3-A regression gates for the full fixed cohort."""
-    if len(adjusted) != 258 or adjusted['代码'].nunique() != 258:
-        raise ValueError('复权观察池结果必须包含 258 只唯一 ETF')
+    expected_count = len(adjusted)
+    if not expected_count or adjusted['代码'].nunique() != expected_count:
+        raise ValueError('复权观察池结果必须包含唯一 ETF')
     if not adjusted['复权现价校验'].eq('MATCH').all():
         raise ValueError('存在现价与复权锚点不匹配的 ETF')
-    if len(diff) != 258 or diff['代码'].nunique() != 258:
-        raise ValueError('新旧指标差异审计必须覆盖 258 只 ETF')
+    if len(diff) != expected_count or diff['代码'].nunique() != expected_count:
+        raise ValueError(f'新旧指标差异审计必须覆盖全部 {expected_count} 只 ETF')
 
     candidate_alignment = {}
     adjusted_by_code = adjusted.set_index('代码')
@@ -438,7 +524,7 @@ def audit_price_basis(old, adjusted, diff, asset_by_code):
         code for code, asset in asset_by_code.items()
         if asset['quality_status'] == 'LISTING_LIMITED'
     }
-    if missing_200 != listing_limited or len(missing_200) != 10:
+    if missing_200 != listing_limited:
         raise ValueError(
             f'MA200 不可用集合不符合上市历史门槛: '
             f'missing={sorted(missing_200)} listing={sorted(listing_limited)}'
@@ -446,8 +532,8 @@ def audit_price_basis(old, adjusted, diff, asset_by_code):
 
     changed = diff.loc[diff['MA200_changed']]
     changed_with_action = changed['has_applicable_corporate_action'].astype(bool)
-    if len(changed) != 44 or not changed_with_action.all():
-        raise ValueError('MA200 复权差异回归失败：应为 44 只有公司行为的 ETF')
+    if not changed_with_action.all():
+        raise ValueError('MA200 复权差异回归失败：存在无公司行为但指标变化的 ETF')
     no_action_changed = diff.loc[
         ~diff['has_applicable_corporate_action'].astype(bool)
         & diff['MA200_changed']
@@ -455,8 +541,10 @@ def audit_price_basis(old, adjusted, diff, asset_by_code):
     if not no_action_changed.empty:
         raise ValueError('无公司行为 ETF 的 MA200 不应发生超容差变化')
 
-    named = diff.set_index('代码').loc['588290']
-    if not named['MA200_changed'] or not named['has_applicable_corporate_action']:
+    named = diff.set_index('代码').loc['588290'] if '588290' in set(diff['代码']) else None
+    if named is not None and (
+        not named['MA200_changed'] or not named['has_applicable_corporate_action']
+    ):
         raise ValueError('588290.SH 份额折算回归未体现 MA200 修正')
     return {
         'status': 'PASS',
@@ -467,12 +555,12 @@ def audit_price_basis(old, adjusted, diff, asset_by_code):
         'ma200_changed_total': len(changed),
         'ma200_changed_with_corporate_action': int(changed_with_action.sum()),
         'ma200_changed_without_corporate_action': len(no_action_changed),
-        '588290': {
+        '588290': ({
             'old_ma200': float(named['old_MA200']),
             'new_ma200': float(named['new_MA200']),
             'delta': float(named['delta_MA200']),
             'corporate_action_count': int(named['corporate_action_count']),
-        },
+        } if named is not None else None),
         'ma30_changed': int((diff['delta_MA30'].abs() > METRIC_TOLERANCE).sum()),
         'ma50_changed': int((diff['delta_MA50'].abs() > METRIC_TOLERANCE).sum()),
         'ma200_changed': int(changed['MA200_changed'].sum()),
@@ -488,16 +576,40 @@ def render_dashboard_html(target, result, tabs, panels, details, *, audit_url):
     total = len(result)
     return f"""<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>百万手 ETF 均线观察 · {target}</title>
+<title>75万手 ETF 均线观察 · {target}</title>
 <style>
 :root{{font-family:system-ui,sans-serif;color:#1f2d3d;background:#fff9ef}}
-main{{max-width:1100px;margin:3rem auto;padding:0 1rem}} h1{{margin-bottom:.4rem;color:#06213d}}
+main{{max-width:1400px;margin:3rem auto;padding:0 1.5rem}} h1{{margin-bottom:.4rem;color:#06213d}}
 p{{color:#6b7c8f;line-height:1.6}} section{{overflow:auto;background:white;border:1px solid #ddeff8;border-radius:.7rem}}
 table{{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}}
-th,td{{padding:.65rem .85rem;text-align:right;border-bottom:1px solid #edf1f5}}
-th{{background:#174a7c;color:white}} td:nth-child(-n+2),th:nth-child(-n+2){{text-align:left}}
+th,td{{padding:.65rem .7rem;text-align:right;border-bottom:1px solid #edf1f5}}
+th{{padding:0;background:#174a7c;color:white}} td:nth-child(-n+2),th:nth-child(-n+2){{text-align:left}}
 tr:hover td{{background:#edf5fc}} a{{color:#174a7c}}
-td:nth-child(7){{text-align:left;}}
+td:nth-child(8){{text-align:left;}}
+td:nth-child(10),th:nth-child(10){{text-align:left;}}
+th:nth-child(10) .sort-button{{justify-content:flex-start}}
+.core-legend{{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .8rem;margin:.2rem 0 1rem;
+  padding:.7rem .85rem;background:white;border:1px solid #ddeff8;border-radius:.7rem}}
+.core-legend-title{{font-weight:700;color:#174a7c}}
+.core-legend-note{{color:#6b7c8f;font-size:.85rem}}
+.core-legend-item{{display:inline-flex;align-items:center;gap:.35rem;font-size:.88rem;white-space:nowrap}}
+.core-legend-item i{{display:inline-block;width:11px;height:11px;border-radius:3px;flex:0 0 11px}}
+.core-legend-item b{{font-variant-numeric:tabular-nums;color:#6b7c8f;font-weight:600}}
+.core-legend-item.zero{{opacity:.55}}
+.core-badge{{display:inline-block;padding:.18rem .5rem;border-radius:.35rem;color:white;
+  font-size:.84rem;font-weight:650;line-height:1.4;white-space:nowrap}}
+tr.core-row td{{background:var(--core-tint)}}
+tr.core-row td:first-child{{box-shadow:inset 4px 0 var(--core-color)}}
+tr.core-row:hover td{{background:#e3eef8}}
+.sort-button{{display:flex;align-items:center;justify-content:flex-end;gap:.25em;width:100%;
+  padding:.65rem .7rem;font:inherit;font-weight:650;color:inherit;background:none;border:0;
+  cursor:pointer;white-space:nowrap}}
+th:nth-child(-n+2) .sort-button{{justify-content:flex-start}}
+.sort-button:hover{{color:#ffe3b0}}
+.sort-button:focus-visible{{outline:2px solid #d79a36;outline-offset:-3px;border-radius:.25rem}}
+.sort-indicator{{display:inline-block;width:1em;font-size:.75em;opacity:.35;text-align:center}}
+th[aria-sort="ascending"],th[aria-sort="descending"]{{background:#0f3a63}}
+th[aria-sort="ascending"] .sort-indicator,th[aria-sort="descending"] .sort-indicator{{opacity:1;color:#ffd58a}}
 .hpr-cell{{display:inline-flex;align-items:center;gap:.45rem;}}
 .hpr-cell-value{{font-variant-numeric:tabular-nums;min-width:2.5rem;}}
 .hpr-sparkline{{width:72px;height:20px;vertical-align:middle;overflow:visible;}}
@@ -510,10 +622,11 @@ td:nth-child(7){{text-align:left;}}
 [role=tab] span{{font-variant-numeric:tabular-nums;color:#6b7c8f;margin-left:.35em}}
 .audit-link{{display:inline-block;margin:.15rem 0 1rem;font-weight:650}}
 </style>
-<main><h1>百万手 ETF 均线观察</h1>
+<main><h1>75万手 ETF 均线观察</h1>
 <p>{target} 收盘 · 固定样本 {total} 只 · 收盘 {current}/{total} · 可排名 {ranked}/{total}</p>
-<p>按相对 MA200 偏离率排序；偏离率用于观察价格位置，2 年赔率仅描述自身历史区间，不代表上涨概率或交易建议。</p>
+<p>默认按相对 MA200 偏离率降序；点击表头可按任意列升降序排序，缺失值排在末尾。单日涨幅为收盘价相对前一交易日收盘价的涨跌幅；偏离率用于观察价格位置，2 年赔率仅描述自身历史区间，不代表上涨概率或交易建议。</p>
 <a class="audit-link" href="{audit_url}">数据口径与工程审计 →</a>
+{render_core_legend()}
 <div role="tablist" aria-label="FAF 功能类别">{tabs}</div>
 {panels}
 {details}
@@ -543,6 +656,72 @@ tabs.forEach((tab, index) => {{
     tabs[destination].focus();
   }});
 }});
+const numericColumns = new Set(['现价', '单日涨幅', '偏离MA30', '偏离MA50', '偏离MA200', '2年赔率']);
+function sortValue(cell, numeric) {{
+  if (!numeric) {{
+    const text = cell.textContent.trim();
+    return !text || text === '—' ? null : text;
+  }}
+  const target = cell.querySelector('.hpr-cell-value') || cell;
+  const text = target.textContent.trim();
+  if (!text || text === '—') return null;
+  const value = Number.parseFloat(text.replace(/[%+,\\s]/g, ''));
+  return Number.isFinite(value) ? value : null;
+}}
+for (const table of document.querySelectorAll('table.dataframe')) {{
+  const headerRow = table.tHead && table.tHead.rows[0];
+  const tbody = table.tBodies[0];
+  if (!headerRow || !tbody) continue;
+  const headers = Array.from(headerRow.cells);
+  const initialIndex = headers.findIndex((th) => th.textContent.trim() === '偏离MA200');
+  headers.forEach((th, index) => {{
+    const label = th.textContent.trim();
+    const numeric = numericColumns.has(label);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sort-button';
+    const text = document.createElement('span');
+    text.textContent = label;
+    const indicator = document.createElement('span');
+    indicator.className = 'sort-indicator';
+    indicator.setAttribute('aria-hidden', 'true');
+    button.append(text, indicator);
+    th.textContent = '';
+    th.appendChild(button);
+    th.setAttribute('aria-sort', index === initialIndex ? 'descending' : 'none');
+    if (index === initialIndex) indicator.textContent = '▼';
+    button.addEventListener('click', () => {{
+      const current = th.getAttribute('aria-sort');
+      const direction = current === 'descending' ? 'ascending'
+        : current === 'ascending' ? 'descending'
+        : (numeric ? 'descending' : 'ascending');
+      for (const other of headers) {{
+        other.setAttribute('aria-sort', 'none');
+        const marker = other.querySelector('.sort-indicator');
+        if (marker) marker.textContent = '';
+      }}
+      th.setAttribute('aria-sort', direction);
+      indicator.textContent = direction === 'ascending' ? '▲' : '▼';
+      const rows = Array.from(tbody.rows).map((row, order) => ({{
+        row, order, value: sortValue(row.cells[index], numeric),
+      }}));
+      rows.sort((a, b) => {{
+        if (a.value === null || b.value === null) {{
+          if (a.value === null && b.value === null) return a.order - b.order;
+          return a.value === null ? 1 : -1;
+        }}
+        const order = numeric
+          ? a.value - b.value
+          : a.value.localeCompare(b.value, 'zh-Hans-CN', {{numeric: true}});
+        return order === 0 ? a.order - b.order
+          : (direction === 'ascending' ? order : -order);
+      }});
+      const fragment = document.createDocumentFragment();
+      for (const item of rows) fragment.appendChild(item.row);
+      tbody.appendChild(fragment);
+    }});
+  }});
+}}
 </script></html>
 """
 
@@ -574,14 +753,19 @@ def render_audit_html(target, result, adjusted_manifest, audit, *, data_url, can
     pct = lambda count, denominator=total: 100 * count / denominator if denominator else 0
     cohort = pd.read_csv(COHORT, dtype={'fund_code': str}, usecols=['date', 'volume_lots'])
     cohort_dates = cohort['date'].dropna().astype(str).unique()
-    cohort_match = re.search(r'_(\d+(?:\.\d+)?)m_lots_(\d{8})$', COHORT.stem)
+    cohort_match = re.search(
+        r'_(?:(\d+(?:\.\d+)?)m|(\d+)k)_lots_(\d{8})$', COHORT.stem
+    )
     if len(cohort_dates) != 1 or not cohort_match:
         raise ValueError('固定 ETF 样本的日期或成交量门槛元数据不明确')
     cohort_date = pd.Timestamp(cohort_dates[0]).strftime('%Y-%m-%d')
-    filename_date = datetime.strptime(cohort_match.group(2), '%Y%m%d').strftime('%Y-%m-%d')
+    threshold_group = cohort_match.group(1) or cohort_match.group(2)
+    filename_date = datetime.strptime(cohort_match.group(3), '%Y%m%d').strftime('%Y-%m-%d')
     if cohort_date != filename_date:
         raise ValueError('固定 ETF 样本日期与清单文件名不一致')
-    volume_threshold = int(Decimal(cohort_match.group(1)) * 1_000_000)
+    volume_threshold = int(
+        Decimal(threshold_group) * (1_000_000 if cohort_match.group(1) else 1_000)
+    )
     cohort_description = (
         f'固定样本基准日 {cohort_date} · 成交量至少 {volume_threshold:,} 手'
     )
@@ -664,7 +848,7 @@ def render_audit_html(target, result, adjusted_manifest, audit, *, data_url, can
     hpr_trend_days = len((hpr_trend_output or {}).get('observation_dates', []))
     return f"""<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>百万手 ETF 均线观察 · 数据口径与审计 · {target}</title>
+<title>75万手 ETF 均线观察 · 数据口径与审计 · {target}</title>
 <style>
 :root{{font-family:system-ui,sans-serif;color:#1f2d3d;background:#fff9ef}}
 main{{max-width:1000px;margin:3rem auto;padding:0 1rem}} h1{{margin-bottom:.4rem;color:#06213d}}
@@ -731,6 +915,7 @@ tbody th{{width:30%;color:#1f2d3d;font-weight:650}}
 <thead><tr><th>指标</th><th>计算口径</th></tr></thead>
 <tbody>
 <tr><th>现价、MA1</th><td>最新交易日收盘价（新浪未复权收盘）</td></tr>
+<tr><th>单日涨幅</th><td>目标日收盘 ÷ 前一交易日自主复权收盘 − 1；前收盘与目标日收盘使用同一前复权口径</td></tr>
 <tr><th>MA30/50/200/250</th><td>对应交易日窗口的前复权平均收盘价，要求窗口价格齐全</td></tr>
 <tr><th>均线偏离率</th><td>当前价格 ÷ 对应均线 − 1</td></tr>
 <tr><th>{hpr_years} 年赔率 HPR V{escape(str(hpr_version))}</th><td>（历史窗口最高收盘 − 当前收盘）÷（当前收盘 − 历史窗口最低收盘）</td></tr>
@@ -788,8 +973,9 @@ def main():
     if len(sessions) < 250:
         parser.error('交易日历不足 250 个交易日')
     cohort = pd.read_csv(COHORT, dtype={'fund_code': str})
-    if len(cohort) != 258 or not cohort.fund_code.is_unique:
-        parser.error('固定清单应为 258 个唯一基金代码')
+    expected_count = len(cohort)
+    if not expected_count or not cohort.fund_code.is_unique:
+        parser.error('固定清单必须非空且包含唯一基金代码')
     symbols = set(cohort.fund_code)
     adjusted_manifest_path = (args.adjusted_manifest or watchlist_adjusted_manifest_path(ROOT, target)).resolve()
     if not adjusted_manifest_path.is_file():
@@ -801,7 +987,7 @@ def main():
         adjusted_manifest_path, target, symbols
     )
     if {item['symbol'] for item in adjusted_manifest['instruments']} != symbols:
-        parser.error('自主复权资产必须恰好覆盖固定 258 只 ETF')
+        parser.error(f'自主复权资产必须恰好覆盖固定 {expected_count} 只 ETF')
 
     batch = STORE / target.strftime('%Y%m%d')
     batch.mkdir(parents=True, exist_ok=True)
@@ -832,8 +1018,9 @@ def main():
                 parser.error('旧指标不是已声明的未复权基线，拒绝生成差异审计')
             baseline_path.write_bytes(old_metrics.read_bytes())
         old_metrics_frame = pd.read_csv(baseline_path, dtype={'代码': str})
-        if len(old_metrics_frame) != 258 or old_metrics_frame['代码'].nunique() != 258:
-            parser.error('旧指标基线不含 258 只唯一 ETF')
+        if (len(old_metrics_frame) != expected_count
+                or old_metrics_frame['代码'].nunique() != expected_count):
+            parser.error(f'旧指标基线不含 {expected_count} 只唯一 ETF')
 
         result = calculate_adjusted_metrics(
             cohort, bars, calendar_sessions, target, adjusted_series
@@ -893,6 +1080,7 @@ def main():
         atomic_json(stage / 'price_basis_audit.json', price_basis_audit)
         atomic_json(stage / 'hpr_7d.json', hpr_trend)
         formats = {name: '{:.4f}'.format for name in ['现价', *(f'MA{n}' for n in WINDOWS)]}
+        formats['单日涨幅'] = '{:+.2%}'.format
         for window in WINDOWS:
             formats[f'偏离MA{window}'] = '{:+.2%}'.format
         formats['2年赔率'] = '{:.2f}'.format

@@ -128,7 +128,7 @@ clean: ## 清理 __pycache__ 和 .pyc
 	find . -type f -name '*.pyc' -delete
 
 .PHONY: watchlist-daily
-watchlist-daily: ## 258 只 ETF 观察池影子更新、离线重放和独立发布
+watchlist-daily: ## 75 万手、317 只 ETF 观察池影子更新、离线重放和独立发布
 	$(PYTHON) -m src.research.etf_watchlist_daily $(WATCHLIST_FLAGS)
 
 .PHONY: watchlist-calendar-stage

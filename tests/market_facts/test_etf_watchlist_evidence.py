@@ -106,3 +106,58 @@ def test_later_resumption_requires_code_bound_corroboration():
     fact = suspension_fact(later, "159583", corroborating_text=prior)
     assert (fact["suspension_date"], fact["resume_date"], fact["resume_time"]) == (
         "2025-09-11", "2025-09-12", "10:30")
+
+
+def test_result_notice_10_30_is_bound_to_its_announcement_day_not_halt_day():
+    april_stop = (
+        "基金代码：159547。第二次停牌时间为基金份额持有人大会计票之日"
+        "（2025年4月8日）开市起停牌，基金份额持有人大会决议生效公告日上午"
+        "10:30起复牌。"
+    )
+    april_result = (
+        "华夏中证红利低波动ETF基金份额持有人大会表决结果暨决议生效公告。"
+        "本基金已自本次基金份额持有人大会计票之日（2025年4月8日）开市起停牌，"
+        "并将自本公告发布日（2025年4月9日）上午10:30起复牌。"
+    )
+    fact = suspension_fact(
+        april_stop, "159547", corroborating_text=april_result,
+        corroborating_date="2025-04-09",
+    )
+    assert (fact["suspension_date"], fact["resume_date"], fact["resume_time"]) == (
+        "2025-04-08", "2025-04-09", "10:30")
+    assert fact["resume_date_source"] == "issuer_document_text"
+
+    july_stop = (
+        "基金代码：159547。本基金将自本次基金份额持有人大会计票之日"
+        "（2025年7月24日）上午开市起至基金份额持有人大会表决结果公告日上午"
+        "10:30停牌，10:30起复牌。"
+    )
+    july_result = "华夏中证红利低波动ETF基金份额持有人大会表决结果暨决议生效公告。"
+    fact = suspension_fact(
+        july_result, "159547", corroborating_text=july_stop,
+        corroborating_date="2025-07-24", announcement_date="2025-07-25",
+    )
+    assert (fact["suspension_date"], fact["resume_date"], fact["resume_time"]) == (
+        "2025-07-24", "2025-07-25", "10:30")
+    assert fact["resume_date_source"] == "issuer_announcement_index_date"
+
+
+def test_explicit_result_day_range_proves_prior_session_halt():
+    result = (
+        "基金代码：159552。本基金自本次基金份额持有人大会计票之日"
+        "（2025年4月23日）上午开市起至持有人大会表决结果公告日"
+        "（2025年4月24日）上午10:30停牌，10:30后复牌。"
+    )
+    fact = suspension_fact(result, "159552", announcement_date="2025-04-24")
+    assert (fact["suspension_date"], fact["resume_date"], fact["resume_time"]) == (
+        "2025-04-23", "2025-04-24", "10:30")
+    assert fact["resume_date_source"] == "issuer_document_text"
+
+
+def test_result_day_without_bound_stop_notice_does_not_explain_gap():
+    result = (
+        "基金代码：159547。表决结果公告日（2025年4月9日）上午10:30复牌。"
+    )
+    assert suspension_fact(
+        result, "159547", announcement_date="2025-04-09"
+    ) is None

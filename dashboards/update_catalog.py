@@ -133,7 +133,7 @@ def basket_entry() -> dict:
 
 
 def etf_volume_entry() -> dict:
-    latest = ROOT / "data/sources/etf_adjusted/v1.1/watchlist_daily/latest/etf_volume_watch.html"
+    latest = ROOT / "data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest/etf_volume_watch.html"
     standalone = CATALOG.with_name("etf_volume_watch.html")
     report = latest if latest.is_file() else standalone if standalone.is_file() else None
     data_date = None
@@ -145,21 +145,21 @@ def etf_volume_entry() -> dict:
                 or sha256(report) != receipt["files"][report.name]):
             raise ValueError("Invalid ETF release")
         data_date = receipt["trade_date"]
-        if f"<title>百万手 ETF 均线观察 · {data_date}</title>" not in report.read_text():
+        if f"<title>75万手 ETF 均线观察 · {data_date}</title>" not in report.read_text():
             raise ValueError("ETF report date mismatch")
     elif report:
-        title = re.search(r"<title>百万手 ETF 均线观察 · (\d{4}-\d{2}-\d{2})</title>",
+        title = re.search(r"<title>75万手 ETF 均线观察 · (\d{4}-\d{2}-\d{2})</title>",
                           report.read_text(encoding="utf-8"))
         if title:
             data_date = title.group(1)
     return {
         "id": "etf-volume-watch",
-        "title": "百万手 ETF 均线观察",
-        "subtitle": "FAF 候选分类 · MA200 偏离率",
+        "title": "75万手 ETF 均线观察",
+        "subtitle": "固定样本 · FAF 分类 · ashare-cycle 关注指数",
         "kind": "专题研究",
-        "description": ("查看 258 只固定样本的收盘价、均线和偏离率，按 FAF 功能类别浏览。"
-                        "目录指向观察池每日发布的最新已验收版本。" if latest.is_file() else
-                        "查看 258 只固定样本的收盘价、均线和偏离率，按 FAF 功能类别浏览。"
+        "description": ("查看 2026-11-20 成交量至少 75 万手的固定 ETF 样本，按 FAF 功能类别浏览；"
+                        "ashare-cycle 核心观察对象以色块标注。目录指向每日发布的最新已验收版本。" if latest.is_file() else
+                        "查看 2026-11-20 成交量至少 75 万手的固定 ETF 样本，按 FAF 功能类别浏览；"
                         "当前显示历史价格口径验收快照。"),
         "thumbnail": "etf",
         "report": report,

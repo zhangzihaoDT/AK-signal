@@ -7,6 +7,8 @@ import pandas as pd
 import pytest
 
 from scripts.exploration.etf_volume_watch import (
+    CORE_INDEX_BY_CODE,
+    CORE_INDEX_HIGHLIGHTS,
     FAF_SNAPSHOT,
     ROOT,
     TABLE_COLUMNS,
@@ -40,9 +42,31 @@ def test_ma_deviations_are_current_close_relative_to_each_average():
     assert result.loc[0, '偏离MA200'] == pytest.approx(0.375)
     assert pd.isna(result.loc[1, '偏离MA200'])
     assert TABLE_COLUMNS == (
-        '代码', 'ETF简称', '现价', '偏离MA30', '偏离MA50',
-        '偏离MA200', '2年赔率', '分类子类',
+        '代码', 'ETF简称', '现价', '单日涨幅', '偏离MA30', '偏离MA50',
+        '偏离MA200', '2年赔率', '分类子类', 'ashare-cycle',
     )
+
+
+def test_ashare_cycle_core_index_highlights_are_explicit_and_unique():
+    by_name = {item['name']: item['codes'] for item in CORE_INDEX_HIGHLIGHTS}
+    assert list(by_name) == [
+        '沪深300', '中证500', '中证1000', '科创50', '双创50', '创业板指',
+        '中证A500', '中证2000', '中证全指', '红利低波',
+    ]
+    assert len(CORE_INDEX_BY_CODE) == 45
+    assert by_name['创业板指'] == (
+        '159915', '159952', '159977', '159971', '159205', '159247', '159957',
+    )
+    assert not {'159949', '159682', '159681'} & set(by_name['创业板指'])
+    assert by_name['红利低波'] == ('512890', '563020', '159547')
+    assert '159680' in by_name['中证1000']
+    assert '512500' in by_name['中证500']
+    assert '159552' in by_name['中证2000']
+    assert '588380' in by_name['双创50']
+    assert CORE_INDEX_BY_CODE['588000']['name'] == '科创50'
+    assert CORE_INDEX_BY_CODE['159781']['name'] == '双创50'
+    assert CORE_INDEX_BY_CODE['512890']['name'] == '红利低波'
+    assert by_name['中证全指'] == ()
 
 
 def test_missing_hpr_stays_unavailable_without_fallback():
@@ -156,6 +180,12 @@ def test_dashboard_separates_user_summary_from_engineering_audit():
 
     assert '可排名 1/1' in dashboard
     assert '数据口径与工程审计' in dashboard
+    assert '单日涨幅' in dashboard
+    assert '点击表头可按任意列升降序排序' in dashboard
+    assert 'sort-button' in dashboard
+    assert 'core-legend' in dashboard
+    assert '双创50' in dashboard
+    assert '单日涨幅' in audit_page
     assert 'approved/adjusted.parquet' not in dashboard
     assert '质量状态' not in dashboard
     assert '数据来源' not in dashboard
@@ -374,6 +404,7 @@ def test_dashboard_uses_adjusted_history_and_raw_anchor_for_all_ma_windows():
     )
 
     assert result.loc[0, '现价'] == 10.0
+    assert result.loc[0, '单日涨幅'] == pytest.approx(1.0)
     assert result.loc[0, 'MA1'] == 10.0
     assert result.loc[0, 'MA30'] == pytest.approx((29 * 5 + 10) / 30)
     assert result.loc[0, 'MA50'] == pytest.approx((49 * 5 + 10) / 50)

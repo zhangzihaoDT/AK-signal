@@ -43,13 +43,21 @@ from src.research.etf_watchlist_hpr import (
 ROOT = store.ROOT
 BASE_DATE = date(2026, 11, 27)
 BASE_MANIFEST = store.CANDIDATE / "manifest.json"
-BASE_SHA256 = "d614f708b9efd501d1dcdf8ab63d7092a1dd4fb624e22dde4ae056ffcc8f95df"
-BASE_AUDIT = ROOT / "data/audits/etf_volume_watch/20261127"
-STATE = ROOT / "data/sources/etf_adjusted/v1.1/watchlist_daily"
+BASE_SHA256 = "e91482afc930115d968095209696cef743c74a7b6d91f6d4d74557dd93903e5d"
+BASE_AUDIT = ROOT / "data/audits/etf_volume_watch_750k/20261127"
+COHORT = ROOT / "config/etf_volume_750k_lots_20261120.csv"
+STATE = ROOT / "data/sources/etf_adjusted/v1.1/watchlist_daily_750k"
 CALENDAR = ROOT / "config/market_calendars/XSHG.json"
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 CORRECTION = re.compile(r"(?:更正|取消|撤销|终止).*(?:分红|收益分配|折算|拆分|合并)|"
                         r"(?:分红|收益分配|折算|拆分|合并).*(?:更正|取消|撤销|终止)")
+
+
+def cohort_codes():
+    cohort = pd.read_csv(COHORT, dtype={"fund_code": str})
+    if cohort.empty or cohort["fund_code"].duplicated().any():
+        raise ValueError("the frozen 750k cohort must be non-empty and unique")
+    return set(cohort["fund_code"])
 
 
 class TemporarySource(ValueError):
@@ -279,8 +287,9 @@ def validate_release(path):
         raise ValueError(f"release artifact inventory or digest mismatch: {path.name}")
     target = date.fromisoformat(receipt["trade_date"])
     _, series = read_watchlist_adjusted_batch(path / "asset/manifest.json", target)
-    if len(series) != 258:
-        raise ValueError("release does not contain the frozen 258-symbol cohort")
+    expected_symbols = cohort_codes()
+    if set(series) != expected_symbols:
+        raise ValueError("release does not contain the frozen 750k cohort")
     return receipt
 
 
@@ -655,7 +664,8 @@ def render_release(path, previous_path, target, bars, sessions):
     symbols = set(cohort["fund_code"])
     candidate = path / "asset/manifest.json"
     manifest, series = read_watchlist_adjusted_batch(candidate, target, symbols)
-    if len(series) != 258 or len(cohort) != 258 or len(manifest["instruments"]) != 258:
+    if (len(series) != len(cohort) or len(manifest["instruments"]) != len(cohort)
+            or {item["symbol"] for item in manifest["instruments"]} != set(cohort["fund_code"])):
         raise ValueError("dashboard cohort mismatch")
     result = dashboard.calculate_adjusted_metrics(cohort, bars, sessions, target, series)
     records, hpr = load_hpr(candidate, target, symbols, require_store=True)
@@ -702,6 +712,7 @@ def render_release(path, previous_path, target, bars, sessions):
         "hpr_quality": result["赔率数据质量"].value_counts().to_dict(),
     })
     formats = {name: "{:.4f}".format for name in ("现价", *(f"MA{n}" for n in dashboard.WINDOWS))}
+    formats["单日涨幅"] = "{:+.2%}".format
     formats.update({f"偏离MA{n}": "{:+.2%}".format for n in dashboard.WINDOWS})
     formats["2年赔率"] = "{:.2f}".format
     tabs, panels, details, audit = dashboard.render_faf(
@@ -763,8 +774,9 @@ def bootstrap(state, calendar):
                         for symbol, facts in frozen_suspensions.items()},
         "notices": {symbol: index["announcements"] for symbol, index in indexes.items()},
     }
+    expected_symbols = cohort_codes()
     if (any(fact["conflict"] for facts in frozen_suspensions.values() for fact in facts)
-            or len(coverage) != len(series) or len(series) != 258):
+            or len(coverage) != len(series) or set(series) != expected_symbols):
         raise ValueError("bootstrap identity or suspension evidence incomplete")
     stage = root / f".stage-{uuid4().hex}"
     stage.mkdir(parents=True)

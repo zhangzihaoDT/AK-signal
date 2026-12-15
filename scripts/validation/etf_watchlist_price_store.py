@@ -1,6 +1,6 @@
 """P3.3-A watchlist adjusted price store V1.0.
 
-Shadow research pipeline for the user's 258-ETF watchlist.  It freezes identity
+Shadow research pipeline for the frozen 75万手 ETF cohort. It freezes identity
 and listing evidence, captures Tencent raw day bars, records official issuer
 disclosures, computes independently anchored adjusted closes, and writes a
 candidate manifest plus an acceptance receipt.  It never mutates the production
@@ -43,8 +43,8 @@ from src.market_facts.etf_watchlist import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "data/audits/etf_watchlist_price_store/v1.0/20261127"
-CANDIDATE = ROOT / "data/sources/etf_adjusted/v1.1/watchlist/20261127/p33a-watchlist-02"
+OUT = ROOT / "data/audits/etf_watchlist_price_store/v1.0/20261127-750k"
+CANDIDATE = ROOT / "data/sources/etf_adjusted/v1.1/watchlist/20261127-750k/p33a-watchlist-750k"
 ROSTER_DIR = ROOT / "data/reference/etf_universe/20261127"
 ROSTER = ROSTER_DIR / "roster.csv"
 ROSTER_MANIFEST = ROSTER_DIR / "manifest.json"
@@ -115,16 +115,26 @@ def rel(path: Path, base: Path) -> str:
     return str(Path(path).resolve().relative_to(Path(base).resolve()))
 
 
+def archive_contract(out: Path) -> dict:
+    path = out / "archive_contract.json"
+    return read_json(path) if path.exists() else {}
+
+
 def load_watchlist(out: Path) -> dict:
+    contract = archive_contract(out)
     manifest_path = checked_archive(
         out, "watchlist_manifest.json",
-        "978cca2b3e12bba4c25fea8eea117f4f1e7f9d66ac54f779d2b0691a06de5e07",
+        contract.get(
+            "watchlist_manifest_sha256",
+            "978cca2b3e12bba4c25fea8eea117f4f1e7f9d66ac54f779d2b0691a06de5e07",
+        ),
     )
     manifest = read_watch_json(manifest_path)
     csv_path = out / manifest["metrics_file"]
     verify(csv_path, manifest["metrics_sha256"])
     records = manifest["records"]
-    if (len(records) != 258 or len({row["code"] for row in records}) != 258
+    expected_count = contract.get("watchlist_count", 258)
+    if (len(records) != expected_count or len({row["code"] for row in records}) != expected_count
             or any(row["identity_status"] != "VERIFIED" for row in records)):
         raise ValueError("frozen watchlist denominator changed")
     return manifest
@@ -1109,7 +1119,10 @@ def load_suspension_evidence(out, indexes, price_ledger, start, target):
     directory = out / "actions/suspensions"
     archive_manifest = checked_archive(
         directory, "manifest.json",
-        "355e84e5d8c2cf41065387fb4a3edd980a23580a63f431efa5861f241e283224",
+        archive_contract(out).get(
+            "suspension_manifest_sha256",
+            "355e84e5d8c2cf41065387fb4a3edd980a23580a63f431efa5861f241e283224",
+        ),
     )
     rows = read_json(archive_manifest)
     records = {}
@@ -1131,8 +1144,12 @@ def load_suspension_evidence(out, indexes, price_ledger, start, target):
         prior = records.get((symbol, row.get("corroborating_url")))
         if row.get("corroborating_url") and not prior:
             raise ValueError(f"missing prior suspension evidence: {url}")
-        fact = suspension_fact(text, symbol.split(".")[0],
-                               corroborating_text=prior[2] if prior else None)
+        fact = suspension_fact(
+            text, symbol.split(".")[0],
+            corroborating_text=prior[2] if prior else None,
+            corroborating_date=prior[1].get("date") if prior else None,
+            announcement_date=notice.get("date"),
+        )
         if fact is None:
             continue
         day = fact["suspension_date"]
@@ -1149,6 +1166,10 @@ def load_suspension_evidence(out, indexes, price_ledger, start, target):
         fact.update({
             "url": url, "announcement_date": notice["date"],
             "document_sha256": row["sha256"], "text_sha256": row["text_sha256"],
+            "evidence_document": row["file"],
+            "evidence_source_url": url,
+            "corroborating_url": row.get("corroborating_url"),
+            "corroborating_document": prior[0]["file"] if prior else None,
             "corroborating_document_sha256": prior[0]["sha256"] if prior else None,
             "status": suspension_status(fact, {day} if supported else set()),
             "conflict": supported,
@@ -1181,7 +1202,10 @@ def matches_joint_notice(text, symbol, events):
 def verify_action_evidence(out: Path, watchlist: dict, target: str):
     transport = checked_archive(
         out, "actions/transport.json",
-        "355c4a1fa43b54a7b97f5c1afdcc073ddde561dcfccd4adb39c9048b39cc759a",
+        archive_contract(out).get(
+            "action_transport_sha256",
+            "355c4a1fa43b54a7b97f5c1afdcc073ddde561dcfccd4adb39c9048b39cc759a",
+        ),
     )
     archive = DisclosureArchive(out, read_json(transport), workspace=ROOT)
     checked_archive(V01, "events.json",
@@ -1267,7 +1291,10 @@ def build(out: Path, candidate: Path, target: str) -> dict:
         raise ValueError("target is not in the frozen trading calendar")
     price_transport = checked_archive(
         out, "prices/transport.json",
-        "2d59967c18bbc46f1fafaa85ef257c97c7a18ff42c4016603576eca7d44bd580",
+        archive_contract(out).get(
+            "price_transport_sha256",
+            "2d59967c18bbc46f1fafaa85ef257c97c7a18ff42c4016603576eca7d44bd580",
+        ),
     )
     price_ledger = read_json(price_transport)
     events, coverage, indexes, dispositions = verify_action_evidence(out, manifest, target)

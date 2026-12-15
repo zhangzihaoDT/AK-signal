@@ -91,28 +91,38 @@ _RESUME = re.compile(
 )
 
 
-def suspension_fact(text, code, *, corroborating_text=None):
-    """Recognize an explicit whole session or a proven later resumption."""
+def suspension_fact(text, code, *, corroborating_text=None, corroborating_date=None,
+                   announcement_date=None):
+    """Recognize a full-session halt, including a result-day resumption.
+
+    Some issuer notices say the ETF is suspended from the counting-day open
+    until 10:30 on the day the meeting result is announced. The stop notice
+    and the result notice are separate disclosures, so the latter must be
+    supplied as corroboration (and its date must come from the verified issuer
+    index). Do not interpret that 10:30 as occurring on the stop day.
+    """
     compact = re.sub(r"\s+", "", text)
-    identities = set(re.findall(
-        r"(?:基金代码|产品代码|证券代码|交易代码|基金主代码|代码)[:：]?(\d{6})(?!\d)",
-        compact,
-    ))
-    if not identities and corroborating_text:
-        # The verified issuer index binds both documents to the same code.
-        # The prior original must also state the code and the same start day.
-        match = _RESUME.search(compact)
-        prior = re.sub(r"\s+", "", corroborating_text)
-        if match and any(
-            date(*map(int, occurrence.groups())) == date(*map(int, match.groups()[:3]))
-            for occurrence in re.finditer(_DATE + r"\)?(?:开市|开盘)起", prior.replace("）", ")"))
-        ):
-            identities = set(re.findall(r"代码[:：]?(\d{6})(?!\d)", prior))
-    if identities != {code}:
+    corroborating = re.sub(r"\s+", "", corroborating_text or "")
+
+    def identities(value):
+        return set(re.findall(
+            r"(?:基金代码|产品代码|证券代码|交易代码|基金主代码|代码)[:：]?(\d{6})(?!\d)",
+            value,
+        ))
+
+    primary_ids = identities(compact)
+    supporting_ids = identities(corroborating)
+    if primary_ids and primary_ids != {code}:
         return None
-    matches = list(_FULL_DAY.finditer(compact))
-    if len(matches) == 1:
-        match = matches[0]
+    if supporting_ids and supporting_ids != {code}:
+        return None
+    if not primary_ids and not (corroborating and supporting_ids == {code}):
+        return None
+
+    # Explicit same-session halts remain the simplest accepted form.
+    full_day_matches = list(_FULL_DAY.finditer(compact))
+    if len(full_day_matches) == 1:
+        match = full_day_matches[0]
         remainder = re.split(r"[。；]", compact[match.end():], maxsplit=1)[0]
         day = date(*map(int, match.groups()))
         same_day_resume = any(date(*map(int, item.groups())) == day
@@ -120,16 +130,89 @@ def suspension_fact(text, code, *, corroborating_text=None):
         if not _PARTIAL.search(remainder) and not same_day_resume:
             return {"code": code, "suspension_date": day.isoformat(), "scope": "FULL_SESSION",
                     "resume_date": None, "resume_time": None, "excerpt": match.group()}
-    matches = list(_RESUME.finditer(compact))
-    if len(matches) != 1:
+
+    # Existing single-document wording with both the halt and resume dates.
+    resume_matches = list(_RESUME.finditer(compact))
+    if len(resume_matches) == 1:
+        match = resume_matches[0]
+        start = date(*map(int, match.groups()[:3]))
+        resume = date(*map(int, match.groups()[3:6]))
+        if resume > start:
+            return {"code": code, "suspension_date": start.isoformat(), "scope": "FULL_SESSION",
+                    "resume_date": resume.isoformat(), "resume_time": match[7],
+                    "resume_date_source": "issuer_document_text",
+                    "excerpt": match.group()}
+
+    # Locate the start date specifically attached to a counting-day halt.
+    start_candidates = []
+    for source in (compact, corroborating):
+        for start_match in re.finditer(
+            r"计票(?:之)?日[^0-9]{0,30}" + _DATE, source
+        ):
+            context = source[max(0, start_match.start() - 24):start_match.end() + 120]
+            if re.search(r"(?:上午)?开市起.{0,80}停牌", context):
+                start_candidates.append((
+                    date(*map(int, start_match.groups())), context
+                ))
+    if len({day for day, _ in start_candidates}) != 1:
         return None
-    match = matches[0]
-    start = date(*map(int, match.groups()[:3]))
-    resume = date(*map(int, match.groups()[3:6]))
+    start, start_context = start_candidates[0]
+
+    # An explicit result-day date/time in either document is strongest.
+    combined = compact + corroborating
+    resume_patterns = (
+        r"(?:表决结果公告日|本公告发布日|公告发布日)[^0-9]{0,30}"
+        + _DATE + r"[^。；]{0,40}?(10[:：]30)[^。；]{0,20}(?:起)?复牌",
+        r"(?:表决结果公告日|本公告发布日|公告发布日)[^0-9]{0,30}"
+        + _DATE + r"[^。；]{0,40}?(10[:：]30)停牌[^。；]{0,20}(?:10[:：]30后)?复牌",
+    )
+    resumes = []
+    for pattern in resume_patterns:
+        resumes.extend(re.finditer(pattern, combined))
+    if resumes:
+        parsed = {
+            (date(*map(int, match.groups()[:3])), match.groups()[3].replace("：", ":"))
+            for match in resumes
+        }
+        if len(parsed) != 1:
+            return None
+        resume, resume_time = next(iter(parsed))
+        resume_date_source = "issuer_document_text"
+    else:
+        # A stop notice may refer only to “the morning of the result notice”.
+        # In that case bind the date to the verified, code-bound result notice.
+        has_result_day_clause = bool(re.search(
+            r"表决结果公告日[^。；]{0,50}(?:上午)?10[:：]30", combined
+        ))
+        primary_is_result = bool(re.search(r"表决结果|会议情况", compact))
+        support_is_result = bool(re.search(r"表决结果|会议情况", corroborating))
+        result_date_text = (
+            announcement_date if primary_is_result
+            else corroborating_date if support_is_result else None
+        )
+        try:
+            resume = date.fromisoformat(result_date_text or "")
+        except (ValueError, TypeError):
+            return None
+        if not (corroborating and has_result_day_clause
+                and (primary_is_result or support_is_result)):
+            return None
+        resume_time = "10:30"
+        resume_date_source = (
+            "issuer_announcement_index_date"
+            if primary_is_result else "corroborating_issuer_index_date"
+        )
+
     if resume <= start:
         return None
-    return {"code": code, "suspension_date": start.isoformat(), "scope": "FULL_SESSION",
-            "resume_date": resume.isoformat(), "resume_time": match[7], "excerpt": match.group()}
+    return {
+        "code": code, "suspension_date": start.isoformat(), "scope": "FULL_SESSION",
+        "resume_date": resume.isoformat(), "resume_time": resume_time,
+        "resume_date_source": resume_date_source,
+        "excerpt": start_context, "resume_excerpt": (
+            resumes[0].group() if resumes else "表决结果公告日上午10:30复牌"
+        ),
+    }
 
 
 def suspension_status(fact, positive_volume_dates):

@@ -55,6 +55,10 @@ def test_cash_terms_accept_per_ten_and_per_share_but_reject_conflicts():
     assert parse_cash_terms(text) == ("2026-01-19", "0.1230")
     assert parse_cash_terms("除息日 2026年1月19日 每份基金份额派发 0.0123 元") == (
         "2026-01-19", "0.0123")
+    assert parse_cash_terms(
+        "除息日 2025 年 9 月 17 日\n"
+        "本次分红方案（单位：元/10 份基金份\n0.120\n额）\n"
+    ) == ("2025-09-17", "0.012")
     conflict = ("本次分红方案（单位：元/10份基金份额）1.2300\n"
                 "每10份基金份额分红1.2400元\n"
                 "除息日 2026年1月19日\n")

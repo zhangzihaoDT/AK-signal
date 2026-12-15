@@ -242,6 +242,18 @@ def parse_cash_terms(text: str) -> tuple[str, str] | None:
     ):
         add(match[1], int(match[2]), "fixed_scheme_alt")
     for match in re.finditer(
+        r"本次(?:基金)?分红方案\s*[（(]\s*单位\s*[:：]?\s*元\s*/\s*(\d+)\s*份"
+        r"(?:基金份额)?\s*[）)]\s*([0-9]+(?:\.[0-9]+)?)",
+        compact,
+    ):
+        add(match[2], int(match[1]), "scheme_with_unit")
+    for match in re.finditer(
+        r"本次(?:基金)?分红方案\s*[（(]\s*单位\s*[:：]?\s*元\s*/\s*(\d+)\s*份基金份\s*"
+        r"([0-9]+(?:\.[0-9]+)?)\s*额\s*[）)]",
+        compact,
+    ):
+        add(match[2], int(match[1]), "scheme_with_unit_wrapped")
+    for match in re.finditer(
         r"每\s*(\d+)\s*份(?:基金)?份额(?:派发|分配|分红|派发现金红利)?\s*"
         r"(?:人民币)?\s*([0-9]+(?:\.[0-9]+)?)\s*元",
         compact,

@@ -120,7 +120,7 @@ def run_production(target):
 
 
 def render_agent(root):
-    log = root / "data/sources/etf_adjusted/v1.1/watchlist_daily/scheduler/agent.log"
+    log = root / "data/sources/etf_adjusted/v1.1/watchlist_daily_750k/scheduler/agent.log"
     return {
         "Label": LABEL,
         "ProgramArguments": [str(root / ".venv/bin/python"), "-m",

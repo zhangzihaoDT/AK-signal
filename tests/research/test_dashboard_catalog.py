@@ -115,12 +115,12 @@ def test_pinned_etf_and_catalog_only_recovery(tmp_path, monkeypatch):
     catalog.parent.mkdir()
     monkeypatch.setattr(update_catalog, "ROOT", root)
     monkeypatch.setattr(update_catalog, "CATALOG", catalog)
-    state = root / "data/sources/etf_adjusted/v1.1/watchlist_daily"
+    state = root / "data/sources/etf_adjusted/v1.1/watchlist_daily_750k"
     version = state / "versions/20261211-test"
     version.mkdir(parents=True)
     (state / "latest").symlink_to(version)
     report = version / "etf_volume_watch.html"
-    report.write_text("<title>百万手 ETF 均线观察 · 2026-12-11</title>")
+    report.write_text("<title>75万手 ETF 均线观察 · 2026-12-11</title>")
     (version / "release.json").write_text(json.dumps({
         "trade_date": "2026-12-11", "status": "ACCEPTED", "files": {report.name: _sha(report)}}))
     catalog.write_text("prior")
