@@ -20,10 +20,11 @@ description: Input one A-share ETF code and return ETF Risk Profile V1.3 four co
 
 ## 2. 数据来源与边界
 
-- 默认读取 `data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest/asset/manifest.json`，即当前已发布观察池复权资产（当前 317 只 ETF，`adjusted_etf_close` / `qfq`）。
+- 单只代码查询默认先调用只读 `check_coverage` 检查上市至最新目标日的完整历史：有覆盖需求的已验收候选时使用候选 Manifest（当前为 159611、159545）；否则使用已验收正式 `latest`。批量/全观察池计算仍读取正式 `latest`，不拼接多个隔离候选。
 - 通过 `src.market_facts.etf_adjusted.read_watchlist_adjusted_batch` 校验 Manifest、公司行为证据摘要、日历、所选 ETF 价格 CSV 摘要及锚点后，再投影给共享算子 `src.common.indicators.risk_profile.scan`。
 - 正式 `latest` 必须有 `release.json`，由 Market Facts 校验 `status=ACCEPTED`、`trade_date` 与 Manifest 一致，以及 `asset/manifest.json` 摘要与发布回执一致；不会因回执缺失而降级放行。
 - `--asset-manifest` 不能绕过资产准入：正式版本仍校验 release；隔离候选必须有 `ACCEPTED / COMPLETE` 的 `acceptance_receipt.json`，并绑定 Manifest、价格文件和 evidence audit 摘要。应先使用 `check_coverage` 选出可信来源，再将返回的 Manifest 传入计算器。
+- 单代码默认选择以完整上市历史为覆盖声明；若请求 `--full-history` 而没有已验收来源覆盖该范围，则报覆盖不足，不把部分正式资产描述为完整历史。普通 1/2 年窗口在没有全历史候选时仍可使用正式 `latest`，其窗口质量状态会反映可用覆盖。
 - **不回退到未复权行情、其他来源或旧日期文件。** 代码不在当前资产内、复权口径不符或完整性校验失败时报错退出，不伪造结果。
 - 计算口径沿用共享算子：只接受 `adjusted_etf_close`，不插值、不补价；不包含费用、税费、滑点、流动性或跟踪偏离。
 
@@ -34,13 +35,13 @@ description: Input one A-share ETF code and return ETF Risk Profile V1.3 four co
 | ETF 代码 | `--code` | 必填 | 六位代码，可带 `.SH`/`.SZ`；带后缀时核对 provider symbol |
 | 目标日 | `--as-of` | 最新资产目标日 | ISO 日期；不得晚于最新资产 `completed_through`，可回算该版本资产内的历史交易日 |
 | 观察窗口 | `--lookback-years` | `2` | 自然年回溯；`2`=近2年（默认），`1`=近1年 |
-| 全部可用历史 | `--full-history` | 关闭 | 使用该资产所能提供的最长可用复权历史，覆盖 `--lookback-years`；基金上市早于资产起点的 ETF 会标记 `TRUNCATED`（页面显示“历史受限”） |
+| 全部可用历史 | `--full-history` | 关闭 | 要求 Market Facts 验证上市日至目标日均有覆盖；不足时返回覆盖不足，不执行部分历史冒充全历史 |
 | 资产 Manifest | `--asset-manifest` | `latest` | 显式指定复权资产 Manifest，用于离线复算或验证 |
 | 输出文件 | `--output` | 标准输出 | 写入 JSON 文件；同时不回显 |
 
 不再提供 `--holding-days` 或 manifest `holding_days` 参数；R05 固定 `HPLR-40D`。
 
-默认 `lookback_years=2` 时，若窗口内历史完整，`data_quality_status` 为 `FULL`；窗口内上市的新 ETF 为 `PARTIAL`；资产采集起点晚于应有窗口为 `TRUNCATED`。使用 `--full-history` 时，旧上市 ETF 因资产起点晚于上市日会标记 `TRUNCATED`，应同时查看 `effective_window_start` 与实际覆盖天数。
+默认 `lookback_years=2` 时，若窗口内历史完整，`data_quality_status` 为 `FULL`；窗口内上市的新 ETF 为 `PARTIAL`；资产采集起点晚于应有窗口为 `TRUNCATED`。显式指定 Manifest 时仍可对其最长可用历史计算，但须结合 `effective_window_start` 与实际覆盖天数理解其覆盖限制。
 
 ## 4. 调用
 

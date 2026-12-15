@@ -14,6 +14,7 @@ from pathlib import Path
 
 from src.common.indicators import risk_profile as risk_operator
 from src.market_facts.etf_adjusted import (
+    check_coverage,
     read_watchlist_adjusted_batch,
     validate_asset_admission,
 )
@@ -50,7 +51,9 @@ def _latest_version_dir(state: Path) -> Path:
     return version_dir
 
 
-def _resolve_asset_manifest(root, asset_manifest):
+def _resolve_asset_manifest(
+    root, asset_manifest, *, preferred_code=None, require_full_history=False
+):
     root_path = Path(root).resolve() if root is not None else PROJECT_ROOT
     if asset_manifest is not None:
         manifest_path = Path(asset_manifest).resolve()
@@ -62,6 +65,24 @@ def _resolve_asset_manifest(root, asset_manifest):
         manifest_path = version_dir / "asset" / "manifest.json"
         if not manifest_path.is_file():
             raise ValueError(f"latest asset manifest missing: {manifest_path}")
+        if preferred_code is not None:
+            coverage = check_coverage(preferred_code, root=root_path)
+            item = coverage["results"][0]
+            source = item.get("source")
+            if require_full_history and not item.get("covered"):
+                detail = "; ".join(item.get("issues") or [])
+                if item.get("gaps"):
+                    detail = f"gaps={item['gaps']}"
+                raise ValueError(
+                    f"{preferred_code}: full-history coverage insufficient"
+                    + (f" ({detail})" if detail else "")
+                )
+            if item.get("covered") and source:
+                manifest_path = (root_path / source["manifest"]).resolve()
+            elif source and source.get("published") is True:
+                # If full listing history is unavailable, standard lookback
+                # calculations continue to use only the trusted formal asset.
+                manifest_path = (root_path / source["manifest"]).resolve()
     admission = validate_asset_admission(manifest_path, root=root_path)
     release = (
         admission["receipt_data"]
@@ -148,8 +169,17 @@ def calculate_etfs(
         if not suffix_by_code:
             raise ValueError("codes must be a nonempty iterable of ETF code strings")
 
+    preferred_code = (
+        next(iter(suffix_by_code)) if codes is not None and len(suffix_by_code) == 1
+        else None
+    )
     root_path, manifest_path, release, release_version, asset_target, admission = (
-        _resolve_asset_manifest(root, asset_manifest)
+        _resolve_asset_manifest(
+            root,
+            asset_manifest,
+            preferred_code=preferred_code,
+            require_full_history=lookback_years is None,
+        )
     )
     calc_target = asset_target
     if as_of is not None:

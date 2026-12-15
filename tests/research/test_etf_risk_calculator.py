@@ -1,5 +1,6 @@
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 from decimal import Decimal, ROUND_HALF_UP
@@ -201,7 +202,9 @@ def test_suffix_as_of_explicit_manifest_and_full_history(tmp_path):
     assert historical["n_observations"] == 5
     assert historical["metrics"]["rolling_holding_loss_ratio"] is None
 
-    full = calculate_etf("510300", root=tmp_path, lookback_years=None)
+    full = calculate_etf(
+        "510300", root=tmp_path, asset_manifest=manifest_path, lookback_years=None
+    )
     assert full["window_mode"] == "full_history"
     assert full["lookback_years"] is None
     assert full["window_start"] == "2023-01-01"
@@ -271,6 +274,85 @@ def test_explicit_candidate_manifest_requires_market_facts_acceptance_receipt(tm
         )
 
 
+def test_default_single_code_selects_coverage_admitted_candidate(tmp_path, monkeypatch):
+    latest_manifest, _ = write_asset_fixture(tmp_path)
+    candidate_dir = (
+        tmp_path / "data/sources/etf_adjusted/v1.1/full_history_candidates"
+        / "20260116" / "510300"
+    )
+    candidate_dir.parent.mkdir(parents=True)
+    shutil.copytree(latest_manifest.parent, candidate_dir)
+    manifest_path = candidate_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    spec = manifest["instruments"][0]
+    evidence = manifest["evidence_audit"]
+    receipt = {
+        "status": "ACCEPTED",
+        "code": spec["symbol"],
+        "symbol": spec["provider_symbol"],
+        "source_window_start": spec["source_window_start"],
+        "source_window_end": spec["source_window_end"],
+        "price_basis": spec["price_basis"],
+        "adjustment_method": spec["adjustment_method"],
+        "corporate_action_status": spec["corporate_action_status"],
+        "price_rows": spec["trade_days"],
+        "first_trade_date": spec["first_trade_date"],
+        "last_trade_date": spec["last_trade_date"],
+        "full_history_status": "COMPLETE",
+        "corporate_action_history_coverage": "PASS",
+        "unexplained_missing_sessions": 0,
+        "unexplained_adjustment_differences": 0,
+        "candidate": {
+            "directory": str(candidate_dir.relative_to(tmp_path)),
+            "manifest": str(manifest_path.relative_to(tmp_path)),
+            "manifest_sha256": _sha(manifest_path),
+            "prices_sha256": spec["prices_sha256"],
+            "evidence_audit_sha256": evidence["sha256"],
+        },
+        "latest_untouched": {
+            "manifest_sha256": "a" * 64,
+            "manifest_sha256_after": "a" * 64,
+        },
+    }
+    (candidate_dir / "acceptance_receipt.json").write_text(
+        json.dumps(receipt), encoding="utf-8"
+    )
+
+    def candidate_covers(code, *, root):
+        assert code == "510300"
+        return {"results": [{
+            "covered": True,
+            "source": {
+                "kind": "accepted_full_history_candidate",
+                "published": False,
+                "manifest": str(manifest_path.relative_to(root)),
+            },
+        }]}
+
+    monkeypatch.setattr(
+        "src.research.etf_risk_calculator.check_coverage", candidate_covers
+    )
+    result = calculate_etf("510300", root=tmp_path)
+    assert result["asset_provenance"]["asset_admission_kind"] == "candidate"
+    assert result["asset_provenance"]["asset_manifest"] == str(
+        manifest_path.relative_to(tmp_path)
+    )
+
+
+def test_full_history_fails_when_coverage_check_is_incomplete(tmp_path, monkeypatch):
+    write_asset_fixture(tmp_path)
+    monkeypatch.setattr(
+        "src.research.etf_risk_calculator.check_coverage",
+        lambda code, *, root: {"results": [{
+            "covered": False,
+            "source": {"published": True},
+            "gaps": {"missing_start": True},
+        }]},
+    )
+    with pytest.raises(ValueError, match="full-history coverage insufficient"):
+        calculate_etf("510300", root=tmp_path, lookback_years=None)
+
+
 def test_hplr_40d_for_etf_code(tmp_path):
     from datetime import date, timedelta
 
@@ -278,8 +360,10 @@ def test_hplr_40d_for_etf_code(tmp_path):
     dates = [(base + timedelta(days=index)).isoformat() for index in range(44)]
     values = ["100"] * 44
     values[40:44] = ["90", "110", "100", "95"]
-    write_asset_fixture(tmp_path, dates=dates, values=values)
-    result = calculate_etf("510300", root=tmp_path, lookback_years=None)
+    manifest_path, _ = write_asset_fixture(tmp_path, dates=dates, values=values)
+    result = calculate_etf(
+        "510300", root=tmp_path, asset_manifest=manifest_path, lookback_years=None
+    )
     assert result["holding_period_trading_days"] == 40
     assert result["details"]["holding_window_count"] == 4
     assert result["details"]["loss_window_count"] == 2
