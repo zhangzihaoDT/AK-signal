@@ -18,6 +18,7 @@
 | Basket Compare V2 | 读取 `data/hub/basket_comparison.json` 的已登记指针，并校验报告/Manifest SHA-256 | `make basket-refresh START=YYYY-MM-DD END=YYYY-MM-DD`（或 `make basket` + 快照） |
 | IC500 Full Trend | `data/audits/ic500_trend/ic500_trend_full.html`（离线内嵌 Plotly） | `.venv/bin/python scripts/exploration/ic500_trend_full.py --inline --output data/audits/ic500_trend/ic500_trend_full.html` |
 | A-Shape V2 | `data/audits/a_shape_v2/official-*/a_shape_v2_report.html` | 重跑扫描后执行 `.venv/bin/python scripts/exploration/a_shape_v2_report.py` |
+| 新能源汽车产业观察 | `data/audits/new_energy_industry_watch/new_energy_industry_watch.html` | 仅手动刷新：`.venv/bin/python scripts/exploration/new_energy_industry_watch.py`（按最新已验收交易日获取各 ETF 全历史），再运行 `make dashboards-index`；不自动更新 |
 
 静态页面本身不能执行 shell 命令；你直接说“更新某个看板”即可，我会运行对应命令并执行 `make dashboards-index` 刷新目录。日报暂停发布期间，手动运行 `make run-day` 仍会发布新批次。
 

@@ -223,6 +223,31 @@ def ashape_entry() -> dict:
     }
 
 
+def new_energy_entry() -> dict:
+    report = ROOT / "data/audits/new_energy_industry_watch/new_energy_industry_watch.html"
+    data_date = None
+    if report.is_file():
+        page = report.read_text(encoding="utf-8", errors="ignore")[:200_000]
+        found = re.search(r"(?:(?:主)?行情)?快照截至\s*(\d{4}-\d{2}-\d{2})", page)
+        if found:
+            data_date = found.group(1)
+    return {
+        "id": "new-energy-industry-watch",
+        "title": "新能源汽车产业观察",
+        "subtitle": "产业链分段 · ETF 历史范围",
+        "kind": "专题研究",
+        "description": "四支 ETF 观察产业链；智能汽车 ETF（159888）为整车主题备选，科创芯片设计 ETF 为智能化补充。",
+        "thumbnail": "energy",
+        "report": report,
+        "data_date": data_date,
+        "updated": modified_label(report) if report.is_file() else None,
+        "updated_at": modified_time(report),
+        "status_label": "专题快照" if report.is_file() else "待生成",
+        "status_class": "fixed" if report.is_file() else "unavailable",
+        "command": ".venv/bin/python scripts/exploration/new_energy_industry_watch.py",
+    }
+
+
 def csi500_entry() -> dict:
     manifest_path = ROOT / "scripts/exploration/a_share_index_technical_analysis/sources.json"
     report = ROOT / "data/audits/a_share_index_technical_analysis/csi500_price_channel.html"
@@ -306,6 +331,15 @@ def az_position_entry() -> dict:
 
 
 def thumbnail(kind: str) -> str:
+    if kind == "energy":
+        return '''<svg viewBox="0 0 640 260" role="img" aria-label="新能源汽车产业链 ETF 走势预览">
+          <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
+          <path d="M48 54H592M48 108H592M48 162H592M48 216H592" stroke="#E4EDF2" stroke-width="2"/>
+          <path d="M54 202 103 187 151 194 198 162 248 170 297 135 347 148 396 107 445 120 494 84 544 78 590 59" fill="none" stroke="#174A7C" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M54 213 103 198 151 180 198 187 248 151 297 158 347 126 396 138 445 99 494 108 544 82 590 91" fill="none" stroke="#2D8BBF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M294 218 344 194 394 202 444 162 494 173 544 134 590 143" fill="none" stroke="#39846B" stroke-width="3" stroke-dasharray="6 6" stroke-linecap="round"/>
+          <circle cx="590" cy="59" r="6" fill="#D79A36" stroke="#FFF" stroke-width="3"/>
+        </svg>'''
     if kind == "etf":
         return '''<svg viewBox="0 0 640 260" role="img" aria-label="ETF 分类表格示意">
           <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
@@ -527,6 +561,7 @@ def catalog_entries():
         basket_entry(),
         ic500_entry(),
         ashape_entry(),
+        new_energy_entry(),
     ]
     entries.sort(key=lambda entry: (data_date_key(entry.get("data_date")), entry.get("updated_at", 0)), reverse=True)
     return entries

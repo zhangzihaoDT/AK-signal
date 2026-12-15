@@ -74,10 +74,28 @@
       </div>
       <div class="brand" aria-label="ZH mark">ZH</div>
     </header>
-    <p class="summary"><strong>08</strong> 个可用看板 <span class="summary-dot"></span> 按数据截止日降序 · 本机离线入口</p>
+    <p class="summary"><strong>09</strong> 个可用看板 <span class="summary-dot"></span> 按数据截止日降序 · 本机离线入口</p>
     <p class="hint">手动更新：重建对应报告后运行 <code>make dashboards-index</code>；各看板命令见 <a href="README.md">dashboards/README.md</a>。日报当前暂停发布。</p>
     <section class="grid" aria-label="看板列表">
-      <article class="dashboard-card" id="etf-volume-watch">
+      <article class="dashboard-card" id="new-energy-industry-watch">
+      <div class="preview preview-energy"><svg viewBox="0 0 640 260" role="img" aria-label="新能源汽车产业链 ETF 走势预览">
+          <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
+          <path d="M48 54H592M48 108H592M48 162H592M48 216H592" stroke="#E4EDF2" stroke-width="2"/>
+          <path d="M54 202 103 187 151 194 198 162 248 170 297 135 347 148 396 107 445 120 494 84 544 78 590 59" fill="none" stroke="#174A7C" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M54 213 103 198 151 180 198 187 248 151 297 158 347 126 396 138 445 99 494 108 544 82 590 91" fill="none" stroke="#2D8BBF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M294 218 344 194 394 202 444 162 494 173 544 134 590 143" fill="none" stroke="#39846B" stroke-width="3" stroke-dasharray="6 6" stroke-linecap="round"/>
+          <circle cx="590" cy="59" r="6" fill="#D79A36" stroke="#FFF" stroke-width="3"/>
+        </svg></div>
+      <div class="card-body">
+        <div class="card-kicker"><span>专题研究</span><span class="status fixed">专题快照</span></div>
+        <h2>新能源汽车产业观察</h2>
+        <p class="subtitle">产业链分段 · ETF 历史范围</p>
+        <p class="description">四支 ETF 观察产业链；智能汽车 ETF（159888）为整车主题备选，科创芯片设计 ETF 为智能化补充。</p>
+        <div class="meta"><span>数据截至 <strong>2026-12-14</strong></span><span>页面生成 <strong>2026-12-15 12:14</strong></span></div>
+        <div class="card-actions"><a class="open-link" href="../data/audits/new_energy_industry_watch/new_energy_industry_watch.html">打开看板 <span aria-hidden="true">↗</span></a><span class="local-mark">本机文件</span></div>
+      </div>
+    </article>
+<article class="dashboard-card" id="etf-volume-watch">
       <div class="preview preview-etf"><svg viewBox="0 0 640 260" role="img" aria-label="ETF 分类表格示意">
           <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
           <rect x="48" y="28" width="96" height="28" rx="6" fill="#7ECDEB"/>
@@ -246,9 +264,9 @@
     <details class="manual">
       <summary>手动更新命令</summary>
       <p>静态页不执行 shell；在终端运行对应命令后，再执行 <code>make dashboards-index</code> 刷新本页。也可以直接告诉我更新哪个看板。</p>
-      <div class="table-wrap"><table><tbody><tr><td>75万手 ETF 均线观察</td><td><code>make watchlist-daily WATCHLIST_FLAGS=&quot;--date YYYY-MM-DD --publish&quot;</code></td></tr><tr><td>ashare-cycle</td><td><code>.venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py</code></td></tr><tr><td>AZ 仓位观察</td><td><code>.venv/bin/python scripts/exploration/az_position_watch.py --snapshot data/audits/az_position_watch/YYYYMMDD/snapshot.json</code></td></tr><tr><td>Holdings Dashboard</td><td><code>重建 Data App 并导出 HTML 后执行 make dashboards-index</code></td></tr><tr><td>Market Facts 日报</td><td><code>make run-day</code></td></tr><tr><td>IC500 Full Trend</td><td><code>.venv/bin/python scripts/exploration/ic500_trend_full.py --inline --output data/audits/ic500_trend/ic500_trend_full.html</code></td></tr><tr><td>A-Shape V2</td><td><code>重跑扫描后：.venv/bin/python scripts/exploration/a_shape_v2_report.py</code></td></tr><tr><td>Basket Compare V2</td><td><code>make basket-refresh START=YYYY-MM-DD END=YYYY-MM-DD</code></td></tr></tbody></table></div>
+      <div class="table-wrap"><table><tbody><tr><td>新能源汽车产业观察</td><td><code>.venv/bin/python scripts/exploration/new_energy_industry_watch.py</code></td></tr><tr><td>75万手 ETF 均线观察</td><td><code>make watchlist-daily WATCHLIST_FLAGS=&quot;--date YYYY-MM-DD --publish&quot;</code></td></tr><tr><td>ashare-cycle</td><td><code>.venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py</code></td></tr><tr><td>AZ 仓位观察</td><td><code>.venv/bin/python scripts/exploration/az_position_watch.py --snapshot data/audits/az_position_watch/YYYYMMDD/snapshot.json</code></td></tr><tr><td>Holdings Dashboard</td><td><code>重建 Data App 并导出 HTML 后执行 make dashboards-index</code></td></tr><tr><td>Market Facts 日报</td><td><code>make run-day</code></td></tr><tr><td>IC500 Full Trend</td><td><code>.venv/bin/python scripts/exploration/ic500_trend_full.py --inline --output data/audits/ic500_trend/ic500_trend_full.html</code></td></tr><tr><td>A-Shape V2</td><td><code>重跑扫描后：.venv/bin/python scripts/exploration/a_shape_v2_report.py</code></td></tr><tr><td>Basket Compare V2</td><td><code>make basket-refresh START=YYYY-MM-DD END=YYYY-MM-DD</code></td></tr></tbody></table></div>
     </details>
-    <footer><span>本地目录 · 不上传报告与行情快照</span><span>目录刷新 2026-12-15 09:32</span></footer>
+    <footer><span>本地目录 · 不上传报告与行情快照</span><span>目录刷新 2026-12-15 12:14</span></footer>
   </main>
 </body>
 </html>
