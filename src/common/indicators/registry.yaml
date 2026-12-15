@@ -69,6 +69,76 @@ operators:
     test_location: tests/common/test_hpr.py
     cli_wrapper: .agents/skills/historical-payoff-ratio/scripts/calculate.py
 
+  - id: RISK_PROFILE
+    name: ETF Risk Profile
+    display_name: ETF 风险画像
+    status: stable
+    module: src.common.indicators.risk_profile
+    public_api:
+      - calculate
+      - scan
+    scope: Historical single-ETF risk profile from its own adjusted-close series; describes max drawdown, underwater time, longest drawdown duration, down-day frequency, and rolling 40-trading-day holding-period loss frequency (HPLR-40D). Not a forecast, probability estimate, or trading rule.
+    mathematical_definition: "R01 MDD=max_t(M_t-P_t)/M_t; R02 TUW=count(P_t<M_t)/n; R03 longest peak-to-recovery trading-day span; R04 DDR=count(P_t<P_{t-1})/(n-1); R05 HPLR-40D=count(P_{t+40}<P_t)/(n-40)"
+    input_contract:
+      id: risk-profile-input
+      version: 2.0.0
+      manifest_required:
+        - instruments
+      manifest_date_requires_one_of:
+        - as_of
+        - completed_through
+      instrument_required:
+        - symbol
+        - prices_csv
+      defaults:
+        lookback_years: null
+        series_mode: etf
+        price_basis: adjusted_etf_close
+      fixed_parameters:
+        hplr_horizon_trading_days: 40
+      price_csv_columns:
+        required:
+          - trade_date
+          - close
+        optional:
+          - price_basis
+          - series_price_basis
+          - adjustment_method
+    output_contract:
+      id: risk-profile-result
+      version: 1.0.0
+      fields:
+        - algorithm_version
+        - profile_version
+        - calculation_status
+        - data_quality_status
+        - window_mode
+        - window_start
+        - window_end
+        - effective_window_start
+        - effective_window_end
+        - metrics
+        - details
+        - undefined_metrics
+        - warnings
+    supported_series:
+      etf:
+        price_basis:
+          - adjusted_etf_close
+    algorithm_version: 1.2.0
+    quality_rules:
+      - require_positive_finite_prices
+      - require_adjusted_etf_close_only
+      - fix_hplr_horizon_at_40_trading_days
+      - reject_holding_days_parameter
+      - reject_conflicting_duplicate_dates
+      - reject_declared_price_basis_or_adjustment_mismatch
+      - preserve_full_partial_truncated_gapped_unverified_unavailable_invalid_data
+      - preserve_insufficient_history_and_undefined_metrics
+      - missing_or_invalid_results_remain_in_batch_output
+    test_location: tests/common/test_risk_profile.py
+    cli_wrapper: .agents/skills/etf-risk-profile/scripts/calculate.py
+
   - id: MA
     name: Moving Average
     status: candidate

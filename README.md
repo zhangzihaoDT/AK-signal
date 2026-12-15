@@ -37,7 +37,7 @@ AKsignal **不新增或维护独立交易策略运行体系**，不生成交易�
 
 AKsignal 在公共行情事实之上建立 **Financial Operators V1.0.0**：面向多个研究项目复用的确定性计算层。Market Facts 负责数据来源、身份、价格口径和质量；算子消费明确契约并计算派生指标；Research & Applications 负责项目专属适配、分析与展示。算子不采集行情、不静默转换口径，也不生成交易动作。
 
-首个正式算子为 HPR V1.4.1（历史价格区间赔率），公开 API 位于 `src/common/indicators/hpr.py`；算子目录与登记表见 [`src/common/indicators/README.md`](src/common/indicators/README.md) 和 [`registry.yaml`](src/common/indicators/registry.yaml)。架构、准入、依赖与版本规则见 [Financial Operators 架构定义](docs/FINANCIAL_OPERATORS.md)。MA、RPS 与 Risk 目前仅列为候选，未迁移为公共 API。
+首个正式算子为 HPR V1.4.1（历史价格区间赔率），公开 API 位于 `src/common/indicators/hpr.py`；第二个正式算子为 ETF Risk Profile V1.2（单只 ETF 历史风险画像，算法 `1.2.0`，HPLR 固定 40 个交易日），公开 API 位于 `src/common/indicators/risk_profile.py`，按 ETF 代码查询的计算器入口位于 `src/research/etf_risk_calculator.py` 与 `.agents/skills/etf-risk-calculator/`。算子目录与登记表见 [`src/common/indicators/README.md`](src/common/indicators/README.md) 和 [`registry.yaml`](src/common/indicators/registry.yaml)。架构、准入、依赖与版本规则见 [Financial Operators 架构定义](docs/FINANCIAL_OPERATORS.md)。MA、RPS 与 Portfolio Risk 目前仅列为候选，未迁移为公共 API。
 
 ## 日常运行与报告
 
@@ -67,7 +67,7 @@ make daily-scheduler-status
 
 - `config/`：数据来源、资产身份、分类、市场观察和研究配置。
 - `src/market_facts/`：标准化数据契约、来源适配、质量门、数据采集与市场事实计算。
-- `src/common/indicators/`：Financial Operators 公共计算算子；当前正式算子为 HPR。
+- `src/common/indicators/`：Financial Operators 公共计算算子；当前正式算子为 HPR 与 ETF Risk Profile。
 - `src/observation/`：日报事实组织、展示和验收。
 - `src/research/baskets/`：正式 Basket Compare V2。
 - `scripts/`：数据维护、审计、验证与独立专题研究工具。

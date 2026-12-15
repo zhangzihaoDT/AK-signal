@@ -1,0 +1,88 @@
+{
+  "engine_version": "1.2.0",
+  "profile_version": "ETF Risk Profile V1.2",
+  "requested_as_of": "2025-11-28",
+  "lookback_years": null,
+  "holding_period_trading_days": 40,
+  "summary": {
+    "total": 1,
+    "calculable": 1,
+    "all_metrics_defined": 1,
+    "data_quality_counts": {
+      "FULL": 1,
+      "PARTIAL": 0,
+      "TRUNCATED": 0,
+      "GAPPED": 0,
+      "UNVERIFIED": 0,
+      "UNAVAILABLE": 0,
+      "INVALID_DATA": 0
+    },
+    "calculation_status_counts": {
+      "OK": 1,
+      "INSUFFICIENT_HISTORY": 0,
+      "STALE": 0,
+      "INVALID_DATA": 0,
+      "UNAVAILABLE": 0
+    }
+  },
+  "results": [
+    {
+      "algorithm_version": "1.2.0",
+      "profile_version": "ETF Risk Profile V1.2",
+      "symbol": "EXAMPLE_ETF",
+      "requested_as_of": "2025-11-28",
+      "as_of": "2025-11-28",
+      "window_mode": "full_history",
+      "lookback_years": null,
+      "holding_period_trading_days": 40,
+      "window_start": "2025-09-01",
+      "window_end": "2025-11-28",
+      "effective_window_start": "2025-09-01",
+      "effective_window_end": "2025-11-28",
+      "effective_calendar_days": 89,
+      "effective_lookback_years": 0.2409,
+      "series_mode": "etf",
+      "price_basis": "adjusted_etf_close",
+      "source": "synthetic_fixture",
+      "source_endpoint": "fixture_csv",
+      "adjustment_method": "qfq",
+      "listing_date": "2025-09-01",
+      "listing_date_verified": true,
+      "source_window_start": "2025-09-01",
+      "history_start_reason": "listing",
+      "first_observed_date": "2025-09-01",
+      "last_observed_date": "2025-11-28",
+      "n_observations": 65,
+      "expected_observations": 65,
+      "missing_observations": 0,
+      "missing_dates": [],
+      "point_in_time_verified": true,
+      "metrics": {
+        "max_drawdown": 0.14186431737629673,
+        "time_under_water_ratio": 0.8153846153846154,
+        "longest_drawdown_duration_trading_days": 37,
+        "down_day_ratio": 0.53125,
+        "rolling_holding_loss_ratio": 0.24
+      },
+      "details": {
+        "max_drawdown_peak_date": "2025-09-09",
+        "max_drawdown_trough_date": "2025-10-07",
+        "drawdown_episode_count": 2,
+        "longest_drawdown_peak_date": "2025-09-09",
+        "longest_drawdown_recovery_date": "2025-10-30",
+        "longest_drawdown_duration_calendar_days": 51,
+        "longest_drawdown_ongoing": false,
+        "underwater_observations": 53,
+        "return_observations": 64,
+        "down_observations": 34,
+        "holding_window_count": 25,
+        "loss_window_count": 6
+      },
+      "undefined_metrics": [],
+      "calculation_status": "OK",
+      "data_quality_status": "FULL",
+      "data_quality_flags": [],
+      "warnings": []
+    }
+  ]
+}

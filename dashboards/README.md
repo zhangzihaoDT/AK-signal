@@ -19,6 +19,7 @@
 | IC500 Full Trend | `data/audits/ic500_trend/ic500_trend_full.html`（离线内嵌 Plotly） | `.venv/bin/python scripts/exploration/ic500_trend_full.py --inline --output data/audits/ic500_trend/ic500_trend_full.html` |
 | A-Shape V2 | `data/audits/a_shape_v2/official-*/a_shape_v2_report.html` | 重跑扫描后执行 `.venv/bin/python scripts/exploration/a_shape_v2_report.py` |
 | 新能源汽车产业观察 | `data/audits/new_energy_industry_watch/new_energy_industry_watch.html` | 仅手动刷新：`.venv/bin/python scripts/exploration/new_energy_industry_watch.py`（按最新已验收交易日获取各 ETF 全历史），再运行 `make dashboards-index`；不自动更新 |
+| ETF 风险计算器 | `data/audits/etf_risk_calculator/etf_risk_calculator.html`，内嵌最新观察池 ETF 的 ETF Risk Profile V1.2 静态快照（近1年 / 近2年 / 全部可用历史切换，HPLR-40D） | `.venv/bin/python scripts/exploration/etf_risk_calculator_report.py && make dashboards-index`；或直接运行 `.venv/bin/python .agents/skills/etf-risk-calculator/scripts/calculate.py --code 510300` |
 
 静态页面本身不能执行 shell 命令；你直接说“更新某个看板”即可，我会运行对应命令并执行 `make dashboards-index` 刷新目录。日报暂停发布期间，手动运行 `make run-day` 仍会发布新批次。
 
@@ -29,6 +30,10 @@ ashare-cycle 的长桥历史 K 线额度不足时，可运行 `.venv/bin/python 
 目录卡片固定到通过交付验收的不可变版本。观察池的实时发布指针见[最新已验收版本](../data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest/etf_volume_watch.html)，使用基准日 2026-11-20 成交量至少 75 万手的 317 只固定样本，按现价相对 MA200 的偏离率降序展示；表内增加“单日涨幅”及可交互排序。`ashare-cycle` 关注的核心指数 ETF 使用统一色块标注，增强型 ETF 仍按 FAF P2.01 归入“多策略”。“2年赔率”单元格内附有近 7 个交易日的滚动赔率迷你折线。折线基于本次发布的同一自主前复权历史回算，不代表历史发布时的点时值，逐点回执保留在 `hpr_7d.json`。看板主视图聚焦收盘覆盖、可排名数量与分类浏览；数据来源、价格口径、质量统计和审计材料单独放在同批次的 `audit.html`。行情明细 CSV 保留各均线（含 MA250）等字段。历史 MA 与 HPR 使用目标日观察池自主前复权候选，现价继续使用新浪不复权收盘，并校验现价与复权基准日价格一致。目标日缺少候选 Manifest、身份不全或价格缺失时停止更新，不回退到未复权历史行情。
 
 更新入口为 `make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"`，发布前复核 317 只腾讯/新浪收盘、候选 Manifest、锚点一致性和 HPR 质量。旧的 258 只发布版本保留在 `watchlist_daily/versions/`，不改写历史；新的 75 万手版本使用独立的 `watchlist_daily_750k/` 状态目录。
+
+## ETF 风险计算器
+
+离线静态页 `data/audits/etf_risk_calculator/etf_risk_calculator.html` 由 `.venv/bin/python scripts/exploration/etf_risk_calculator_report.py` 从最新已验收观察池复权资产生成。页面内嵌当前资产全部 ETF 在三个统计窗口下的 ETF Risk Profile V1.2 指标（R01 MDD、R02 TUW、R03 MDD Duration、R04 DDR、R05 HPLR-40D），支持在 **近1年 / 近2年（默认）/ 全部可用历史** 之间切换，输入六位代码查询、按代码或名称筛选全部样本、点击表格行切换，并展示数据覆盖状态（完整覆盖 / 上市不足 / 历史受限 / 行情缺失 / 尚未核验）、有效窗口、回撤峰谷和来源版本。计算直接调用共享算子 `src.research.etf_risk_calculator.calculate_etfs`，R05 固定为 40 个交易日滚动持有亏损率（HPLR-40D），不提供持有期限参数；「全部可用历史」使用当前复权资产所能提供的最长历史，受资产采集起点限制的 ETF 会标记为“历史受限”。页面是静态快照，不联网也不执行 shell。更新数据后重跑生成脚本并执行 `make dashboards-index`。
 
 ## 刷新目录
 

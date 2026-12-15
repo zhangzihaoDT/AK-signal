@@ -106,6 +106,37 @@ def test_catalog_uses_latest_local_report_paths_and_metadata(tmp_path, monkeypat
     assert positions == sorted(positions)
 
 
+def test_etf_risk_calculator_card_and_local_link(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    catalog = root / "dashboards/index.html"
+    catalog.parent.mkdir(parents=True)
+    monkeypatch.setattr(update_catalog, "ROOT", root)
+    monkeypatch.setattr(update_catalog, "CATALOG", catalog)
+    report = root / "data/audits/etf_risk_calculator/etf_risk_calculator.html"
+    report.parent.mkdir(parents=True)
+    report.write_text(
+        '<!doctype html><html><head><meta name="data-date" content="2026-12-14">'
+        '<title>ETF 风险计算器 · 2026-12-14</title></head><body>calculator</body></html>',
+        encoding="utf-8",
+    )
+
+    update_catalog.main()
+
+    html = catalog.read_text(encoding="utf-8")
+    assert 'id="etf-risk-calculator"' in html
+    assert "ETF 风险计算器" in html
+    assert "../data/audits/etf_risk_calculator/etf_risk_calculator.html" in html
+    assert "2026-12-14" in html
+    entry = next(
+        item for item in update_catalog.catalog_entries()
+        if item["id"] == "etf-risk-calculator"
+    )
+    assert entry["data_date"] == "2026-12-14"
+    assert entry["status_label"] == "离线工具"
+    assert entry["report"] == report
+    assert "etf_risk_calculator_report.py" in entry["command"]
+
+
 def test_pinned_etf_and_catalog_only_recovery(tmp_path, monkeypatch):
     from src.research import etf_watchlist_delivery as delivery
     import pytest

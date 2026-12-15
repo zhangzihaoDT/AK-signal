@@ -170,6 +170,33 @@ def etf_volume_entry() -> dict:
     }
 
 
+def etf_risk_calculator_entry() -> dict:
+    report = ROOT / "data/audits/etf_risk_calculator/etf_risk_calculator.html"
+    data_date = None
+    if report.is_file():
+        page = report.read_text(encoding="utf-8", errors="ignore")[:200_000]
+        found = re.search(
+            r'<meta name="data-date" content="(\d{4}-\d{2}-\d{2})">', page
+        )
+        if found:
+            data_date = found.group(1)
+    return {
+        "id": "etf-risk-calculator",
+        "title": "ETF 风险计算器",
+        "subtitle": "ETF Risk Profile V1.2 · 近1年/近2年/全部可用历史 · HPLR-40D",
+        "kind": "本地工具",
+        "description": "输入六位 ETF 代码，切换近1年、近2年或全部可用历史窗口，查看最新观察池复权行情下的最大回撤、回撤时间占比、最长回撤持续时间、下跌交易日占比与固定 40 交易日滚动持有亏损率（HPLR-40D）；离线静态快照。",
+        "thumbnail": "risk",
+        "report": report if report.is_file() else None,
+        "data_date": data_date,
+        "updated": modified_label(report) if report.is_file() else None,
+        "updated_at": modified_time(report),
+        "status_label": "离线工具" if report.is_file() else "待生成",
+        "status_class": "fixed" if report.is_file() else "unavailable",
+        "command": ".venv/bin/python scripts/exploration/etf_risk_calculator_report.py && make dashboards-index",
+    }
+
+
 def ic500_entry() -> dict:
     report = ROOT / "data/audits/ic500_trend/ic500_trend_full.html"
     data_date = None
@@ -399,6 +426,20 @@ def thumbnail(kind: str) -> str:
           <circle cx="84" cy="200" r="5" fill="#174A7C"/><circle cx="532" cy="112" r="6" fill="#174A7C" stroke="#FFF" stroke-width="2"/>
           <circle cx="532" cy="128" r="5" fill="#D79A36"/>
         </svg>'''
+    if kind == "risk":
+        return '''<svg viewBox="0 0 640 260" role="img" aria-label="ETF 风险画像示意">
+          <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
+          <path d="M48 54H592M48 108H592M48 162H592M48 216H592" stroke="#E4EDF2" stroke-width="2"/>
+          <path d="M54 82 116 72 170 92 228 86 286 124 342 112 398 170 454 146 508 110 530 118 590 86" fill="none" stroke="#174A7C" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M342 112 398 170 454 146 508 110 530 118 590 86 590 216 342 216Z" fill="#7ECDEB" opacity=".28"/>
+          <path d="M342 112 398 170" fill="none" stroke="#D79A36" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="398" cy="170" r="7" fill="#D79A36" stroke="#FFF" stroke-width="3"/>
+          <rect x="54" y="232" width="92" height="16" rx="8" fill="#DDEFF8"/>
+          <rect x="160" y="232" width="92" height="16" rx="8" fill="#DDEFF8"/>
+          <rect x="266" y="232" width="92" height="16" rx="8" fill="#DDEFF8"/>
+          <rect x="372" y="232" width="92" height="16" rx="8" fill="#FBEBCF"/>
+          <rect x="478" y="232" width="92" height="16" rx="8" fill="#DDEFF8"/>
+        </svg>'''
     if kind == "ashape":
         return '''<svg viewBox="0 0 640 260" role="img" aria-label="历史 A 字形态扫描预览">
           <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
@@ -562,6 +603,7 @@ def catalog_entries():
         ic500_entry(),
         ashape_entry(),
         new_energy_entry(),
+        etf_risk_calculator_entry(),
     ]
     entries.sort(key=lambda entry: (data_date_key(entry.get("data_date")), entry.get("updated_at", 0)), reverse=True)
     return entries

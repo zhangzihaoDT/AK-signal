@@ -8,7 +8,7 @@ AKsignal = **Financial Data Assets & Research Platform（金融数据资产与�
 
 GridTrading 独立承担策略开发、参数优化、策略回测、交易信号、交易账本和策略自动化。AKsignal **不新增或维护独立交易策略运行体系**，不将废弃的 ETF Rotation、SW 行业 RPS、Selection、账户映射或旧回测链重新包装成正式能力，也不把退役代码迁移到 GridTrading。
 
-ETF 复权与未复权行情、HPR 历史赔率、MA200 / MA250 趋势指标、历史价格通道及通用组合风险指标归 AKsignal。NTWR-A、等额网格、SMA200 趋势交易策略及其回测与绩效评估归 GridTrading。MA200 是研究指标，GridTrading 可以复用其计算结果，自行维护 SMA200 策略规则。
+ETF 复权与未复权行情、HPR 历史赔率、ETF Risk Profile V1.2 风险画像（MDD/TUW/最长回撤持续时间/DDR/HPLR-40D）、MA200 / MA250 趋势指标、历史价格通道及通用组合风险指标归 AKsignal。NTWR-A、等额网格、SMA200 趋势交易策略及其回测与绩效评估归 GridTrading。MA200 是研究指标，GridTrading 可以复用其计算结果，自行维护 SMA200 策略规则。
 
 跨项目仅通过版本化 Data Serving Contract 交付标准化行情与约定的指标产物，附带 Manifest、版本和质量状态。双方不得直接依赖对方内部代码或目录，不重复建设同类行情资产。完整归属见 [架构图](docs/ARCHITECTURE_MAP.md#aksignal-与-gridtrading-职责边界)。
 

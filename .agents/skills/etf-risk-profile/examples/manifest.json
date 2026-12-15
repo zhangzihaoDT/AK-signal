@@ -1,0 +1,23 @@
+{
+  "as_of": "2025-11-28",
+  "completed_through": "2025-11-28",
+  "instruments": [
+    {
+      "symbol": "EXAMPLE_ETF",
+      "series_mode": "etf",
+      "price_basis": "adjusted_etf_close",
+      "adjustment_method": "qfq",
+      "source": "synthetic_fixture",
+      "source_endpoint": "fixture_csv",
+      "prices_csv": "prices.csv",
+      "calendar_csv": "calendar.csv",
+      "calendar_start": "2025-09-01",
+      "calendar_end": "2025-11-28",
+      "source_window_start": "2025-09-01",
+      "listing_date": "2025-09-01",
+      "listing_date_verified": true,
+      "history_start_reason": "listing",
+      "point_in_time_verified": true
+    }
+  ]
+}

@@ -17,7 +17,7 @@ AKsignal
 ├── Market Facts    可信行情事实、价格口径与质量状态
 ├── Serving         本地可复现数据文件、清单与报告交付
 ├── Financial Operators
-│                   公共确定性计算；当前正式算子 HPR
+│                   公共确定性计算；当前正式算子 HPR、ETF Risk Profile
 └── Research        ETF Watchlist、Market Facts 报告、ashare-cycle 等专题应用
 
 GridTrading ─────── 策略开发、回测、交易信号、账本与自动化
@@ -38,7 +38,7 @@ GridTrading ─────── 策略开发、回测、交易信号、账本�
 
 Financial Operators 是 Market Facts 与 Research & Applications 之间的公共计算层。算子接收调用方明确声明的价格序列和参数，返回带算法版本、计算状态、数据质量状态及实际窗口信息的派生结果；不拥有行情来源、资产身份或研究应用的业务规则。
 
-正式架构与准入规则见 [FINANCIAL_OPERATORS.md](FINANCIAL_OPERATORS.md)，当前算子清单见 [`src/common/indicators/registry.yaml`](../src/common/indicators/registry.yaml)。HPR V1.4.1 是首个正式算子，公开 API 为 `calculate()` 和 `scan()`；MA、RPS、Risk 仍是候选，未迁移。
+正式架构与准入规则见 [FINANCIAL_OPERATORS.md](FINANCIAL_OPERATORS.md)，当前算子清单见 [`src/common/indicators/registry.yaml`](../src/common/indicators/registry.yaml)。HPR V1.4.1 是首个正式算子，公开 API 为 `calculate()` 和 `scan()`；ETF Risk Profile V1.2（算法 `1.2.0`）是第二个正式算子，对单只 ETF 自身复权收盘价计算 MDD、TUW、最长回撤持续时间、DDR 与固定 40 个交易日滚动持有亏损率（HPLR-40D），按 ETF 代码查询的适配入口为 `src/research/etf_risk_calculator.py`。MA、RPS、Portfolio Risk 仍是候选，未迁移。
 
 依赖方向为业务输入适配层 → Market Facts 只读资产 / Financial Operators → Research 展示与分析。`src/common/indicators/` 不依赖业务研究、探索脚本、Agent Skill 或供应商 SDK。跨项目接入必须先把事实序列显式适配到算子输入契约，禁止价格口径的隐式推断。
 
@@ -52,6 +52,7 @@ Financial Operators 是 Market Facts 与 Research & Applications 之间的公共
 | ETF 公司行为事实与自主复权 | AKsignal |
 | ETF 观察池复权候选与质量审计 | AKsignal |
 | HPR 历史赔率 | AKsignal |
+| ETF Risk Profile 历史风险画像 | AKsignal |
 | MA200 / MA250 趋势指标 | AKsignal |
 | 历史价格通道 | AKsignal |
 | 通用组合风险指标 | AKsignal |

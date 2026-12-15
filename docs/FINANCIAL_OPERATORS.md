@@ -1,6 +1,6 @@
 # AKsignal Financial Operators V1.0.0
 
-**状态：正式建立。** 本版本以 HPR V1.4.1 作为首个正式公共金融计算算子。
+**状态：正式建立。** 本版本以 HPR V1.4.1 作为首个正式公共金融计算算子；ETF Risk Profile V1.2（算法版本 `1.2.0`，HPLR 固定 40 个交易日）为第二个正式算子。
 
 ## 定位
 
@@ -73,8 +73,8 @@ Financial Operators 同时维护三个彼此独立的版本维度：
 | 版本 | 本次基线 | 管理内容 | 变更原则 |
 |---|---|---|---|
 | 架构版本 | `Financial Operators 1.0.0` | 公共计算层的定位、边界、依赖规则与准入治理 | 改变层职责或兼容性治理时更新；不随单个公式升级 |
-| 算法版本 | HPR `1.4.1` | 具体算子的数学语义、质量判断及边界行为 | HPR 使用其既有 `ENGINE_VERSION` / `algorithm_version`；结果变化须升级算法版本 |
-| 输入/输出契约版本 | HPR 输入 `1.0.0`、输出 `1.0.0` | Manifest、价格 CSV、结果字段与状态集合 | 破坏兼容时升级主版本；向后兼容的可选扩展升级次版本；仅澄清不改语义时升级修订版本 |
+| 算法版本 | HPR `1.4.1`；Risk Profile `1.2.0` | 具体算子的数学语义、质量判断及边界行为 | 各算子使用自身 `ENGINE_VERSION` / `algorithm_version`；结果变化须升级对应算法版本 |
+| 输入/输出契约版本 | HPR 输入 `1.0.0`、输出 `1.0.0`；Risk Profile 输入 `2.0.0`、输出 `1.0.0` | Manifest、价格 CSV、结果字段与状态集合 | 破坏兼容时升级主版本；向后兼容的可选扩展升级次版本；仅澄清不改语义时升级修订版本 |
 
 契约版本登记在本库文档和 `registry.yaml`，**不额外写入 HPR 既有 JSON 字段**，以保持当前 V1.4.1 输出契约不变。算法版本、契约版本或架构版本不得互相替代，也不要求同步递增。
 
@@ -83,7 +83,7 @@ Financial Operators 同时维护三个彼此独立的版本维度：
 - 机器可读目录：[`src/common/indicators/registry.yaml`](../src/common/indicators/registry.yaml)
 - 开发者入口：[`src/common/indicators/README.md`](../src/common/indicators/README.md)
 
-HPR V1.4.1 为首个正式算子。MA、RPS 和 Portfolio Risk 当前仅登记为候选，本次不迁移、不授予公共 API 状态。
+HPR V1.4.1 为首个正式算子；ETF Risk Profile V1.2（算法 `1.2.0`）为第二个正式算子，公开 API 为 `calculate()` 和 `scan()`，负责单一 ETF 自身复权收盘价的最大回撤、回撤时间占比、最长回撤持续时间、下跌交易日占比与固定 40 个交易日滚动持有亏损率（HPLR-40D）。MA、RPS 和 Portfolio Risk 当前仅登记为候选，本次不迁移、不授予公共 API 状态。
 
 ## 消费者接入规范
 
@@ -107,3 +107,24 @@ ETF `series_mode="etf"` 只接受 `adjusted_etf_close`；不应把未复权 ETF 
 指数消费者的适配逻辑应先验证源 Manifest 中确为价格指数，再生成隔离的算子输入投影（`trade_date,close`），并显式声明 `series_mode="benchmark"`、`price_basis="price_index"`、来源、目标日与日历。不得直接把 `index_level` 字符串改名后丢弃原来源证据；转换关系、源 Manifest 摘要及投影摘要应由消费者保留。
 
 HPR 的完整数学与质量语义见 [Historical Payoff Ratio Skill](../.agents/skills/historical-payoff-ratio/SKILL.md)；技能 CLI 仅为兼容包装入口。
+
+## ETF Risk Profile 消费者接入
+
+ETF Risk Profile V1.2 算子位于 `src/common/indicators/risk_profile.py`，只接受 `series_mode="etf"` 与 `price_basis="adjusted_etf_close"`，默认使用截至目标日的全部可用历史，可选 `lookback_years` 固定共同窗口。R05 固定为 40 个交易日滚动持有亏损率（HPLR-40D），`holding_days` 参数已移除，传入旧参数会显式拒绝。完整公式、状态和质量语义见 [ETF Risk Profile Skill](../.agents/skills/etf-risk-profile/SKILL.md)。
+
+Manifest 模式：
+
+```python
+from src.common.indicators.risk_profile import calculate, scan
+
+batch = scan(manifest, base_dir=manifest_directory, as_of="2026-12-14",
+             lookback_years=2)
+```
+
+按 ETF 代码查询的统一入口由适配层 `src/research/etf_risk_calculator.py` 提供：校验最新发布的观察池复权资产（`data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest`）后，将单只或多只 ETF 投影为显式算子输入，不自行复权、不插值、不回退到未复权或其他来源。默认观察窗口为 2 年（与 HPR / ETF Watchlist 对齐），支持近 1 年与全部可用历史（资产所能提供的最长历史）；命令行入口见 [ETF Risk Calculator Skill](../.agents/skills/etf-risk-calculator/SKILL.md)：
+
+```bash
+.venv/bin/python .agents/skills/etf-risk-calculator/scripts/calculate.py --code 510300
+.venv/bin/python .agents/skills/etf-risk-calculator/scripts/calculate.py --code 510300 --lookback-years 1
+.venv/bin/python .agents/skills/etf-risk-calculator/scripts/calculate.py --code 510300 --full-history
+```

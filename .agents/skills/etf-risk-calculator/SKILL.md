@@ -1,0 +1,90 @@
+---
+name: etf-risk-calculator
+description: Input one A-share ETF code and return ETF Risk Profile V1.2 metrics (MDD, TUW, MDD Duration, DDR, fixed HPLR-40D) from AKsignal's latest verified adjusted-close asset. Use for ETF风险计算器、输入ETF代码查风险画像、最大回撤、回撤时间占比、最长回撤持续时间、下跌交易日占比、40个交易日滚动持有亏损率 HPLR-40D。
+---
+
+# ETF Risk Calculator V1.2
+
+## 1. 目标
+
+输入一个六位 ETF 代码（可带 `.SH` / `.SZ` 后缀），读取 AKsignal 已验收的 ETF 复权收盘价资产，返回 [ETF Risk Profile V1.2](../etf-risk-profile/SKILL.md) 的五项指标：
+
+| 编号 | 指标 | 输出字段 |
+|---|---|---|
+| R01 | 最大回撤幅度 MDD | `metrics.max_drawdown` |
+| R02 | 回撤时间占比 TUW | `metrics.time_under_water_ratio` |
+| R03 | 最长回撤持续时间 MDD Duration | `metrics.longest_drawdown_duration_trading_days` |
+| R04 | 下跌交易日占比 DDR | `metrics.down_day_ratio` |
+| R05 | 滚动持有亏损率 HPLR-40D | `metrics.rolling_holding_loss_ratio` |
+
+**R05 固定为 40 个交易日滚动持有亏损率（HPLR-40D），不再暴露持有期限参数。** 只做历史风险描述，不预测收益、不输出买卖或仓位指令。
+
+## 2. 数据来源与边界
+
+- 默认读取 `data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest/asset/manifest.json`，即当前已发布观察池复权资产（当前 317 只 ETF，`adjusted_etf_close` / `qfq`）。
+- 通过 `src.market_facts.etf_adjusted.read_watchlist_adjusted_batch` 校验 Manifest、公司行为证据摘要、日历、所选 ETF 价格 CSV 摘要及锚点后，再投影给共享算子 `src.common.indicators.risk_profile.scan`。
+- 若 `latest/release.json` 存在，校验 `status=ACCEPTED`、`trade_date` 与 Manifest 一致，以及 `asset/manifest.json` 摘要与发布回执一致。
+- **不回退到未复权行情、其他来源或旧日期文件。** 代码不在当前资产内、复权口径不符或完整性校验失败时报错退出，不伪造结果。
+- 计算口径沿用共享算子：只接受 `adjusted_etf_close`，不插值、不补价；不包含费用、税费、滑点、流动性或跟踪偏离。
+
+## 3. 参数
+
+| 参数 | 命令行 | 默认值 | 说明 |
+|---|---|---|---|
+| ETF 代码 | `--code` | 必填 | 六位代码，可带 `.SH`/`.SZ`；带后缀时核对 provider symbol |
+| 目标日 | `--as-of` | 最新资产目标日 | ISO 日期；不得晚于最新资产 `completed_through`，可回算该版本资产内的历史交易日 |
+| 观察窗口 | `--lookback-years` | `2` | 自然年回溯；`2`=近2年（默认），`1`=近1年 |
+| 全部可用历史 | `--full-history` | 关闭 | 使用该资产所能提供的最长可用复权历史，覆盖 `--lookback-years`；基金上市早于资产起点的 ETF 会标记 `TRUNCATED`（页面显示“历史受限”） |
+| 资产 Manifest | `--asset-manifest` | `latest` | 显式指定复权资产 Manifest，用于离线复算或验证 |
+| 输出文件 | `--output` | 标准输出 | 写入 JSON 文件；同时不回显 |
+
+不再提供 `--holding-days` 或 manifest `holding_days` 参数；R05 固定 `HPLR-40D`。
+
+默认 `lookback_years=2` 时，若窗口内历史完整，`data_quality_status` 为 `FULL`；窗口内上市的新 ETF 为 `PARTIAL`；资产采集起点晚于应有窗口为 `TRUNCATED`。使用 `--full-history` 时，旧上市 ETF 因资产起点晚于上市日会标记 `TRUNCATED`，应同时查看 `effective_window_start` 与实际覆盖天数。
+
+## 4. 调用
+
+在 Skill 根目录执行：
+
+```bash
+python scripts/calculate.py --code 510300
+python scripts/calculate.py --code 510300.SH --lookback-years 1
+python scripts/calculate.py --code 159915 --as-of 2026-12-11 --output outputs/risk_159915.json
+python scripts/calculate.py --code 588000 --full-history
+.venv/bin/python -m unittest discover -s .agents/skills/etf-risk-calculator/tests -v
+.venv/bin/python -m pytest tests/research/test_etf_risk_calculator.py -q
+```
+
+Python API：
+
+```python
+from src.research.etf_risk_calculator import calculate_etf, calculate_etfs
+
+result = calculate_etf("510300", lookback_years=2)
+profile_1y = calculate_etf("510300", lookback_years=1)
+profile_listing = calculate_etf("510300", lookback_years=None)
+all_2y = calculate_etfs(None, lookback_years=2)
+```
+
+离线页面对应入口：`dashboards/index.html` → 「ETF 风险计算器」，支持在浏览器中切换 **近1年 / 近2年（默认）/ 全部可用历史** 三个统计窗口。
+
+## 5. 输出
+
+返回单条 JSON，字段与共享算子单条结果一致：`algorithm_version`、`profile_version`、`symbol`、`requested_as_of`、`as_of`、`window_mode`、`lookback_years`、`holding_period_trading_days`（固定 40）、`window_start/end`、`effective_window_start/end`、`n_observations`、`metrics`、`details`、`undefined_metrics`、`calculation_status`、`data_quality_status`、`data_quality_flags`、`warnings`。
+
+另附 `asset_provenance`，包含 `calculator` / `calculator_version` / `operator_version` / `profile_version`、资产 Manifest 路径与 SHA-256、发布版本、ETF 简称、provider symbol、候选质量、公司行为状态和价格文件摘要。
+
+`metrics` 中比率为小数（`0.25` 表示 25%），R03 单位为交易日；`null` 表示未定义，不能当作 0。完整公式、边界和数据覆盖状态见 [ETF Risk Profile V1.2](../etf-risk-profile/SKILL.md) 与 [`docs/FINANCIAL_OPERATORS.md`](../../../docs/FINANCIAL_OPERATORS.md)。
+
+## 6. 错误路径
+
+- 非法代码：提示六位数字并可带 `.SH`/`.SZ`。
+- 代码不在当前发布资产：明确报错，不切换到未复权行情或旧资产。
+- 后缀与 Manifest provider symbol 不符：报错。
+- `latest` 指针、发布回执、Manifest 摘要、公司行为证据、日历或价格文件校验失败：报错。
+- `as_of` 晚于资产目标日：报错；目标日无收盘或历史不足时由共享算子返回 `STALE` / `INSUFFICIENT_HISTORY` 等显式状态。
+- 传入旧参数 `holding_days`：共享算子显式拒绝。
+
+## 7. 解释约束
+
+所有指标均基于该 ETF 自身复权收盘价的历史样本。窗口长度（近1年 / 近2年 / 全部可用历史）、上市时间、复权方式和数据覆盖状态会改变结果。R03 的回撤事件从峰值日算到首次恢复日；窗口结束时仍未恢复的为右删失已知下限。R05 固定为 40 个交易日滚动持有亏损率（HPLR-40D），滚动窗口重叠，不是独立概率样本。不得仅依据本结果自动生成交易动作。

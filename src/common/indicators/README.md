@@ -9,7 +9,9 @@
 - 本目录不得依赖 `src/research/`、`scripts/`、`.agents/skills/`、看板模块或供应商接口。
 - 每个正式算子必须有明确算法版本、输入/输出契约版本、数学定义、质量规则和对应测试。
 
-## 当前正式算子：HPR
+## 当前正式算子
+
+### HPR
 
 HPR（Historical Payoff Ratio，历史价格区间赔率）V1.4.1 是本目录首个正式算子。
 
@@ -39,6 +41,37 @@ batch = scan(
 
 核心回归测试：`tests/common/test_hpr.py`。技能目录中的 `scripts/calculate.py` 保留原 CLI 参数与输出格式，并由 `.agents/skills/historical-payoff-ratio/tests/` 验证兼容性。
 
+### ETF Risk Profile
+
+ETF Risk Profile V1.2（算法版本 `1.2.0`）是本目录第二个正式算子，对单一 ETF 自身复权收盘价计算 R01-R05：最大回撤（MDD）、回撤时间占比（TUW）、最长回撤持续时间（MDD Duration）、下跌交易日占比（DDR）和固定 40 个交易日滚动持有亏损率（HPLR-40D）。
+
+```python
+from src.common.indicators.risk_profile import calculate, scan
+
+# 一个序列
+result = calculate(
+    instrument_spec,
+    requested_as_of="2026-12-14",
+    lookback_years=2,          # 省略则使用截至目标日的全部可用历史
+    base_dir=manifest_directory,
+)
+
+# Manifest 中的多个序列
+batch = scan(
+    manifest,
+    base_dir=manifest_directory,
+    as_of="2026-12-14",
+    lookback_years=2,
+)
+```
+
+- 只接受 `series_mode="etf"` 与 `price_basis="adjusted_etf_close"`；未复权、基准指数或复权方式混用返回 `INVALID_DATA`。
+- R05 固定为 40 个交易日滚动持有亏损率（HPLR-40D），不提供持有期限参数；manifest 或 spec 中出现 `holding_days` 会被显式拒绝。
+- 输入契约版本为 `2.0.0`、输出契约版本为 `1.0.0`，算法版本为 `1.2.0`。完整公式、状态与解释边界见 [ETF Risk Profile Skill](../../../.agents/skills/etf-risk-profile/SKILL.md)。
+- 按 ETF 代码查询的适配入口位于 `src/research/etf_risk_calculator.py`，命令行包装见 [ETF Risk Calculator Skill](../../../.agents/skills/etf-risk-calculator/SKILL.md)。
+
+核心回归测试：`tests/common/test_risk_profile.py`；代码输入适配测试：`tests/research/test_etf_risk_calculator.py`。
+
 ## 开发流程
 
 1. 先更新输入/输出契约与 `registry.yaml`，明确新算子适用范围。
@@ -49,4 +82,4 @@ batch = scan(
 
 ## 候选能力
 
-MA、RPS、Risk 已登记为候选研究能力，尚未迁移为公共算子；其现有业务实现、适用范围和语义在完成独立契约审查前保持原状。
+MA、RPS 与 Portfolio Risk（组合风险指标）已登记为候选研究能力，尚未迁移为公共算子；其现有业务实现、适用范围和语义在完成独立契约审查前保持原状。

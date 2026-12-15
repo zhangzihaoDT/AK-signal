@@ -50,3 +50,21 @@ def test_hpr_is_registered_with_its_public_contract():
     assert hpr["test_location"] == "tests/common/test_hpr.py"
     assert {"MA", "RPS", "PORTFOLIO_RISK"} <= set(operators)
     assert all(operators[name]["status"] == "candidate" for name in {"MA", "RPS", "PORTFOLIO_RISK"})
+
+
+def test_risk_profile_is_registered_with_its_public_contract():
+    registry = yaml.safe_load((INDICATORS / "registry.yaml").read_text(encoding="utf-8"))
+    operators = {row["id"]: row for row in registry["operators"]}
+
+    risk = operators["RISK_PROFILE"]
+    assert risk["status"] == "stable"
+    assert risk["module"] == "src.common.indicators.risk_profile"
+    assert risk["public_api"] == ["calculate", "scan"]
+    assert risk["algorithm_version"] == "1.2.0"
+    assert risk["input_contract"]["version"] == "2.0.0"
+    assert risk["output_contract"]["version"] == "1.0.0"
+    assert risk["input_contract"]["fixed_parameters"]["hplr_horizon_trading_days"] == 40
+    assert "holding_days" not in risk["input_contract"]["defaults"]
+    assert risk["input_contract"]["defaults"]["lookback_years"] is None
+    assert risk["test_location"] == "tests/common/test_risk_profile.py"
+    assert risk["cli_wrapper"] == ".agents/skills/etf-risk-profile/scripts/calculate.py"
