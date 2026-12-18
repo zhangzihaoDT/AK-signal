@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — 2026-12-18 · Market Facts Daily retirement
+
+- 统一 Market Facts 日报退役；从活跃看板目录移除 `market-facts-daily`，保留九个研究产品及现有产物。
+- 移除 `src/observation/**`、`src/daily_run.py`、`src/daily_scheduler.py`、`src/daily_schedule.py`、`src/daily_hub.py`、`src/hub/daily.py`、`src/market_snapshot.py`、`src/common/sleep_guard.py`、`src/common/warnings.py` 及对应 Makefile、路由、配置和测试。
+- 将 `position_snapshot` / `position_change` 从 observation 迁至 `src/market_facts/position.py`；Market Facts 数据能力、来源适配器、公共算子、质量门和历史数据保留。
+- ashare-cycle 移除对 `outputs/observation` 的条件依赖，独立使用自己的专题快照；75万手 ETF 观察池调度与 `latest` 不变。
+- 日报专用文档、配置和运行证据登记归档；`.run_day/runs` 中 17 个含研究产物的目录明确排除，不整体归档。白皮书见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。
+- 验证：隔离工作树全量回归 686 passed、17 subtests passed；新增日报退役架构门禁。未执行真实行情刷新、调度启动或生产资产发布。
+
 ## v1.0.0 Financial Data Assets & Research Platform — 2026-11-25
 
 项目正式定位为金融数据资产与专题研究平台：Collection → Data Assets → Serving → Research。GridTrading 独立承担策略、回测、交易信号、账本与自动化；AKsignal 不再维护独立交易策略运行体系。

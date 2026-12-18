@@ -37,13 +37,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def update_dual_innovation_card(root, target=None):
-    observation = (root / 'outputs').resolve() / 'observation'
-    published = max(observation.glob('core_indices_????????.json'), default=None)
-    if target is None:
-        if published is None:
-            return
-        target = datetime.strptime(json.loads(published.read_text())['trade_date'], '%Y%m%d').date()
+def update_dual_innovation_card(root, target):
     stamp = target.strftime('%Y%m%d')
     cache = root / 'data/audits/a_share_index_technical_analysis' / f'dual_innovation_{stamp}.json'
     if cache.exists():
@@ -205,20 +199,15 @@ def _validate_tencent_fallback(root, facts, stamp, items, signature):
 def update_core_cards(root, target, batch, *, allow_tencent=False, references=None):
     stamp = target.strftime('%Y%m%d')
     items, signature = core_indices.definitions(root)
-    published = root / 'outputs' / 'observation' / f'core_indices_{stamp}.json'
-    if published.is_file():
-        facts = json.loads(published.read_text())
-        provenance = '正式日报'
-    else:
-        receipt = {}
-        for provider in sorted({item.provider for item in items}):
-            subset = [item for item in items if item.provider == provider]
-            receipt[provider] = core_indices.acquire(root, stamp, subset, signature, publish_partition=False)
-        rows = core_indices.consume(root, stamp, items, signature, receipt)
-        facts = {'rule_version': core_indices.RULE_VERSION, 'trade_date': stamp, 'registry_hash': signature,
-                 'generated_at': datetime.now(timezone.utc).isoformat(), 'input_receipt': receipt,
-                 'rows': rows, 'module': core_indices.module_status(rows)}
-        provenance = '专题同日快照'
+    receipt = {}
+    for provider in sorted({item.provider for item in items}):
+        subset = [item for item in items if item.provider == provider]
+        receipt[provider] = core_indices.acquire(root, stamp, subset, signature, publish_partition=False)
+    rows = core_indices.consume(root, stamp, items, signature, receipt)
+    facts = {'rule_version': core_indices.RULE_VERSION, 'trade_date': stamp, 'registry_hash': signature,
+             'generated_at': datetime.now(timezone.utc).isoformat(), 'input_receipt': receipt,
+             'rows': rows, 'module': core_indices.module_status(rows)}
+    provenance = '专题同日快照'
     core_indices.validate_document(facts, stamp, root)
     incomplete = [f"{row['code']}:{row['reason'] or row['ma200_status']}" for row in facts['rows']
                   if row['category'] == 'broad' and (row['status'] != 'AVAILABLE' or row['ma200_status'] != 'OK')]
@@ -434,7 +423,8 @@ def main():
         if args.cards_only and not args.data_only:
             try:
                 stamp = json.loads((TOPIC / 'sources.json').read_text()).get('core_cards', {}).get('trade_date')
-                update_dual_innovation_card(REPO, datetime.strptime(stamp, '%Y%m%d').date() if stamp else None)
+                if stamp:
+                    update_dual_innovation_card(REPO, datetime.strptime(stamp, '%Y%m%d').date())
             except (RequestException, ValueError) as exc:
                 raise ValueError(f'双创50专题卡片更新失败：{exc}') from exc
         if not args.data_only:

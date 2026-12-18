@@ -29,7 +29,7 @@ IC是品种而非单一到期合约。表格保留官方目标日日文件的四
 
 规则 `listed-derivative-facts-v1`。检查CSV字段、重复表头、具体合约唯一性、四合约覆盖、代码月份、非有限/非正价格、原始OHLC关系、非负整数成交/持仓及前后日持仓变化一致性。前结算必须与该合约前日结算一致。异常不修复、不前填；失败时保留IC固定不可用行，禁止用连续合约兜底。
 
-`observation build`在线获取、离线只消费精确目标日引用。输出 `derivatives_{date}.json/.parquet/.csv`；JSON记录注册签名、输入回执、现货快照引用及全部合约事实。`observation check`从不可变CSV重算，核对事实/回执/HTML/Markdown及面板顺序；摘要或身份篡改拒绝发布。模块不可用进入PARTIAL；`--require-complete`拒绝不完整发布。单日展示不改ETF/指数横截面或策略资格。
+原 `observation build/check` 已随统一日报退役，历史 `outputs/observation/derivatives_*` 保留为只读证据。衍生品来源、解析与质量门保留；IC500 Full Trend 仍通过 `src.market_facts.derivatives.consume` 读取同一历史事实。详见 [日报退役记录](MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 ## 历史回补
 
@@ -42,4 +42,3 @@ IC是品种而非单一到期合约。表格保留官方目标日日文件的四
 - **基差**：回补日无同批 csi500 现货快照，`basis_status=SPOT_UNAVAILABLE`，不以外部指数或第三方序列反推。
 
 当前登记范围 2015-04-16 → 2026-11-19 共 2,819 个交易日，零缺口。见 `config/decisions/20261120-ic-history-backfill.md`。
-

@@ -2,6 +2,8 @@
 
 `index.html` 是本机看板入口页，不是 GitHub Pages 站点。它只链接本地已生成的报告，报告及其行情数据仍留在 `data/audits/` 或历史批次 `.run_day/runs/`，不复制到看板目录。卡片按报告的数据截止日降序排列；数据日相同再按页面生成时间排列。
 
+Market Facts 统一日报已于 2026-12-18 退役，不再属于当前研究产品；历史证据见 [日报退役记录](../docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
+
 ## 打开
 
 在浏览器中打开 `dashboards/index.html`，然后点击看板卡片。目录页使用相对文件链接，无需启动本地服务器或联网。
@@ -10,7 +12,6 @@
 
 | 卡片 | 链接来源 | 手动更新命令 |
 |---|---|---|
-| Market Facts 日报 | `outputs/observation/observation_<date>.html`，日期读取 `outputs/run_day/publication.json` | `make run-day`（日报当前暂停发布；显示最后一期） |
 | Holdings Dashboard | `data/audits/holdings_dashboard/<最新日期>/holdings_daily.html` | 重建 Data App 并导出 HTML 后执行 `make dashboards-index`（构建步骤见 `data/audits/holdings_dashboard/<日期>/app/AGENTS.md`） |
 | AZ 仓位观察 | `data/audits/az_position_watch/<最新日期>/az_position_watch.html` | `.venv/bin/python scripts/exploration/az_position_watch.py --snapshot data/audits/az_position_watch/YYYYMMDD/snapshot.json` |
 | ashare-cycle | `data/audits/a_share_index_technical_analysis/csi500_price_channel.html` | `.venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py` |
@@ -21,9 +22,9 @@
 | 新能源汽车产业观察 | `data/audits/new_energy_industry_watch/new_energy_industry_watch.html` | 仅手动刷新：`.venv/bin/python scripts/exploration/new_energy_industry_watch.py`（按最新已验收交易日获取各 ETF 全历史），再运行 `make dashboards-index`；不自动更新 |
 | ETF 风险计算器 | `data/audits/etf_risk_calculator/etf_risk_calculator.html`，内嵌 317 只 ETF 的 ETF Risk Profile V1.3 静态快照（近1年 / 近2年 / 全部可用历史切换，四项核心风险，HPLR-40D）；若 `check_coverage` 选择已验收隔离候选，则该代码覆盖候选结果，其余使用正式 latest | `.venv/bin/python scripts/exploration/etf_risk_calculator_report.py && make dashboards-index`；或直接运行 `.venv/bin/python .agents/skills/etf-risk-calculator/scripts/calculate.py --code 510300` |
 
-静态页面本身不能执行 shell 命令；你直接说“更新某个看板”即可，我会运行对应命令并执行 `make dashboards-index` 刷新目录。日报暂停发布期间，手动运行 `make run-day` 仍会发布新批次。
+静态页面本身不能执行 shell 命令；你直接说“更新某个看板”即可，我会运行对应命令并执行 `make dashboards-index` 刷新目录。
 
-ashare-cycle 的长桥历史 K 线额度不足时，可运行 `.venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py --tencent-fallback`，用腾讯同日指数补齐专题卡片；页面会标注「腾讯备份」，不影响日报正式来源链。
+ashare-cycle 的长桥历史 K 线额度不足时，可运行 `.venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py --tencent-fallback`，用腾讯同日指数补齐专题卡片；页面会标注「腾讯备份」，不影响专题数据源。
 
 ## 75万手 ETF 均线观察
 
@@ -41,7 +42,7 @@ ashare-cycle 的长桥历史 K 线额度不足时，可运行 `.venv/bin/python 
 make dashboards-index
 ```
 
-该命令从现有产物刷新卡片的报告链接、数据日期和报告更新时间。日报发布暂停期间，目录仍可打开最后一期日报，但不会自动生成新批次。
+该命令从现有产物刷新卡片的报告链接、数据日期和报告更新时间。
 
 缩略图为页面内嵌的示意 SVG，不包含真实持仓或成交信息。目录页不复制报告内容，也不包含任何远程部署配置。
 

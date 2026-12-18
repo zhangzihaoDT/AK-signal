@@ -47,7 +47,7 @@ def import_audit(source: Path, taxonomy: Path, output: Path, as_of: str) -> Path
                          'reason': '沿用已保存名称推断；命中线索：' + (row[f'{prefix}_classification_evidence'] or '无'),
                          'evidence': [link(claim, f'{key}={value}; legacy status={row[f"{prefix}_classification_status"]}')],
                          'unresolved': ['缺少支持该维度的官方正文核验'],
-                         'next_step': '独立取证维护时核验该维度，不在 RunDay 内补证'}
+                         'next_step': '独立取证维护时核验该维度，不在已退役的统一日报内补证'}
         funds.append(fund)
     document = {'schema_version': 'etf-classification-evidence-v2',
                 'run': {'run_id': output.name, 'generated_at': stamp, 'as_of_date': as_of,

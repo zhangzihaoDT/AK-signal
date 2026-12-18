@@ -95,7 +95,7 @@ def render_core_indices(document, supplemental, provenance, payoffs, moving_aver
     rows = [row for row in document["rows"] if row["category"] == "broad"]
     dual_innovation = supplemental["row"] if supplemental else {
         "code": "931643", "provider": "csindex", "status": "UNAVAILABLE", "source_trade_date": None,
-        "trend_state": "UNKNOWN", "reason": "缺少与日报同日的专题行情",
+        "trend_state": "UNKNOWN", "reason": "缺少同日专题行情",
     }
     rows.append({**dual_innovation, "name": "双创50"})
     card_rank = {code: rank for rank, code in enumerate(CARD_ORDER)}
@@ -447,14 +447,13 @@ plot_1000 = render_chart(chart_1000, "csi1000-price-chart", "csi1000_price_chann
 star_panel = index_etf_panel("000688", "科创50", "star50-heading", "star50-price-chart", "star50_price_history")
 dual_panel = index_etf_panel("931643", "双创50", "dual-innovation-heading", "dual-innovation-price-chart", "dual_innovation_price_history")
 packaged_facts = TOPIC_DIR / "core_indices.json"
-published = sorted((repo_root / "outputs").resolve().glob("observation/core_indices_????????.json"))
 card_scope = manifest.get("core_cards")
 if card_scope:
     facts_path = packaged_facts if packaged_facts.is_file() else repo_root / card_scope["source"]
     if hashlib.sha256(facts_path.read_bytes()).hexdigest() != card_scope["source_sha256"]:
         raise ValueError("核心宽基专题快照摘要不匹配")
 else:
-    facts_path = packaged_facts if packaged_facts.is_file() else max(published, default=None)
+    facts_path = packaged_facts if packaged_facts.is_file() else None
 facts = json.loads(facts_path.read_text(encoding="utf-8")) if facts_path else None
 if card_scope and facts["trade_date"] != card_scope["trade_date"]:
     raise ValueError("核心宽基专题快照日期不一致")
@@ -536,7 +535,7 @@ html = f"""<!doctype html>
 <main>
   <h1>{escape(manifest["topic"])}</h1>
   <p class="subtitle">{escape(manifest["subtitle"])}</p>
-  {render_core_indices(facts, supplemental, card_scope["provenance"] if card_scope else "正式日报", payoffs, moving_averages)}
+  {render_core_indices(facts, supplemental, card_scope["provenance"] if card_scope else "专题快照", payoffs, moving_averages)}
   <h2>中证500全历史价格轨道</h2>
   <p class="subtitle">{history_caption("000905")}</p>
   <section class="panel" aria-label="中证500价格与上下轨">

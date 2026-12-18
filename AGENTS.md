@@ -1,6 +1,6 @@
 # AKsignal — 当前操作手册
 
-更新：2026-11-25 · v1.0.0 Financial Data Assets & Research Platform。业务架构思考与调整记录在 `config/decisions/`；工程历史与迁移过程见 `docs/archive/`，不作为当前每日运行规范。能力总览真源为 `docs/ARCHITECTURE_MAP.md`，模块来源真源为 `config/observation_sources.yaml`。
+更新：2026-12-18 · v1.0.0 Financial Data Assets & Research Platform。Market Facts 统一日报已于 2026-12-18 退役；当前活跃研究产品以 `dashboards/index.html` 为准，退役范围见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。业务架构思考与调整记录在 `config/decisions/`；工程历史与迁移过程见 `docs/archive/`，不作为当前运行规范。能力总览真源为 `docs/ARCHITECTURE_MAP.md`，模块来源真源为 `config/observation_sources.yaml`。
 
 ## 定位与边界
 
@@ -10,7 +10,7 @@ GridTrading 独立承担策略开发、参数优化、策略回测、交易信�
 
 ETF 复权与未复权行情、HPR 历史赔率、ETF Risk Profile V1.3 风险画像（MDD/DDR/LDD 最长回撤持续时间/HPLR-40D 四项核心风险）、MA200 / MA250 趋势指标、历史价格通道及通用组合风险指标归 AKsignal。NTWR-A、等额网格、SMA200 趋势交易策略及其回测与绩效评估归 GridTrading。MA200 是研究指标，GridTrading 可以复用其计算结果，自行维护 SMA200 策略规则。
 
-跨项目仅通过版本化 Data Serving Contract 交付标准化行情与约定的指标产物，附带 Manifest、版本和质量状态。双方不得直接依赖对方内部代码或目录，不重复建设同类行情资产。完整归属见 [架构图](docs/ARCHITECTURE_MAP.md#aksignal-与-gridtrading-职责边界)。
+跨项目仅通过版本化 Data Serving Contract 交付标准化行情与约定的指标产物，附带 Manifest、版本和质量状态。双方不得直接依赖对方内部代码或目录，不重复建设同类行情资产。完整归属见 [架构图](docs/ARCHITECTURE_MAP.md)。
 
 AKsignal 的正式输出是带来源、交易日、价格口径、覆盖状态、质量状态、快照和 Manifest 证据的金融数据资产，以及消费这些资产的 Market Facts 与专题研究。市场事实不等同于交易信号；Holdings Dashboard 仅观察个人资产与持仓事实，不下单、不生成策略动作。
 
@@ -18,7 +18,7 @@ AKsignal 的正式输出是带来源、交易日、价格口径、覆盖状态�
 
 - **个股**：仅长桥 OpenAPI / Longbridge ForwardAdjust，趋势、收益与位置共用同一快照；沪深300基准同源，000300.SH 为指数值。观察池为固定股票池与8个研究篮子并集，统一代码后69只；禾赛02525明确排除，当前68只有效。研究新增注册仅 monitor_only，不扩展主题确认权或策略准入。
 - **ETF**：东方财富/新浪模块内部路由；AKShare 是适配器而非供应商。保留实际来源和价格依据，不拼接已知不同口径。ETF与个股/行业不互为备用。ETF 复权行情公共数据资产与生命周期管理唯一归属 `src/market_facts/etf_adjusted/`：统一提供只读读取、`run/scan`、只读 `check_coverage` 与显式按需生产 `ensure_coverage`；不依赖 Risk Profile/HPR 等 Financial Operators，不隐式切正式 `latest`。Data Publishing 与 Product Publishing 分离，依赖方向禁止 `src/` 反向导入 `scripts.validation/`；架构门禁见 `tests/market_facts/test_etf_adjusted_architecture.py`，契约见 `docs/ETF_ADJUSTED_ASSET_LIFECYCLE.md` 与 `docs/ETF_ADJUSTED_PUBLISHING_CONTRACT.md`。
-- **核心指数**：`core_indices.yaml` 固定8个宽基+1个红利低波风格参照；按指数固定来源：7个宽基为长桥NoAdjust，中证2000（932000）与红利低波H30269为中证官方价格指数；不强求单一供应商，不自动跨源回退或拼接，独立于ETF产品池。日报01固定展示全部行，映射/目标日缺失保留UNAVAILABLE，不用ETF代替；模块不完整进入PARTIAL。规范见 `docs/CORE_INDEX_OBSERVATION.md`。
+- **核心指数**：`core_indices.yaml` 固定8个宽基+1个红利低波风格参照；按指数固定来源：7个宽基为长桥NoAdjust，中证2000（932000）与红利低波H30269为中证官方价格指数；不强求单一供应商，不自动跨源回退或拼接，独立于ETF产品池。观察事实固定保留全部行，映射/目标日缺失保留UNAVAILABLE，不用ETF代替；模块不完整进入PARTIAL。规范见 `docs/CORE_INDEX_OBSERVATION.md`。
 - **衍生品**：`derivatives.yaml`首期注册中金所IC，使用中金所官方HTTP日行情文件；按具体到期合约记录收盘、结算、量仓及同批现货基差，不拼接连续合约。日期使用CN独立日历代理，来源文件日期与摘要独立记录。见 `docs/DERIVATIVE_OBSERVATION.md`。
 - **行业**：通达信官方 .day；固定128个TDX二级研究行业，分类版本20261016，清单在 `config/tdx_research_industry_20261016.csv`。`data/sources/tdx/raw/day` 为历史基座，命中目标日零请求；缺日按官方ZIP成员做Range获取、本地仅追加。重叠历史改写必须明确报错，不静默覆盖。独立计算收益/RPS；SW2021仅历史研究，无正式备用回退。
 
@@ -32,15 +32,13 @@ AKsignal 的正式输出是带来源、交易日、价格口径、覆盖状态�
 
 长桥公司行为算法未独立认证，price_basis_verified=false。原始OHLC异常严格拒绝；允许同源近一年有界重取，但长窗口不足仍未知并记录history_limitation。仅收盘价研究必须显式close_only，不认证或修复原始OHLC。交易日历为有界独立规则模型，不称交易所全历史认证。个股位置规则见 `docs/POSITION_OBSERVATION.md`。
 
-## 运行、发布与报告
+## 运行、发布与研究产品
 
-唯一日常入口 `make run-day`，离线用 `make run-day-offline`；`RUN_DATE=YYYYMMDD` 固定目标日。ETF更新/计算 → 长桥个股事实 → observation build（含TDX增量/计算）→ check → 统一发布。代码/配置变化后旧检查点须 `RUN_FLAGS=--restart`，不得绕过签名验证。
+Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。当前活跃产品以 `dashboards/index.html` 的九张卡片为准。`make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"` 是唯一保留的定时研究/发布链，其现有调度、资产 `latest` 与发布产物不变；其余研究产品按各自入口按需生成。
 
-批次输出从空目录建立，验收后原子切换。失败保留上一发布，模块级降级遵循 PARTIAL 发布规则，`--require-complete`拒绝不完整发布。`*_latest`只在正式确认发布时更新。不得为清理而删除当前发布、恢复检查点、历史基座或被引用快照。
+保留的通用原子写、哈希、交易日历、质量门、来源隔离与数据源适配器继续服务九个研究产品及数据资产；不得因日报退役删除 Market Facts 公共能力或历史证据。退役范围、外部 Hub 依赖与共享资产保留清单见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。
 
-行业快照登记（`config/observation_snapshots.json`）遵守「Build 计算 / Validate 校验 / Publish 提交」：build 只在批次暂存区写候选 `run_day/industry_snapshot.json`，不修改正式登记表；check 只校验候选与已验收事实逐字节一致；发布阶段指针切换后提交，事实从公布目录读回复核，写入幂等原子。提交若中断，下次运行按已发布批次的候选与回执补登；登记表不纳入实现签名。
-
-日报按市场环境（固定指数、衍生品）、行业轮动、ETF（含分类概览）、研究主线排序，前置今日市场速览，每部分注明来源；默认字段由 `docs/DAILY_INFORMATION_ARCHITECTURE.md` 固定，其余进入详情与数据质量技术详情；趋势和位置归入各资产板块，审计放数据质量区。个股观察内的分组趋势启动提示复用本批快照，只提示阅读顺序，不构成交易动作。个股按8个研究篮子与独立高现金流分类，同股允许跨篮子，覆盖数不等于去重个股数。主题/ tier/participation是注册身份，不压为股票级单一标签。
+不得为清理而删除活跃研究产物、已验证来源证据或被引用快照。原统一日报的 `.run_day` 历史、检查点、日志、回执和最后的 `outputs` 作为只读证据归档；Basket Compare 等研究目录不得纳入日报归档范围。
 
 `basket_compare` 是独立研究报告：7个研究篮子 + 高现金流参照，共8条净值/63只去重个股，长桥ForwardAdjust收盘价/同源沪深300。组间等权、组内等权 + 季度再平衡为默认结构指数，买入持有为对照；QR/BH共享同一名单、起点、快照、上市前现金规则和HS300日历，唯一差异是再平衡规则。报告同时展示RS、区间/20日参与度、集中度与重叠诊断；不含汇率/费用，不宣称真实组合收益、历史可执行策略或已验证总回报。入口及来源见 `docs/RESEARCH_BASKETS.md`。
 
@@ -50,9 +48,9 @@ AKsignal 的正式输出是带来源、交易日、价格口径、覆盖状态�
 - 配置真源：主题/研究分组 `theme_registry.yaml`，固定观察资产注册 `selection_universe.yaml`，研究观察 `research_observations.yaml`，研究篮子 `research_baskets.yaml`。这些配置不授予交易准入或执行权。不重复维护资产清单；未注册主题按现有观察降级规则处理。
 - `indicator_spec.yaml` 只保留正式事实指标窗口和数据质量设置的 typed loader；不维护策略、执行或组合规则。
 - 对变更运行有针对性的测试；涉及来源时核对日期/口径/缺失与失败路径。报告只消费事实，不为展示反向改变事实。
-- 保留原始事实和输入摘要；清理先查引用。归档材料不能被当作当前规范，历史研究数据不能充当正式日报兜底。
-- 详细规范：`docs/OBSERVATION_DATA_SOURCES.md`、`docs/MARKET_FACTS_CONTRACT.md`、`docs/TDX_INDUSTRY_INTEGRATION.md`、`docs/DAILY_SCHEDULER.md`。
+- 保留原始事实和输入摘要；清理先查引用。归档材料不能被当作当前规范，历史研究数据不能冒充当前正式数据。
+- 详细规范：`docs/OBSERVATION_DATA_SOURCES.md`、`docs/MARKET_FACTS_CONTRACT.md`、`docs/TDX_INDUSTRY_INTEGRATION.md`、`docs/MARKET_FACTS_DAILY_RETIREMENT.md`。
 
 ## 目录职责
 
-config是数据来源、资产身份、分类、观察契约及研究定义；docs是项目工程架构；data按来源与raw/processed/audits/state组织，存储说明见data/README.md。`src/market_facts/`维护可信行情事实，`src/common/indicators/`维护跨研究复用的 Financial Operators；算子不得依赖探索脚本、业务研究或 Agent Skill。探索/验收/审计脚本分列scripts/exploration、validation、audits。Hub通信集中src/hub，只服务日报状态/附件和正式 Basket Compare 摘要。正式篮子链为src/research/baskets/{comparison,nav,report}；不保留 Basket legacy 实现。`dashboards/` 只含本地入口页，不复制报告或行情数据。完整布局见docs/PROJECT_STRUCTURE.md与docs/FINANCIAL_OPERATORS.md。
+config是数据来源、资产身份、分类、观察契约及研究定义；docs是项目工程架构；data按来源与raw/processed/audits/state组织，存储说明见data/README.md。`src/market_facts/`维护可信行情事实，`src/common/indicators/`维护跨研究复用的 Financial Operators；算子不得依赖探索脚本、业务研究或 Agent Skill。探索/验收/审计脚本分列scripts/exploration、validation、audits。Hub通信集中src/hub，只保留正式 Basket Compare 摘要；Daily Hub 入口已退役。正式篮子链为src/research/baskets/{comparison,nav,report}；不保留 Basket legacy 实现。`dashboards/` 只含本地入口页，不复制报告或行情数据。完整布局见docs/PROJECT_STRUCTURE.md与docs/FINANCIAL_OPERATORS.md。

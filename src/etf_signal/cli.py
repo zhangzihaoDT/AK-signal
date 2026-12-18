@@ -749,9 +749,9 @@ def cmd_calculate(args: argparse.Namespace) -> None:
     combined = pd.concat(all_daily, ignore_index=True)
     logger.info("computing indicators for %d rows across %d ETFs", len(combined), combined["fund_code"].nunique())
 
-    # trade_date = 最近完整交易日（run-day 语义，非当前时刻快照）。
+    # trade_date = 最近完整交易日（历史 run-day 语义，非当前时刻快照）。
     # 盘中 raw 已含当日未收盘 K 线，必须把横截面锚定到完整交易日。
-    # 优先级：--date → --target-date（run-day 传入）→ 按运行时间推断。
+    # 优先级：--date → --target-date（历史 run-day 传入）→ 按运行时间推断。
     anchor = getattr(args, "date", None) or getattr(args, "target_date", "") or _default_target_date()
     trade_date = pd.Timestamp(anchor)
     combined = combined[pd.to_datetime(combined["date"]) <= trade_date]

@@ -45,10 +45,10 @@ ashare-cycle 专题另有显式备份路径：操作者传入 `--tencent-fallbac
 
 ## 构建、验收与发布
 
-唯一日常入口仍为 `make run-day`；`observation build` 在线构建独立指数快照，离线模式只读精确目标日引用。代码/配置变化须 `RUN_FLAGS=--restart`。股票与 ETF 既有入口保持独立。
+原 `make run-day` / `observation build` 已随统一日报退役；核心指数来源、质量门与快照数据能力保留。当前九产品由 [dashboards/index.html](../dashboards/index.html) 给出入口；ashare-cycle 使用自己的专题快照，不读取日报产物。详见 [日报退役记录](MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 原始数据按供应商分别保存在 `data/sources/{longbridge,csindex}/raw/core_indices/runs/{trade_date}/{run_id}/`，包含逐指数不可变快照与manifest；`partitions/{trade_date}.json` 只指向该日取数批次。每份快照保留内容摘要，并以原始文件 SHA256 将抓取时间一起绑定至 manifest；manifest 绑定注册/来源/窗口签名。消费不依赖后续改变的分区指针。中证官方额外保存原始HTTP JSON及摘要；验收按字段名重新解析原始响应，确认与标准快照一致。成交量/金额单位未认证，保留原响应但不转换为已验证单位。AKShare是相同官方接口的适配器，不是第二个供应商；生产直连官方并按字段名解析，避免依赖JSON键顺序。
 
-正式产物：`outputs/observation/core_indices_{date}.json/.parquet/.csv`。JSON 保存输入回执、全部注册行、来源、价格依据、源日期、日历证据、各窗口状态和模块覆盖。报告摘要绑定 JSON 摘要。验收从不可变输入重算事实，核对 parquet、HTML 和 Markdown；行情日、身份、配置、摘要或展示不一致均拒绝发布。
+历史正式产物：`outputs/observation/core_indices_{date}.json/.parquet/.csv`（已随日报归档为只读证据）。JSON 仍保留输入回执、全部注册行、来源、价格依据、源日期、日历证据、各窗口状态和模块覆盖；历史验收证据不删除。
 
 缺失映射或单指数取数失败只影响对应行，固定清单不会缩短。任一行未达到 AVAILABLE，模块标为 partial/unavailable，日报按现有规则发布 PARTIAL；显式 `--require-complete` 拒绝该批发布。普通调度可交付其他已验收事实，不自动反复补数。

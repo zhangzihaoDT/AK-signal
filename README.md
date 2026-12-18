@@ -39,36 +39,24 @@ AKsignal 在公共行情事实之上建立 **Financial Operators V1.0.0**：面�
 
 首个正式算子为 HPR V1.4.1（历史价格区间赔率），公开 API 位于 `src/common/indicators/hpr.py`；第二个正式算子为 ETF Risk Profile V1.3（单只 ETF 四项核心风险画像：幅度、频率、时间、持有亏损频率，算法 `1.3.0`，HPLR 固定 40 个交易日），公开 API 位于 `src/common/indicators/risk_profile.py`，按 ETF 代码查询的计算器入口位于 `src/research/etf_risk_calculator.py` 与 `.agents/skills/etf-risk-calculator/`。算子目录与登记表见 [`src/common/indicators/README.md`](src/common/indicators/README.md) 和 [`registry.yaml`](src/common/indicators/registry.yaml)。架构、准入、依赖与版本规则见 [Financial Operators 架构定义](docs/FINANCIAL_OPERATORS.md)。MA、RPS 与 Portfolio Risk 目前仅列为候选，未迁移为公共 API。
 
-## 日常运行与报告
+## 研究产品与运行
 
-唯一完整日常入口为 `make run-day`；离线运行使用 `make run-day-offline`。主链为 ETF 行情更新/事实计算 → 个股事实 → 核心指数、CFFEX 与 TDX 观察构建 → 验收 → 原子发布。日报只发布市场事实，不输出买入建议或交易 action。
+Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。仍保留九个研究产品，入口见 [`dashboards/index.html`](dashboards/index.html)；其中只有 75 万手 ETF 观察池按既有独立调度运行，其余按需生成。退役范围与共享资产保留清单见 [MARKET_FACTS_DAILY_RETIREMENT.md](docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 ```bash
-make run-day
-make run-day RUN_DATE=20261124
-make run-day-offline RUN_DATE=20261124
-make run-day-status
-make run-day-check
-make daily-scheduler-status
+make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"
+make dashboards-index
+make test
 ```
 
-正式日报入口：`outputs/observation/observation_{date}.html`，并带同日 JSON、Markdown、Parquet/CSV 事实和发布回执。批次输出从空目录构建；验收失败时保留上一正式发布。历史批次和快照不因瘦身清理而批量删除。
-
-专题与个人页面：
-
-- `Holdings Dashboard`：个人资产和持仓事实观察。
-- `CSI500 Price Channel`：中证500 / 中证1000 历史价格轨道。
-- `Basket Compare V2`：正式研究报告，输出不是实际组合收益或策略回测。
-- `IC500`：全历史与期限结构研究，不要求自动更新。
-
-本地入口见 [`dashboards/index.html`](dashboards/index.html)。刷新卡片链接与元信息运行 `make dashboards-index`；看板 HTML 仍留在原有 `data/audits/` 路径，不复制到目录页。
+研究产品包括 AZ 仓位观察、75万手 ETF 均线观察、ETF 风险计算器、新能源汽车产业观察、ashare-cycle、Holdings Dashboard、IC500 Full Trend、A-Shape V2 与 Basket Compare V2。刷新卡片链接与元信息运行 `make dashboards-index`；看板 HTML 仍留在原有 `data/audits/` 或不可变版本路径，不复制到目录页。
 
 ## 项目结构
 
 - `config/`：数据来源、资产身份、分类、市场观察和研究配置。
 - `src/market_facts/`：标准化数据契约、来源适配、质量门、数据采集与市场事实计算。
 - `src/common/indicators/`：Financial Operators 公共计算算子；当前正式算子为 HPR 与 ETF Risk Profile。
-- `src/observation/`：日报事实组织、展示和验收。
+- `src/observation/`：已随统一日报退役；仅保留 Git 历史与归档证据。
 - `src/research/baskets/`：正式 Basket Compare V2。
 - `scripts/`：数据维护、审计、验证与独立专题研究工具。
 - `data/`：raw / processed / audits / snapshots / state 等金融数据资产；受 `.gitignore` 保护，不进行未分类清理。

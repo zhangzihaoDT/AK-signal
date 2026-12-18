@@ -27,7 +27,7 @@
 
 ## 入口与产物
 
-正常 `make run-day` 已移除 SW 更新/计算；行业在线增量和计算由 `observation build` 在批次环境 `AKSIGNAL_OFFLINE=0` 下执行。离线每日入口和手工 build 使用本地基座。
+原 `make run-day` / `observation build` 的统一日报链路已退役；TDX 数据能力、来源适配器与质量门保留。需要时可按下列独立入口维护数据，不再依赖日报批次。
 
 可独立执行（无需重复导入已有历史包）：
 
@@ -39,4 +39,4 @@
 
 派生价格、获取审计、指标位于 `data/market_facts/tdx/{prices,acquisition,metrics}_{date}.*`。日报行业事实为 `outputs/observation/industry_rotation_{date}.{parquet,csv}`，含来源、价格口径、分类版本、源日期、生成时间、各指标状态及有效样本数。
 
-本次已用用户历史基座成功生成 2026-10-15 的 128 行行业事实并重建预览日报；正式代码与配置已启用，未为此重跑 ETF/个股在线获取，也未改动正式发布指针。代码/配置变化后已有 run-day 检查点须 `--restart`。
+这里保留的 2026-10-15 记录是历史验收证据；对应的统一日报预览已随日报退役归档。

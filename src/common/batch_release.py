@@ -37,7 +37,7 @@ def batch_lock(root: Path):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise ValueError("已有 run-day 正在运行，请用 make run-day-status 查看进度") from exc
+            raise ValueError("已有批次正在运行，请检查批次状态") from exc
         try:
             yield
         finally:
@@ -65,10 +65,9 @@ def fingerprint(path: Path) -> str:
     return digest.hexdigest()
 
 
-# Files the batch itself writes during a run. They are runtime state, not the
-# implementation: including them would change the signature mid-batch and make
-# a resumed batch refuse to publish (2026-10-29: industry snapshot registration).
-SELF_WRITTEN = {"config/observation_snapshots.json"}
+# The former daily industry snapshot registry is retired and archived; no
+# remaining runtime snapshot is excluded from the shared implementation signature.
+SELF_WRITTEN: set[str] = set()
 
 
 def implementation_signature(root: Path) -> str:

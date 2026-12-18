@@ -10,7 +10,6 @@ from types import SimpleNamespace
 import pytest
 
 from src.market_facts import derivatives as m
-from src.observation.derivatives import panel, markdown
 
 ROOT = Path(__file__).resolve().parents[2]
 DATE = '20261027'
@@ -68,9 +67,6 @@ def test_concrete_contract_prices_basis_and_same_contract_returns(root,monkeypat
     m.validate_document(d,DATE,indices(),root)
     monkeypatch.setattr(m.requests,'get',lambda *_a,**_kw:pytest.fail('offline network'))
     assert m.build(DATE,indices(),root=root)['rows']==d['rows']
-    html=panel(d)
-    assert html.count('data-contract=')==4 and '结算点位' in html and '不是保证金收益' in html
-    assert all(r['contract'] in markdown(d) for r in d['rows'])
 
 
 @pytest.mark.parametrize('mutation',[
@@ -132,7 +128,6 @@ def test_http_failure_and_missing_batch_do_not_fallback(root,monkeypatch):
     monkeypatch.setattr(m.requests,'get',fail)
     d=m.build(DATE,indices(),online=True,root=root)
     assert d['rows'][0]['reason']=='FETCH_FAILED'
-    assert 'UNAVAILABLE' in panel(d) and '官方日行情获取失败' in panel(d)
     m.validate_document(d,DATE,indices(),root)
 
 
@@ -289,4 +284,3 @@ def test_listing_day_is_distinct_from_a_missing_prior_session(root, monkeypatch)
     spot = m.spot_reference(indices(), item, '20150416')
     rows = m.consume(root, '20150416', item, sig, receipt, spot)
     assert rows[0]['reason'] == 'PRODUCT_LISTED' and rows[0]['close'] is None
-    assert '上市首日' in panel({'rows': rows})

@@ -63,4 +63,4 @@ make etf-classification-publish \
 
 `valid_from/valid_to` 使用半开区间；未知起点以维度 as_of 为消费下界，不能追认更早历史。holdings_snapshot 仅用于 as_of 当日。后发布资料用于较早交易日时标记 `retrospective`，属于事后修订口径，不是当时可得信息回测。原批次复现读取原固定输入；当前实现不提供自动的历史知识时点版本搜索。
 
-每日入口仍为 `make run-day` / `make run-day-offline`。本次消费代码变动后需 `RUN_FLAGS=--restart`；只有独立分类配置更新时，旧批次仍锁定旧版本，采用新配置须显式新建/重启批次。维护命令不替代日报验收与发布。
+原 `make run-day` / `make run-day-offline` 日报链路已于 2026-12-18 退役；分类事实作为数据资产与 ETF 产品输入保留。独立分类发布/复核命令及既有不可变版本不变，详见 [日报退役记录](MARKET_FACTS_DAILY_RETIREMENT.md)。

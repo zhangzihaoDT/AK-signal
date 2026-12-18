@@ -13,7 +13,6 @@ import yaml
 from src.market_facts import core_indices as m
 from src.market_facts.calendar import SessionCalendar
 from src.market_facts.contract import build_snapshot
-from src.observation.core_indices import panels, markdown
 
 ROOT = Path(__file__).resolve().parents[2]
 DATE = '20261027'
@@ -112,12 +111,6 @@ def test_offline_keeps_all_rows_and_does_not_read_etf_or_network(root, monkeypat
     assert document['rows'][5]['reason'] == 'MISSING_TARGET_BATCH'
     assert document['rows'][0]['reason'] == 'MISSING_TARGET_BATCH'
     m.validate_document(document, DATE, root)
-    html = panels(document)
-    assert html.count('<tr data-index-key=') == 9
-    assert html.index('沪深300') < html.index('中证2000') < html.index('中证A500') < html.index('红利低波')
-    assert 'UNAVAILABLE' in html and '缺少目标日指数快照' in html
-    assert '<details' not in html
-    assert all(i.name in markdown(document) for i in m.definitions(root)[0])
 
 
 def acquire_fixture(root, monkeypatch, fail=None, duplicate_matches=None):
@@ -235,9 +228,6 @@ def test_falling_indices_remain_visible_in_fixed_order():
     s = build_snapshot(m.identity(item), s['bars'], pd.Timestamp(DATE).date(), datetime(2026,10,27,9,tzinfo=timezone.utc))
     row = observe(s)
     assert row['trend_state'] == 'FALLING' and row['return_20d'] < 0
-    html = panels({'rows': [row]})
-    assert '沪深300' in html and '均线下行' in html
-    assert '暂无符合' not in html and 'OUT_OF_SCOPE' not in html
 
 
 def test_csindex_raw_binding_and_provider_failure_isolation(root, monkeypatch):

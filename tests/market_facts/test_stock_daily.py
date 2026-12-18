@@ -86,20 +86,6 @@ def test_missing_policy_fails_closed(tmp_path,monkeypatch):
         source_policy()
 
 
-def test_position_reader_rejects_other_snapshot(tmp_path,monkeypatch):
-    items,_=setup_root(tmp_path,monkeypatch)
-    stock_daily.build_longbridge_stocks('20261015',online=True,items=items)
-    from src.observation import cli
-    path=tmp_path/'outputs/stock_metrics'
-    monkeypatch.setattr(cli,'stock_metrics_dir',lambda:path)
-    assert not cli.stock_positions('20261015').empty
-    p=path/'stock_position_inputs_20261015.parquet'
-    d=pd.read_parquet(p);d.loc[d.symbol.eq('600900'),'snapshot_id']='another-snapshot'
-    d.to_parquet(p,index=False)
-    with pytest.raises(ValueError,match='同一长桥快照'):
-        cli.stock_positions('20261015')
-
-
 @pytest.mark.parametrize('drop_last', [False, True])
 def test_hk_holiday_keeps_real_date_and_rejects_missing_last_session(tmp_path, monkeypatch, drop_last):
     items,_=setup_root(tmp_path,monkeypatch)

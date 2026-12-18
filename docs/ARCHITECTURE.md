@@ -6,7 +6,7 @@ AKsignal 是金融数据资产与专题研究平台，覆盖 Collection、Data A
 
 GridTrading 独立负责策略开发、参数优化、策略回测、交易信号、交易账本和自动化交易运行。AKsignal 不新增或维护交易策略、选筹、账户映射、买卖信号或组合执行链。
 
-## 数据与报告主链
+## 数据与研究产品主链
 
 ```text
 Longbridge / ETF EM-Sina / CSIndex / CFFEX / TDX
@@ -15,10 +15,10 @@ Longbridge / ETF EM-Sina / CSIndex / CFFEX / TDX
                          ↓
           Market Facts 标准化与质量 Gate
                          ↓
-       Daily Observation / 专题研究 / 文件供给
+       九个研究产品 / 专题研究 / 文件供给
 ```
 
-日常正式入口为 `make run-day`：ETF 行情更新与事实计算、Longbridge 个股事实、核心指数/CFFEX/TDX 观察构建、验收和原子发布。当前行业正式来源为 TDX Research Industry；SW 历史行情和来源证据保留，但 SW RPS 更新、确认及报告链已退役。
+Market Facts 统一日报已于 2026-12-18 退役，不再有 `make run-day` 日常入口。九个研究产品由 [dashboards/index.html](../dashboards/index.html) 给出入口；保留的 75 万手 ETF 观察池仍有独立日程。当前行业正式来源为 TDX Research Industry；SW 历史行情和来源证据保留，但 SW RPS 更新、确认及报告链已退役。详见 [日报退役记录](MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 正式事实不能被研究解释或下游策略改写。来源失败、目标日缺失、历史不足和价格口径未知必须显式保留，不能用旧数据冒充新数据，也不能把价格位置解释为交易建议。
 
@@ -28,9 +28,9 @@ Longbridge / ETF EM-Sina / CSIndex / CFFEX / TDX
 |---|---|
 | `src/market_facts/` | 数据契约、来源适配、日期/质量门、个股/指数/衍生品/TDX 行业事实及 ETF 横截面事实 |
 | `src/etf_signal/` | ETF 行情采集、主表、历史补齐、分类事实和日指标计算；不含 Rotation 报告或交易信号 |
-| `src/observation/` | 组合已验收事实、渲染日报并校验数据/展示契约 |
+| `src/observation/` | 已随统一日报退役；由 Git 历史与归档证据保留 |
 | `src/research/baskets/` | 正式 Basket Compare V2 的 comparison/nav/report 链路 |
-| `src/hub/` | 只读日报状态/附件与已 hash-pin 的 Basket Compare 研究摘要；不抓行情、不执行策略 |
+| `src/hub/` | 只读已 hash-pin 的 Basket Compare 研究摘要；不抓行情、不执行策略。Daily Hub 已退役 |
 | `dashboards/` | 本地入口页，不复制、不托管报告或数据 |
 
 正式入口、数据来源及当前覆盖范围以 [ARCHITECTURE_MAP](ARCHITECTURE_MAP.md)、[OBSERVATION_DATA_SOURCES](OBSERVATION_DATA_SOURCES.md) 和 [PROJECT_STRUCTURE](PROJECT_STRUCTURE.md) 为准。

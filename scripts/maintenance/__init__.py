@@ -1,1 +1,1 @@
-"""Explicit reference-data maintenance; never imported by RunDay."""
+"""Explicit reference-data maintenance; never imported by retired daily batches."""

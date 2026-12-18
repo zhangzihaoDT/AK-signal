@@ -83,11 +83,12 @@ def test_catalog_uses_latest_local_report_paths_and_metadata(tmp_path, monkeypat
     assert "https://" not in html
     assert "holdings_daily.html" in html
     assert "csi500_price_channel.html" in html
-    assert "../outputs/observation/observation_20261123.html" in html
     assert "../data/audits/baskets/basket_compare.html" in html
     assert "../data/audits/ic500_trend/ic500_trend_full.html" in html
     assert "../data/audits/a_shape_v2/official-20261123/a_shape_v2_report.html" in html
-    assert "发布暂停" in html
+    assert "../outputs/observation/observation_20261123.html" not in html
+    assert "market-facts-daily" not in html
+    assert "发布暂停" not in html
     assert "2026-11-17" in html
     assert "2026-11-20" in html
     assert "grid-template-columns: repeat(3" in html
@@ -98,7 +99,6 @@ def test_catalog_uses_latest_local_report_paths_and_metadata(tmp_path, monkeypat
         "csi500-price-channel",
         "holdings-dashboard",
         "ic500-trend-full",
-        "market-facts-daily",
         "a-shape-v2",
         "basket-compare-v2",
     ]

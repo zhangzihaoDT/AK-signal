@@ -6,6 +6,7 @@ import pandas as pd
 
 from .contract import validate_snapshot
 from .calendar import SessionCalendar
+from .position import position_snapshot, position_change
 
 
 def snapshot_frame(snapshot: dict) -> pd.DataFrame:
@@ -19,7 +20,6 @@ def observe_snapshot(snapshot: dict, calendar: SessionCalendar | None,
                      benchmark: pd.DataFrame | None = None) -> dict:
     from src.trend_engine.indicators import add_indicators
     from src.trend_engine.scoring import score_latest_row
-    from src.observation.cli import position_snapshot, position_change
 
     s = validate_snapshot(snapshot)
     frame = snapshot_frame(s)

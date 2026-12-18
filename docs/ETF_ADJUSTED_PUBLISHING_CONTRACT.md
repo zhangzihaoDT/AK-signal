@@ -9,7 +9,7 @@
 | 类型 | 回答的问题 | 唯一所有者 | 产出 | 不得做什么 |
 |---|---|---|---|---|
 | **Data Publishing（数据资产发布）** | 哪个经过验收的行情数据版本对下游可见、如何原子切换？ | `src/market_facts/etf_adjusted/`（发布实现目标路径 `publishing` / `lifecycle`） | 不可变资产版本、Manifest、证据摘要、候选验收回执、发布回执、正式 `latest` 指针 | 不渲染看板/报告、不计算产品指标、不允许研究代码修改数据内容 |
-| **Product Publishing（产品发布）** | 基于哪个数据版本生成了什么研究/展示产品？ | 上层研究/观察层，如 `src/observation/`、`src/research/`、`dashboards/` | 日报、观察输出、HPR/Risk Profile 结果、看板、产品版本与交付回执 | 不自行复权、不改写数据文件、不切换数据资产 `latest`、不能绕过资产校验 |
+| **Product Publishing（产品发布）** | 基于哪个数据版本生成了什么研究/展示产品？ | 上层研究层，如 `src/research/`、`dashboards/` | 研究输出、HPR/Risk Profile 结果、看板、产品版本与交付回执 | 不自行复权、不改写数据文件、不切换数据资产 `latest`、不能绕过资产校验 |
 
 依赖方向固定为：
 
@@ -17,7 +17,7 @@
 Data Publishing（数据资产版本 + latest 指针）
         │  只读消费（必须绑定 manifest 摘要）
         ▼
-Product Publishing（指标 / HPR / Risk Profile / 看板 / 日报）
+Product Publishing（指标 / HPR / Risk Profile / 看板）
 ```
 
 ## 2. 数据资产契约

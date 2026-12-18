@@ -16,7 +16,7 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = Path(__file__).resolve().parent / "index.html"
 
-# Same portable red AK mark used by the formal daily report.
+# Same portable red AK mark used by the local research catalog.
 FAVICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
                '<title>AK</title><rect width="64" height="64" rx="12" fill="#C0392B"/>'
                '<path d="M8 46 20 16 32 46 M12 36H28 M39 16V46 M55 16 39 31 55 46" '
@@ -57,40 +57,6 @@ def date_from_compact(value: str | None) -> str | None:
     if value and re.fullmatch(r"\d{8}", value):
         return f"{value[:4]}-{value[4:6]}-{value[6:8]}"
     return value
-
-
-def daily_entry() -> dict:
-    output = ROOT / "outputs"
-    publication = output / "run_day/publication.json"
-    report = None
-    data_date = None
-    if publication.is_file():
-        payload = json.loads(publication.read_text(encoding="utf-8"))
-        data_date = date_from_compact(payload.get("trade_date"))
-        if data_date:
-            candidate = output / "observation" / f"observation_{data_date.replace('-', '')}.html"
-            if candidate.is_file():
-                report = candidate
-    if report is None:
-        candidates = sorted((output / "observation").glob("observation_*.html"))
-        if candidates:
-            report = max(candidates, key=lambda path: path.stat().st_mtime)
-            data_date = re.sub(r"(\d{4})(\d{2})(\d{2})", r"\1-\2-\3", report.stem.split("_")[-1])
-    return {
-        "id": "market-facts-daily",
-        "title": "Market Facts 日报",
-        "subtitle": "统一交易日 · 数据质量 · 市场观察",
-        "kind": "正式日报",
-        "description": "最后一期已发布日报。日报发布暂时暂停，恢复后由目录刷新指向最新批次。",
-        "thumbnail": "daily",
-        "report": report,
-        "data_date": data_date,
-        "updated": modified_label(report) if report else None,
-        "updated_at": modified_time(report),
-        "status_label": "发布暂停" if report else "报告缺失",
-        "status_class": "paused" if report else "unavailable",
-        "command": "make run-day",
-    }
 
 
 def basket_entry() -> dict:
@@ -397,23 +363,6 @@ def thumbnail(kind: str) -> str:
           <path d="M50 206 100 198 150 192 200 182 250 174 300 165 350 158 400 146 450 141 500 132 550 121 590 112" fill="none" stroke="#D79A36" stroke-width="3" stroke-dasharray="6 6" stroke-linecap="round"/>
           <circle cx="590" cy="61" r="7" fill="#D79A36" stroke="#FFF" stroke-width="3"/>
         </svg>'''
-    if kind == "daily":
-        return '''<svg viewBox="0 0 640 260" role="img" aria-label="市场观察日报版面预览">
-          <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
-          <rect x="28" y="24" width="584" height="212" rx="12" fill="#FFF" stroke="#E4EDF2" stroke-width="2"/>
-          <rect x="48" y="42" width="108" height="9" rx="4" fill="#7ECDEB"/>
-          <rect x="48" y="62" width="246" height="18" rx="5" fill="#174A7C" opacity=".9"/>
-          <rect x="48" y="93" width="160" height="7" rx="3" fill="#DDEFF8"/>
-          <rect x="48" y="112" width="168" height="54" rx="8" fill="#DDEFF8"/>
-          <rect x="228" y="112" width="168" height="54" rx="8" fill="#DDEFF8"/>
-          <rect x="408" y="112" width="168" height="54" rx="8" fill="#FFF9EF" stroke="#F0DFC2"/>
-          <rect x="62" y="124" width="52" height="9" rx="4" fill="#174A7C"/>
-          <rect x="242" y="124" width="52" height="9" rx="4" fill="#174A7C"/>
-          <rect x="422" y="124" width="52" height="9" rx="4" fill="#D79A36"/>
-          <path d="M48 186H576M48 207H576" stroke="#EDF1F3" stroke-width="2"/>
-          <rect x="48" y="196" width="300" height="6" rx="3" fill="#E1E8EC"/>
-          <rect x="48" y="216" width="360" height="6" rx="3" fill="#E1E8EC"/>
-        </svg>'''
     if kind == "futures":
         return '''<svg viewBox="0 0 640 260" role="img" aria-label="股指期货期限结构预览">
           <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
@@ -576,7 +525,7 @@ def render(entries: list[dict]) -> str:
       <div class="brand" aria-label="ZH mark">ZH</div>
     </header>
     <p class="summary"><strong>{available:02d}</strong> 个可用看板 <span class="summary-dot"></span> 按数据截止日降序 · 本机离线入口</p>
-    <p class="hint">手动更新：重建对应报告后运行 <code>make dashboards-index</code>；各看板命令见 <a href="README.md">dashboards/README.md</a>。日报当前暂停发布。</p>
+    <p class="hint">手动更新：重建对应报告后运行 <code>make dashboards-index</code>；各看板命令见 <a href="README.md">dashboards/README.md</a>。</p>
     <section class="grid" aria-label="看板列表">
       {cards}
     </section>
@@ -594,7 +543,6 @@ def render(entries: list[dict]) -> str:
 
 def catalog_entries():
     entries = [
-        daily_entry(),
         holdings_entry(),
         az_position_entry(),
         csi500_entry(),

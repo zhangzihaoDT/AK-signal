@@ -94,7 +94,7 @@ def load_input() -> dict:
 
 
 def pin_input(root: Path, folder: Path, existing: dict | None = None) -> dict:
-    """Freeze once per RunDay batch; recovery never re-resolves current config."""
+    """Freeze once per historical daily batch; recovery never re-resolves current config."""
     from src.common.batch_release import atomic_json
     path = folder / 'inputs' / 'etf_classification.json'
     if existing:
