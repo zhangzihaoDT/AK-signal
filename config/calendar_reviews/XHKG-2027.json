@@ -1,0 +1,15 @@
+{
+  "exchange": "XHKG",
+  "year": 2027,
+  "reference": "CT/077/26",
+  "published": "2026-06-01",
+  "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/cc_SEHK_CT_077_2026.pdf",
+  "pdf_sha256": "4b2c64d62ca4deac095c6ec172fd2d029ce74a0c8cac37f23431402e12ab97c0",
+  "previous_sha256": "6f6aa8914ff6618b6a41f13c4a16cf33e22335bd1490f468a601eae664f8d7ea",
+  "holidays": [
+    "2027-01-01", "2027-02-08", "2027-02-09", "2027-03-26", "2027-03-29",
+    "2027-04-05", "2027-05-13", "2027-06-09", "2027-07-01", "2027-09-16",
+    "2027-10-01", "2027-10-08", "2027-12-27"
+  ],
+  "half_days": ["2027-02-05", "2027-12-24", "2027-12-31"]
+}

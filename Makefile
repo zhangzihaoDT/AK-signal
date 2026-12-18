@@ -121,3 +121,10 @@ watchlist-daily: ## 75 万手、317 只 ETF 观察池影子更新、离线重放
 .PHONY: watchlist-calendar-stage
 watchlist-calendar-stage: ## 在独立目录生成并校验观察池下一年度交易日历
 	$(PYTHON) -m src.research.etf_watchlist_scheduler --calendar-year $(CALENDAR_YEAR) --calendar-output $(CALENDAR_OUT) $(if $(CALENDAR_SESSIONS),--reviewed-sessions $(CALENDAR_SESSIONS),)
+
+.PHONY: calendar-check calendar-stage-hk
+calendar-check: ## 只读核验三份日历、沪深一致性及 30 天到期提醒
+	@$(PYTHON) -m scripts.maintenance.calendars $(if $(AS_OF),--as-of "$(AS_OF)",)
+
+calendar-stage-hk: ## 在独立目录核验并生成香港下一年度候选，需 calendar 依赖组
+	@$(PYTHON) -m scripts.maintenance.calendars --stage-hk "$(CALENDAR_YEAR)" --output "$(CALENDAR_OUT)"

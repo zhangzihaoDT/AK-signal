@@ -4,6 +4,8 @@
 
 ## 工程验证
 
+交易日历用 `make calendar-check` 只读检查三份配置及到期提醒，分市场续期流程见[日历治理](docs/CALENDAR_GOVERNANCE.md)。
+
 使用 Python 3.13.5 与 uv 0.7.9，在仓库根目录执行 `make verify`。GitHub Actions 使用[同一入口](.github/workflows/verify.yml)。首次安装需要访问包索引，缓存齐备后可执行 `UV_OFFLINE=1 make verify`。
 
 **生产 LaunchAgent 仍使用 `.venv`。** 在生产隔离完成前，请勿在本仓库直接执行裸 `uv sync` 或 `uv run`，它们默认可能同步该目录。`make install` 只准备 `.venv-verify`，`make verify` 在此基础上检查锁文件、包兼容性、独立 runtime 导入与内存 Parquet 往返、Ruff 和全部 pytest 测试。原有业务命令及 `make test` 保留原解释器配置。
