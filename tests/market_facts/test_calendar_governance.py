@@ -17,6 +17,7 @@ REVIEW = Path("config/calendar_reviews/XHKG-2027.json")
 
 @pytest.fixture
 def copy_root(tmp_path):
+    tmp_path = tmp_path / "repo"
     for path in (HK, REVIEW, Path("config/a_share_calendar.json"), HK.with_name("XSHG.json")):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / path, tmp_path / path)
@@ -94,7 +95,7 @@ def test_stage_only_reproduces_hk_and_rejects_overwrite(copy_root):
     raw["sessions"] = [k for k in raw["sessions"] if k <= raw["end"]]
     raw["closes"] = {k: raw["closes"][k] for k in raw["sessions"]}
     write_calendar(path, raw)
-    output = copy_root / "stage"
+    output = copy_root.parent / "stage"
     with pytest.raises(ValueError, match="isolated"):
         gov.stage_hk(copy_root, 2027, path.parent)
     assert gov.stage_hk(copy_root, 2027, output) == original["sha256"]
@@ -106,4 +107,60 @@ def test_stage_only_reproduces_hk_and_rejects_overwrite(copy_root):
     review["holidays"].pop()
     (copy_root / REVIEW).write_text(json.dumps(review))
     with pytest.raises(ValueError, match="disagree"):
-        gov.stage_hk(copy_root, 2027, copy_root / "bad")
+        gov.stage_hk(copy_root, 2027, copy_root.parent / "bad")
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("reference", None),
+        ("reference", "CT/999/26"),
+        ("published", "2026-02-30"),
+        ("published", "2025-06-01"),
+        ("pdf_sha256", "x" * 64),
+        ("pdf_sha256", None),
+        ("previous_sha256", "abc"),
+        ("url", "https://www.hkex.com.hk/unrelated.pdf"),
+    ],
+)
+def test_bad_review_even_after_rehash(copy_root, field, value):
+    review = json.loads((copy_root / REVIEW).read_text())
+    if value is None:
+        del review[field]
+    else:
+        review[field] = value
+    (copy_root / REVIEW).write_text(json.dumps(review))
+    raw = json.loads((copy_root / HK).read_text())
+    raw["annual_reviews"]["2027"]["review_sha256"] = gov.digest(review)
+    write_calendar(copy_root / HK, raw)
+    with pytest.raises(ValueError):
+        gov.review_for(copy_root, 2027)
+    assert gov.audit(copy_root, date(2026, 12, 18))["XHKG"]["status"] == "INVALID"
+
+
+@pytest.mark.parametrize("output", ["", "  "])
+def test_cli_rejects_empty_output(monkeypatch, output):
+    monkeypatch.setattr(sys, "argv", ["calendars", "--stage-hk", "2028", "--output", output])
+    with pytest.raises(SystemExit) as error:
+        gov.main()
+    assert error.value.code == 2
+
+
+def test_staging_rejects_workspace_and_aliases(copy_root, monkeypatch):
+    alias = copy_root.parent / "alias"
+    alias.symlink_to(copy_root, target_is_directory=True)
+    monkeypatch.chdir(copy_root.parent)
+    for output in (
+        Path("."),
+        copy_root,
+        copy_root / "data",
+        copy_root / "outputs",
+        alias / "data",
+        copy_root / "../repo/config",
+        copy_root.parent,
+    ):
+        with pytest.raises(ValueError, match="isolated"):
+            gov.stage_hk(copy_root, 2028, output)
+    assert not (copy_root / "data").exists()
+    assert not (copy_root / "outputs").exists()
+    assert not (copy_root / "XHKG.json").exists()

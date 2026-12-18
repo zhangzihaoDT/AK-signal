@@ -4,6 +4,7 @@ import argparse
 from datetime import date, datetime, timedelta
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from src.common.trading_calendar import SHANGHAI, default_calendar
@@ -43,12 +44,45 @@ def hk_schedule(review):
 
 def review_for(root, year):
     review = json.loads((root / f"config/calendar_reviews/XHKG-{year}.json").read_text())
-    if review["year"] != year:
+    if (
+        not isinstance(review, dict)
+        or type(review.get("year")) is not int
+        or review["year"] != year
+    ):
         raise ValueError("review year mismatch")
+    for key in ("pdf_sha256", "previous_sha256"):
+        value = review.get(key)
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+            raise ValueError(f"invalid {key}")
+    published = review.get("published")
+    if not isinstance(published, str) or date.fromisoformat(published).isoformat() != published:
+        raise ValueError("invalid publication date")
+    reference = review.get("reference")
+    match = (
+        re.fullmatch(r"CT/([0-9]{3})/([0-9]{2})", reference) if isinstance(reference, str) else None
+    )
+    url = review.get("url")
+    if (
+        not match
+        or match[2] != published[2:4]
+        or int(published[:4]) > year
+        or not isinstance(url, str)
+        or not url.startswith("https://www.hkex.com.hk/-/media/")
+        or not url.endswith(f"/SEHK/{published[:4]}/cc_SEHK_CT_{match[1]}_{published[:4]}.pdf")
+    ):
+        raise ValueError("invalid HKEX circular reference or URL")
+    if not all(isinstance(review.get(k), list) for k in ("holidays", "half_days")):
+        raise ValueError("invalid HKEX date lists")
     return review
 
 
 def stage_hk(root, year, output):
+    if not str(output).strip() or Path(output) == Path("."):
+        raise ValueError("use an isolated staging directory")
+    output = Path(output).resolve()
+    root = root.resolve()
+    if output.is_relative_to(root) or root.is_relative_to(output) or output == Path.cwd().resolve():
+        raise ValueError("use an isolated staging directory outside the repository")
     import exchange_calendars as xcals
 
     source = root / "config/market_calendars/XHKG.json"
@@ -75,8 +109,6 @@ def stage_hk(root, year, output):
     }
     raw["version"] = f"exchange_calendars:{xcals.__version__}:XHKG:{year}"
     raw["sha256"] = digest(raw)
-    if output.resolve().is_relative_to((root / "config").resolve()):
-        raise ValueError("use an isolated staging directory")
     output.mkdir(parents=True, exist_ok=True)
     path = output / "XHKG.json"
     with path.open("x") as file:
@@ -155,10 +187,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--as-of", type=date.fromisoformat, default=datetime.now(SHANGHAI).date())
     parser.add_argument("--stage-hk", type=int)
-    parser.add_argument("--output", type=Path)
+    parser.add_argument("--output")
     args = parser.parse_args()
     if args.stage_hk is not None:
-        if not args.output:
+        if not args.output or not args.output.strip():
             parser.error("--output required")
         print(stage_hk(ROOT, args.stage_hk, args.output))
         return
