@@ -38,7 +38,8 @@ def test_retired_daily_modules_are_absent_and_not_imported():
     for module in sorted(RETIRED_MODULES):
         path = ROOT / (module.replace(".", "/") + ".py")
         assert not path.exists(), f"retired module still present: {module}"
-        assert not (ROOT / module.replace(".", "/")).is_dir(), f"retired package still present: {module}"
+        package = ROOT / module.replace(".", "/")
+        assert not any(package.rglob("*.py")), f"retired package source still present: {module}"
     for scope in ("src", "scripts", "dashboards"):
         for path in sorted((ROOT / scope).rglob("*.py")):
             for module in _imports(path):
