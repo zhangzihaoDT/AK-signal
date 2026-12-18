@@ -1,5 +1,5 @@
 from argparse import Namespace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -252,7 +252,7 @@ def test_spot_checkpoint_missing_verified_file_is_terminal(tmp_path):
 
 def test_expired_calendar_reports_stale_without_inventing_target(tmp_path):
     calendar = daily.SessionCalendar.load(daily.CALENDAR)
-    at = datetime(2027, 1, 1, 20, 30, tzinfo=daily.SHANGHAI)
+    at = datetime.combine(calendar.end + timedelta(days=1), datetime.min.time(), daily.SHANGHAI)
     result = daily.report_status(tmp_path, calendar, at)
     assert result["stale"] and not result["calendar_covered"]
     assert result["expected_trade_date"] is None
