@@ -1,22 +1,25 @@
-"""Refresh the local dashboard catalog from the latest available report artifacts."""
+"""Refresh the local dashboard catalog from the Research Product Registry."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 from html import escape
 import fcntl
-from uuid import uuid4
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
+import sys
 from urllib.parse import quote
-
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = Path(__file__).resolve().parent / "index.html"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-# Same portable red AK mark used by the local research catalog.
+from src.research.product_registry import build_catalog_entries, format_date  # noqa: E402
+
+
 FAVICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
                '<title>AK</title><rect width="64" height="64" rx="12" fill="#C0392B"/>'
                '<path d="M8 46 20 16 32 46 M12 36H28 M39 16V46 M55 16 39 31 55 46" '
@@ -24,303 +27,6 @@ FAVICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
                'stroke-linejoin="round"/></svg>')
 FAVICON_LINK = '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,' + quote(FAVICON_SVG, safe='') + '">'
 
-
-def format_date(value: str | None) -> str:
-    if not value:
-        return "暂无数据日期"
-    try:
-        return date.fromisoformat(value[:10]).strftime("%Y-%m-%d")
-    except ValueError:
-        return "日期未知"
-
-
-def modified_label(path: Path) -> str:
-    return datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
-
-
-def modified_time(path: Path | None) -> float:
-    return path.stat().st_mtime if path is not None and path.is_file() else 0.0
-
-
-def data_date_key(value: str | None) -> int:
-    try:
-        return date.fromisoformat(str(value)[:10]).toordinal()
-    except (TypeError, ValueError):
-        return 0
-
-
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def date_from_compact(value: str | None) -> str | None:
-    if value and re.fullmatch(r"\d{8}", value):
-        return f"{value[:4]}-{value[4:6]}-{value[6:8]}"
-    return value
-
-
-def basket_entry() -> dict:
-    pointer = ROOT / "data/hub/basket_comparison.json"
-    report = None
-    data_date = None
-    status_label = "待生成"
-    status_class = "unavailable"
-    if pointer.is_file():
-        payload = json.loads(pointer.read_text(encoding="utf-8"))
-        folder = (ROOT / payload["directory"]).resolve()
-        candidate = folder / "basket_compare.html"
-        manifest_path = folder / "comparison_manifest.json"
-        if candidate.is_file() and manifest_path.is_file() \
-                and sha256(candidate) == payload.get("report_sha256") \
-                and sha256(manifest_path) == payload.get("manifest_sha256"):
-            report = candidate
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            data_date = manifest.get("end")
-            status_label = "研究快照"
-            status_class = "ready"
-        else:
-            status_label = "校验失败"
-            status_class = "paused"
-    return {
-        "id": "basket-compare-v2",
-        "title": "Basket Compare V2",
-        "subtitle": "研究主线 · 相对强弱与结构",
-        "kind": "专题研究",
-        "description": "7 个研究篮子 + 高现金流参照；季度再平衡为默认结构口径，买入持有为对照。不是实际组合收益。",
-        "thumbnail": "basket",
-        "report": report,
-        "data_date": data_date,
-        "updated": modified_label(report) if report else None,
-        "updated_at": modified_time(report),
-        "status_label": status_label,
-        "status_class": status_class,
-        "command": "make basket-refresh START=YYYY-MM-DD END=YYYY-MM-DD",
-    }
-
-
-def etf_volume_entry() -> dict:
-    latest = ROOT / "data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest/etf_volume_watch.html"
-    standalone = CATALOG.with_name("etf_volume_watch.html")
-    report = latest if latest.is_file() else standalone if standalone.is_file() else None
-    data_date = None
-    if report == latest:
-        report = latest.resolve(strict=True)
-        receipt = json.loads(report.with_name("release.json").read_text())
-        if (report.parent.parent != (latest.parent.parent / "versions").resolve()
-                or receipt["status"] != "ACCEPTED"
-                or sha256(report) != receipt["files"][report.name]):
-            raise ValueError("Invalid ETF release")
-        data_date = receipt["trade_date"]
-        if f"<title>75万手 ETF 均线观察 · {data_date}</title>" not in report.read_text():
-            raise ValueError("ETF report date mismatch")
-    elif report:
-        title = re.search(r"<title>75万手 ETF 均线观察 · (\d{4}-\d{2}-\d{2})</title>",
-                          report.read_text(encoding="utf-8"))
-        if title:
-            data_date = title.group(1)
-    return {
-        "id": "etf-volume-watch",
-        "title": "75万手 ETF 均线观察",
-        "subtitle": "固定样本 · FAF 分类 · ashare-cycle 关注指数",
-        "kind": "专题研究",
-        "description": ("查看 2026-11-20 成交量至少 75 万手的固定 ETF 样本，按 FAF 功能类别浏览；"
-                        "ashare-cycle 核心观察对象以色块标注。目录指向每日发布的最新已验收版本。" if latest.is_file() else
-                        "查看 2026-11-20 成交量至少 75 万手的固定 ETF 样本，按 FAF 功能类别浏览；"
-                        "当前显示历史价格口径验收快照。"),
-        "thumbnail": "etf",
-        "report": report,
-        "data_date": data_date,
-        "updated": modified_label(report) if report else None,
-        "updated_at": modified_time(report),
-        "command": "make watchlist-daily WATCHLIST_FLAGS=\"--date YYYY-MM-DD --publish\"",
-    }
-
-
-def etf_risk_calculator_entry() -> dict:
-    report = ROOT / "data/audits/etf_risk_calculator/etf_risk_calculator.html"
-    data_date = None
-    if report.is_file():
-        page = report.read_text(encoding="utf-8", errors="ignore")[:200_000]
-        found = re.search(
-            r'<meta name="data-date" content="(\d{4}-\d{2}-\d{2})">', page
-        )
-        if found:
-            data_date = found.group(1)
-    return {
-        "id": "etf-risk-calculator",
-        "title": "ETF 风险计算器",
-        "subtitle": "ETF Risk Profile V1.3 · 幅度×频率×时间×持有亏损频率 · HPLR-40D",
-        "kind": "本地工具",
-        "description": "输入六位 ETF 代码，切换近1年、近2年或全部可用历史窗口，查看已验收复权行情下的四项核心风险；若 check_coverage 选择已验收隔离候选则使用候选，其余使用正式 latest，并标注各自来源。离线静态快照。",
-        "thumbnail": "risk",
-        "report": report if report.is_file() else None,
-        "data_date": data_date,
-        "updated": modified_label(report) if report.is_file() else None,
-        "updated_at": modified_time(report),
-        "status_label": "离线工具" if report.is_file() else "待生成",
-        "status_class": "fixed" if report.is_file() else "unavailable",
-        "command": ".venv/bin/python scripts/exploration/etf_risk_calculator_report.py && make dashboards-index",
-    }
-
-
-def ic500_entry() -> dict:
-    report = ROOT / "data/audits/ic500_trend/ic500_trend_full.html"
-    data_date = None
-    if report.is_file():
-        head = report.read_text(encoding="utf-8", errors="ignore")[:200_000]
-        found = re.findall(r"数据截至\s*(\d{4}-\d{2}-\d{2})", head)
-        if found:
-            data_date = max(found)
-    return {
-        "id": "ic500-trend-full",
-        "title": "IC500 Full Trend",
-        "subtitle": "IC 合约 · 期限结构与基差",
-        "kind": "专题研究",
-        "description": "中证500 股指期货全历史、四合约期限结构与基差；固定日期专题，不自动更新。",
-        "thumbnail": "futures",
-        "report": report if report.is_file() else None,
-        "data_date": data_date,
-        "updated": modified_label(report) if report.is_file() else None,
-        "updated_at": modified_time(report),
-        "status_label": "固定专题" if report.is_file() else "待生成",
-        "status_class": "fixed" if report.is_file() else "unavailable",
-        "command": ".venv/bin/python scripts/exploration/ic500_trend_full.py --inline --output data/audits/ic500_trend/ic500_trend_full.html",
-    }
-
-
-def ashape_entry() -> dict:
-    base = ROOT / "data/audits/a_shape_v2"
-    folders = sorted(base.glob("official-*"))
-    folder = folders[-1] if folders else base / "official-20261123"
-    report = folder / "a_shape_v2_report.html"
-    receipt = folder / "receipt.json"
-    data_date = None
-    if receipt.is_file():
-        payload = json.loads(receipt.read_text(encoding="utf-8"))
-        ends = [scope.get("end") for scope in payload.get("indices", {}).values() if scope.get("end")]
-        data_date = max(ends) if ends else None
-    return {
-        "id": "a-shape-v2",
-        "title": "A-Shape V2",
-        "subtitle": "历史价格形态 · 多尺度扫描",
-        "kind": "专题研究",
-        "description": "对中证500、中证1000 和科创50 的历史 A 字形态做量化扫描；分数是形态相似度，不是概率或交易信号。",
-        "thumbnail": "ashape",
-        "report": report if report.is_file() else None,
-        "data_date": data_date,
-        "updated": modified_label(report) if report.is_file() else None,
-        "updated_at": modified_time(report),
-        "status_label": "固定专题" if report.is_file() else "待生成",
-        "status_class": "fixed" if report.is_file() else "unavailable",
-        "command": "重跑扫描后：.venv/bin/python scripts/exploration/a_shape_v2_report.py",
-    }
-
-
-def new_energy_entry() -> dict:
-    report = ROOT / "data/audits/new_energy_industry_watch/new_energy_industry_watch.html"
-    data_date = None
-    if report.is_file():
-        page = report.read_text(encoding="utf-8", errors="ignore")[:200_000]
-        found = re.search(r"(?:(?:主)?行情)?快照截至\s*(\d{4}-\d{2}-\d{2})", page)
-        if found:
-            data_date = found.group(1)
-    return {
-        "id": "new-energy-industry-watch",
-        "title": "新能源汽车产业观察",
-        "subtitle": "产业链分段 · ETF 历史范围",
-        "kind": "专题研究",
-        "description": "四支 ETF 观察产业链；智能汽车 ETF（159888）为整车主题备选，科创芯片设计 ETF 为智能化补充。",
-        "thumbnail": "energy",
-        "report": report,
-        "data_date": data_date,
-        "updated": modified_label(report) if report.is_file() else None,
-        "updated_at": modified_time(report),
-        "status_label": "专题快照" if report.is_file() else "待生成",
-        "status_class": "fixed" if report.is_file() else "unavailable",
-        "command": ".venv/bin/python scripts/exploration/new_energy_industry_watch.py",
-    }
-
-
-def csi500_entry() -> dict:
-    manifest_path = ROOT / "scripts/exploration/a_share_index_technical_analysis/sources.json"
-    report = ROOT / "data/audits/a_share_index_technical_analysis/csi500_price_channel.html"
-    entry = {
-        "id": "csi500-price-channel",
-        "title": "ashare-cycle",
-        "subtitle": "市场周期与价格空间研究",
-        "kind": "市场研究",
-        "description": "结合核心指数的均线偏离、历史价格轨道和 ETF 对照，判断市场处于什么位置。",
-        "thumbnail": "channel",
-        "report": report,
-        "data_date": None,
-        "updated": modified_label(report) if report.is_file() else None,
-        "updated_at": modified_time(report),
-        "command": ".venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py",
-    }
-    if manifest_path.is_file():
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        entry["title"] = manifest.get("topic", entry["title"])
-        entry["subtitle"] = manifest.get("subtitle", entry["subtitle"])
-        indices = manifest.get("indices", {})
-        ends = [indices[code].get("end") for code in ("000905", "000852") if code in indices]
-        if manifest.get("core_cards"):
-            ends.extend(indices[code]["end"] for code in ("000688", "931643"))
-            ends.extend(scope["end"] for scope in manifest["etf_overlays"].values())
-            ends.append(format_date(manifest["core_cards"]["trade_date"]))
-        entry["data_date"] = min(ends) if ends else None
-    return entry
-
-
-def holdings_entry() -> dict:
-    base = ROOT / "data/audits/holdings_dashboard"
-    candidates = []
-    if base.is_dir():
-        for report in base.glob("[0-9]*/holdings_daily.html"):
-            folder_date = report.parent.name
-            if not re.fullmatch(r"\d{8}", folder_date) or not report.is_file():
-                continue
-            candidates.append((folder_date, report))
-
-    report = None
-    report_date = None
-    if candidates:
-        folder_date, report = max(candidates, key=lambda item: item[0])
-        report_date = f"{folder_date[:4]}-{folder_date[4:6]}-{folder_date[6:8]}"
-
-    return {
-        "id": "holdings-dashboard",
-        "title": "Holdings Dashboard",
-        "subtitle": "持仓资产 · 日线与成交标记",
-        "kind": "个人看板",
-        "description": "按资产分组查看收盘走势、最新价格与已记录的成交标记。",
-        "thumbnail": "holdings",
-        "report": report,
-        "data_date": report_date,
-        "updated": modified_label(report) if report else None,
-        "updated_at": modified_time(report),
-        "command": "重建 Data App 并导出 HTML 后执行 make dashboards-index",
-    }
-
-
-def az_position_entry() -> dict:
-    base = ROOT / "data/audits/az_position_watch"
-    candidates = [path for path in base.glob("*/az_position_watch.html")
-                  if path.is_file() and data_date_key(date_from_compact(path.parent.name))]
-    report = max(candidates, key=lambda path: path.parent.name, default=None)
-    return {
-        "id": "az-position-watch",
-        "title": "AZ 仓位观察",
-        "subtitle": "A 股与港股 · 持仓估值",
-        "kind": "个人看板",
-        "description": "查看持股数量、收盘市值、现金与仓内权重，并核对港股汇率折算。",
-        "thumbnail": "holdings",
-        "report": report,
-        "data_date": date_from_compact(report.parent.name) if report else None,
-        "updated": modified_label(report) if report else None,
-        "updated_at": modified_time(report),
-        "command": ".venv/bin/python scripts/exploration/az_position_watch.py --snapshot "
-                   "data/audits/az_position_watch/YYYYMMDD/snapshot.json",
-    }
 
 
 def thumbnail(kind: str) -> str:
@@ -541,20 +247,12 @@ def render(entries: list[dict]) -> str:
 '''
 
 
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def catalog_entries():
-    entries = [
-        holdings_entry(),
-        az_position_entry(),
-        csi500_entry(),
-        etf_volume_entry(),
-        basket_entry(),
-        ic500_entry(),
-        ashape_entry(),
-        new_energy_entry(),
-        etf_risk_calculator_entry(),
-    ]
-    entries.sort(key=lambda entry: (data_date_key(entry.get("data_date")), entry.get("updated_at", 0)), reverse=True)
-    return entries
+    return build_catalog_entries(ROOT)
 
 
 def verify_etf(version, entries=None):
@@ -566,7 +264,7 @@ def verify_etf(version, entries=None):
         raise ValueError("Dashboard ordering or ETF card mismatch")
     href = re.search(r'id="etf-volume-watch">.*?class="open-link" href="([^"]+)"', html, re.S)
     report = version / "etf_volume_watch.html"
-    if not href or (CATALOG.parent / href[1]).resolve(strict=True) != report:
+    if not href or (CATALOG.parent / href[1]).resolve(strict=True) != report.resolve():
         raise ValueError("ETF catalog link mismatch")
     return {"catalog_sha256": sha256(CATALOG), "report_sha256": sha256(report)}
 
@@ -575,8 +273,10 @@ def refresh(version=None):
     with Path(__file__).open("rb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         entries = catalog_entries()
-        if version and etf_volume_entry()["report"] != version / "etf_volume_watch.html":
-            raise ValueError("ETF publication changed")
+        if version:
+            entry = next(item for item in entries if item["id"] == "etf-volume-watch")
+            if entry["report"] != (version / "etf_volume_watch.html").resolve():
+                raise ValueError("ETF publication changed")
         temporary = CATALOG.with_suffix(f".{uuid4().hex}.tmp")
         try:
             temporary.write_text(render(entries), encoding="utf-8")

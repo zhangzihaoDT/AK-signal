@@ -6,6 +6,7 @@ SRC_MAIN = src/main.py
 .PHONY: help \
 	etf-bootstrap etf-bootstrap-core etf-update etf-calculate etf-retry-uncovered \
 	etf-preflight etf-backfill \
+	products-list products-status products-check \
 	basket basket-refresh dashboards-index test install clean
 
 help: ## 显示帮助信息
@@ -65,6 +66,19 @@ basket-refresh: ## [Research] 长桥获取+篮子重算（START/END 必填）
 
 dashboards-index: ## 刷新本地研究看板目录及报告入口
 	$(PYTHON) dashboards/update_catalog.py
+
+# ── Research Product Registry（只读） ─────────────────────────────
+
+PRODUCT_IDS ?=
+
+products-list: ## 列出 Registry 中的活跃研究产品（只读）
+	$(PYTHON) -m src.research.product_registry list
+
+products-status: ## 按真实证据查询产品新鲜度（只读；可传 PRODUCT_IDS=...）
+	$(PYTHON) -m src.research.product_registry status $(PRODUCT_IDS)
+
+products-check: ## 校验 Registry 定义、路径和可核验证据（只读）
+	$(PYTHON) -m src.research.product_registry check
 
 # ── 开发维护 ──────────────────────────────────────────────────
 

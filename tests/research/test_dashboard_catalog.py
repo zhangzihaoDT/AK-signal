@@ -1,12 +1,22 @@
 import hashlib
 import json
 import os
+from pathlib import Path
+import shutil
 
 from dashboards import update_catalog
 
 
+ROOT = Path(__file__).resolve().parents[2]
+
+
 def _sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _copy_registry(root):
+    (root / "config").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "config/research_products.yaml", root / "config/research_products.yaml")
 
 
 def test_catalog_uses_latest_local_report_paths_and_metadata(tmp_path, monkeypatch):
@@ -15,6 +25,7 @@ def test_catalog_uses_latest_local_report_paths_and_metadata(tmp_path, monkeypat
     catalog_path.parent.mkdir(parents=True)
     monkeypatch.setattr(update_catalog, "ROOT", root)
     monkeypatch.setattr(update_catalog, "CATALOG", catalog_path)
+    _copy_registry(root)
 
     csi_report = root / "data/audits/a_share_index_technical_analysis/csi500_price_channel.html"
     csi_report.parent.mkdir(parents=True)
@@ -32,6 +43,9 @@ def test_catalog_uses_latest_local_report_paths_and_metadata(tmp_path, monkeypat
     latest_report.parent.mkdir(parents=True)
     old_report.write_text("old", encoding="utf-8")
     latest_report.write_text("latest", encoding="utf-8")
+    (latest_report.parent / "snapshot.json").write_text(json.dumps({
+        "queries": {"price_test": {"rows": [{"date": "2026-11-24"}]}},
+    }), encoding="utf-8")
 
     daily = root / "outputs/observation/observation_20261123.html"
     daily.parent.mkdir(parents=True)
@@ -40,7 +54,7 @@ def test_catalog_uses_latest_local_report_paths_and_metadata(tmp_path, monkeypat
     publication.parent.mkdir(parents=True)
     publication.write_text(json.dumps({"trade_date": "20261123"}), encoding="utf-8")
 
-    basket_folder = root / "data/audits/baskets"
+    basket_folder = root / ".run_day/runs/20261117/test/outputs/research/baskets"
     basket_folder.mkdir(parents=True)
     basket_report = basket_folder / "basket_compare.html"
     basket_report.write_text("basket report", encoding="utf-8")
@@ -49,7 +63,7 @@ def test_catalog_uses_latest_local_report_paths_and_metadata(tmp_path, monkeypat
     pointer = root / "data/hub/basket_comparison.json"
     pointer.parent.mkdir(parents=True)
     pointer.write_text(json.dumps({
-        "directory": "data/audits/baskets",
+        "directory": ".run_day/runs/20261117/test/outputs/research/baskets",
         "report_sha256": _sha(basket_report),
         "manifest_sha256": _sha(basket_manifest),
     }), encoding="utf-8")
@@ -83,7 +97,7 @@ def test_catalog_uses_latest_local_report_paths_and_metadata(tmp_path, monkeypat
     assert "https://" not in html
     assert "holdings_daily.html" in html
     assert "csi500_price_channel.html" in html
-    assert "../data/audits/baskets/basket_compare.html" in html
+    assert "../.run_day/runs/20261117/test/outputs/research/baskets/basket_compare.html" in html
     assert "../data/audits/ic500_trend/ic500_trend_full.html" in html
     assert "../data/audits/a_shape_v2/official-20261123/a_shape_v2_report.html" in html
     assert "../outputs/observation/observation_20261123.html" not in html
@@ -112,6 +126,7 @@ def test_etf_risk_calculator_card_and_local_link(tmp_path, monkeypatch):
     catalog.parent.mkdir(parents=True)
     monkeypatch.setattr(update_catalog, "ROOT", root)
     monkeypatch.setattr(update_catalog, "CATALOG", catalog)
+    _copy_registry(root)
     report = root / "data/audits/etf_risk_calculator/etf_risk_calculator.html"
     report.parent.mkdir(parents=True)
     report.write_text(
@@ -146,6 +161,7 @@ def test_pinned_etf_and_catalog_only_recovery(tmp_path, monkeypatch):
     catalog.parent.mkdir()
     monkeypatch.setattr(update_catalog, "ROOT", root)
     monkeypatch.setattr(update_catalog, "CATALOG", catalog)
+    _copy_registry(root)
     state = root / "data/sources/etf_adjusted/v1.1/watchlist_daily_750k"
     version = state / "versions/20261211-test"
     version.mkdir(parents=True)

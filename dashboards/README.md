@@ -4,6 +4,8 @@
 
 Market Facts 统一日报已于 2026-12-18 退役，不再属于当前研究产品；历史证据见 [日报退役记录](../docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
 
+当前九张卡片、入口、生成命令和数据依赖的唯一权威是 [`config/research_products.yaml`](../config/research_products.yaml)；Agent 发现与状态查询见 [Research Product Registry](../docs/RESEARCH_PRODUCTS.md)。`update_catalog.py` 只从 Registry 与现有产物投影目录，不保存逐产品定义；下方表格是说明性快照，若与 Registry 不一致，以 Registry 为准。
+
 ## 打开
 
 在浏览器中打开 `dashboards/index.html`，然后点击看板卡片。目录页使用相对文件链接，无需启动本地服务器或联网。
@@ -42,7 +44,7 @@ ashare-cycle 的长桥历史 K 线额度不足时，可运行 `.venv/bin/python 
 make dashboards-index
 ```
 
-该命令从现有产物刷新卡片的报告链接、数据日期和报告更新时间。
+该命令从 Registry 与现有产物刷新卡片的报告链接、数据日期和报告更新时间。只读查询用 `make products-status`，Registry 校验用 `make products-check`；两者不刷新数据、不写数据库、不切换资产指针。
 
 缩略图为页面内嵌的示意 SVG，不包含真实持仓或成交信息。目录页不复制报告内容，也不包含任何远程部署配置。
 

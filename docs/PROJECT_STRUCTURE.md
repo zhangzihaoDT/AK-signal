@@ -16,6 +16,7 @@
 | `src/etf_signal/` | ETF来源路由、主表、历史采集/补齐、分类输入及日指标计算；不含信号、账户映射或独立 Rotation 报告 |
 | `src/hub/` | 只读 Hub 通信：正式 Basket Compare 引用与摘要验证；不抓行情、不计算策略。Daily Hub 入口已退役 |
 | `src/research/baskets/` | 当前长桥篮子获取/计算comparison、纯净值nav、report、业务配置展开与stage_log |
+| `src/research/product_registry.py` | 九个研究产品的 Registry 校验、证据 probe、只读状态查询与看板目录投影 |
 | `src/research/etf_bottom/` | ETF历史价格位置研究辅助模块；原日报消费已退役，模块保留待后续研究确认 |
 | `src/trend_engine/`、`src/selection/universe.py` | 现有股票指标计算、资产身份与观察池来源；按 Market Facts 消费边界保留 |
 | `scripts/exploration/` | 手动调查与探测，生产不导入 |
@@ -34,7 +35,7 @@
 
 正式数据路径统一由`src/common/paths.py`及各来源模块定义；新增跨项目消费不得依赖未版本化的可变目录，来源与价格口径由`config/observation_sources.yaml`等数据契约约束。数据路径整理不得改变正式指标口径或历史快照摘要。
 
-`dashboards/index.html` 是本地文件入口，不是 GitHub Pages 或报告托管目录。运行 `make dashboards-index` 按 `data/audits/` 中最新可用报告刷新入口、数据日期与更新时间；宽基指数 updater 在重建 HTML/ZIP 后自动刷新，持仓看板导出后需手动刷新目录。
+`dashboards/index.html` 是本地文件入口，不是 GitHub Pages 或报告托管目录。运行 `make dashboards-index` 从 Registry 定义与现有产物重建目录；可见产品、入口、生成方式与数据依赖以 [`config/research_products.yaml`](../config/research_products.yaml) 为唯一权威，`make products-status` / `products-check` 只读查询/校验。宽基指数 updater 在重建 HTML/ZIP 后自动刷新，持仓看板导出后需手动刷新目录。
 
 原始快照字节及摘要保留，迁移只重定位分区引用。九个活跃研究产品及其 Basket 等报告按各自入口复核，研究 Hub 单独重钉摘要。原统一日报已于 2026-12-18 退役，历史 outputs、回执与批次只读归档，不作为当前运行指针或入口。
 

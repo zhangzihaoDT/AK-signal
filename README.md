@@ -46,18 +46,23 @@ Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，�
 ```bash
 make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"
 make dashboards-index
+make products-list
+make products-status
+make products-check
 make test
 ```
 
-研究产品包括 AZ 仓位观察、75万手 ETF 均线观察、ETF 风险计算器、新能源汽车产业观察、ashare-cycle、Holdings Dashboard、IC500 Full Trend、A-Shape V2 与 Basket Compare V2。刷新卡片链接与元信息运行 `make dashboards-index`；看板 HTML 仍留在原有 `data/audits/` 或不可变版本路径，不复制到目录页。
+九个研究产品的唯一权威注册定义是 [`config/research_products.yaml`](config/research_products.yaml)。`make products-list` 查看稳定定义，`make products-status` 从真实证据查询新鲜度，`make products-check` 校验定义、路径和证据；发现流程见 [Research Product Registry](docs/RESEARCH_PRODUCTS.md)。研究产品包括 AZ 仓位观察、75万手 ETF 均线观察、ETF 风险计算器、新能源汽车产业观察、ashare-cycle、Holdings Dashboard、IC500 Full Trend、A-Shape V2 与 Basket Compare V2。刷新卡片链接与元信息运行 `make dashboards-index`（由 Registry 驱动）；看板 HTML 仍留在原有 `data/audits/` 或不可变版本路径，不复制到目录页。
 
 ## 项目结构
 
 - `config/`：数据来源、资产身份、分类、市场观察和研究配置。
+- `config/research_products.yaml`：九个活跃研究产品的唯一权威稳定注册定义；实时数据日期/状态不写入其中。
 - `src/market_facts/`：标准化数据契约、来源适配、质量门、数据采集与市场事实计算。
 - `src/common/indicators/`：Financial Operators 公共计算算子；当前正式算子为 HPR 与 ETF Risk Profile。
 - `src/observation/`：已随统一日报退役；仅保留 Git 历史与归档证据。
 - `src/research/baskets/`：正式 Basket Compare V2。
+- `src/research/product_registry.py`：Registry 校验、证据 probe、只读产品状态与目录投影。
 - `scripts/`：数据维护、审计、验证与独立专题研究工具。
 - `data/`：raw / processed / audits / snapshots / state 等金融数据资产；受 `.gitignore` 保护，不进行未分类清理。
 - `dashboards/`：本地 HTML 入口页及目录更新工具。

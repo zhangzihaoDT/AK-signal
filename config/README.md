@@ -19,6 +19,8 @@ AKsignal 的配置真源描述金融数据资产如何采集、识别、分类�
 | `market_calendars/`、`a_share_calendar.json` | 交易日历与版本摘要 | 日期门控及观察验收 |
 | `research_baskets.yaml` | 正式 Basket Compare 的研究篮子、权重和基准 | `src/research/baskets/` |
 | `research_stage_log.yaml` | 研究观察组商业化阶段变更审计 | Research Basket |
+| `research_products.yaml` | 九个活跃研究产品的唯一权威稳定定义；不含实时数据日/质量状态 | `src/research/product_registry.py`、`dashboards/update_catalog.py`、Agent 产品发现 |
+| `research_products.schema.json` | Registry 的最小机器可读 Schema | Registry 校验与维护者 |
 | `decisions/` | 项目边界与数据/研究取舍记录 | 维护者复核 |
 
 ## 退役配置

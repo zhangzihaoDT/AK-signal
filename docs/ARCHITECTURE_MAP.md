@@ -12,6 +12,8 @@ AKsignal = **Financial Data Assets & Research Platform**：Collection → Data A
 
 本地入口为 [`dashboards/index.html`](../dashboards/index.html)。退役范围、共享资产与历史归档见 [MARKET_FACTS_DAILY_RETIREMENT.md](MARKET_FACTS_DAILY_RETIREMENT.md)。
 
+九个活跃产品的稳定定义唯一归 [`config/research_products.yaml`](../config/research_products.yaml)；`src/research/product_registry.py` 只读校验并派生新鲜度，`dashboards/index.html` 由该 Registry 驱动。实时数据日期和质量结果不写入 YAML，产品发现先读 [Research Product Registry](RESEARCH_PRODUCTS.md)，不要全仓扫描。
+
 GridTrading 独立承担策略开发、回测、交易信号、账本与自动化；AKsignal 不生成交易动作，不将 GridTrading 策略运行体系重新引入。
 
 ## 数据资产与来源

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-12-18 · Research Product Registry V1.0
+
+- 新增 `config/research_products.yaml` 及最小 `research_products.schema.json`：登记九个活跃研究产品的稳定 ID、名称、状态、业务用途、看板展示、产物入口、生成方式/限制、数据依赖、算子依赖、更新策略和新鲜度策略；不保存实时数据日或质量状态。
+- 新增 `src/research/product_registry.py`：确定性 Registry 校验器、命名真实证据 probe、只读 `products-list` / `products-status` / `products-check` CLI；区分 `FRESH`、`FIXED_SNAPSHOT`、`MANUAL_INPUT_PENDING`、`STALE_PRODUCT`、`STALE_DATA_ASSET` 与 `UNKNOWN`。
+- `dashboards/update_catalog.py` 改为由 Registry 投影看板定义；移除九个逐产品硬编码入口，九产品目录仍可在现有产物上确定性重建。三处非标准生成入口（AZ、Holdings、A-Shape）如实登记限制。
+- 新增 `make products-list`、`products-status`、`products-check` 和 [Agent 产品发现指引](docs/RESEARCH_PRODUCTS.md)；不新增调度、服务或编排，不刷新行情、不切换资产/产品指针。
+- 验证：全量 702 passed、17 subtests passed；当前真数据证据下 `make products-check` 通过（FRESH=2、FIXED_SNAPSHOT=2、MANUAL_INPUT_PENDING=1、STALE_DATA_ASSET=2、STALE_PRODUCT=2），目录九链接有效且无 Market Facts 卡片。
+
 ## Unreleased — 2026-12-18 · Market Facts Daily retirement
 
 - 统一 Market Facts 日报退役；从活跃看板目录移除 `market-facts-daily`，保留九个研究产品及现有产物。

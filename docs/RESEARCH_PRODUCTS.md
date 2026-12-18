@@ -1,0 +1,42 @@
+# Research Product Registry V1.0 与 Agent 产品发现指引
+
+**先读这里，不要为了找研究产品而全仓扫描。** 九个活跃研究产品的唯一权威注册定义是 [`config/research_products.yaml`](../config/research_products.yaml)；最小 Schema 是 [`config/research_products.schema.json`](../config/research_products.schema.json)。
+
+## Agent 的最短路径
+
+1. `make products-list`：只看产品 ID、名称、状态、入口、更新/新鲜度模式；也可 `--json`。
+2. `make products-status`：只读地按真实证据查询当前数据日与新鲜度；可加 `PRODUCT_IDS="etf-volume-watch etf-risk-calculator"`，或直接 `python -m src.research.product_registry status --json`。
+3. `make products-check`：验证 Schema/语义、ID 唯一性、路径存在性、算子版本和证据可核验性；失败返回非零。状态为 `STALE_*`、`MANUAL_INPUT_PENDING` 或 `FIXED_SNAPSHOT` 是合法状态，不代表 check 失败；`UNKNOWN` 表示无法核验，会使 check 失败。
+4. 只在需要生成/查看产物时，按 `artifact.path` 和 `generation.command` 定位；不要在代码里另存一份产品路径表。
+
+`dashboards/index.html` 现在由该 Registry 驱动，运行 `make dashboards-index` 可从定义与现有产物重建；`update_catalog.py` 不再维护逐产品定义。`make products-check` 不会写文件、不会刷新行情、不会切换正式数据资产/产品指针。
+
+## 稳定定义 vs 派生状态
+
+`config/research_products.yaml` **只登记稳定定义**：ID、名称、状态、业务用途、看板展示字段、产物定位、生成入口/限制、数据依赖、算子依赖、更新策略和新鲜度策略。**不要手写实时数据日期、质量或新鲜度结果。** YAML 中的 `data_as_of`、`expected_as_of`、`freshness_status` 等实时字段会被 validator 当未知字段拒绝。
+
+数据日期由 `src/research/product_registry.py` 的命名 probe 从真实证据派生：例如 release receipt 的 `trade_date`、HTML meta、专题 `sources.json`、snapshot 的 `trade_date`、`comparison_manifest.json` 的 `end`。**文件 mtime 只用于看板的“页面生成”显示，不用于推断数据截止日期。**
+
+## 新鲜度结果
+
+状态参照 `config/a_share_calendar.json` 的最近完整交易日，不是“文件是否刚被改过”。
+
+| 状态 | 含义 |
+|---|---|
+| `FRESH` | rolling 产品的数据日与上游资产及最近完整交易日一致；或人工输入已更新到该交易日 |
+| `FIXED_SNAPSHOT` | 固定研究快照；不按交易日滚动，不要求更新 |
+| `MANUAL_INPUT_PENDING` | 人工输入（如持仓/估值）仍停留在旧交易日，等待人更新 |
+| `STALE_DATA_ASSET` | 产品依赖的数据资产本身落后于最近完整交易日 |
+| `STALE_PRODUCT` | 上游数据已更新，但产品产物尚未重新生成 |
+| `UNKNOWN` | 缺少/无法读取证据或时钟日历不足；不猜测、不伪造新鲜度 |
+
+`products-status --json` 同时给出 `data_as_of`、`source_as_of`、`expected_as_of`、`artifact` 和 `reason`，使上述区别可复核。`FIXED_SNAPSHOT` 的 `expected_as_of` 为空，不参与滚动比较。
+
+## 更新与边界
+
+- 改变稳定定义（名称、产物 locator、依赖、生成方式）时改 YAML，并运行 `make products-check`、`make dashboards-index`。
+- 新增数据源证据时，更新 YAML 的 probe 引用并实现确定性 `PROBES` 适配；不要直接抓取数据或使用 mtime。
+- 某个产品没有标准生成入口时，`generation.standard: false`，并在 `generation.limitation` 如实说明（当前 Holdings Dashboard、A-Shape V2、AZ 仓位观察均如此）。
+- 临时数据状态用 `make products-status` 查询，不写回 YAML；`make products-check` 只读。
+- 本 Registry 不新增调度器、服务或编排；它描述既有九产品及入口，不改变数据口径、算法、产品内容或生产调度。
+- 历史已退役的 Market Facts 日报不属于 `products`，仅见 [日报退役记录](MARKET_FACTS_DAILY_RETIREMENT.md)。

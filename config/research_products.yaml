@@ -1,0 +1,442 @@
+schema_version: 1
+
+# Stable research-product definitions only. Data dates, freshness results and
+# quality states are derived by src.research.product_registry; do not add live
+# data dates or state here.
+products:
+  - id: az-position-watch
+    name: AZ 仓位观察
+    status: active
+    purpose: 个人 A 股与港股持仓估值、仓位权重和汇率折算。
+    display:
+      kind: 个人看板
+      subtitle: A 股与港股 · 持仓估值
+      description: 查看持股数量、收盘市值、现金与仓内权重，并核对港股汇率折算。
+      thumbnail: holdings
+    artifact:
+      resolver: dated_glob
+      path: data/audits/az_position_watch/*/az_position_watch.html
+    generation:
+      entrypoint: scripts/exploration/az_position_watch.py
+      command: .venv/bin/python scripts/exploration/az_position_watch.py --snapshot data/audits/az_position_watch/YYYYMMDD/snapshot.json
+      standard: false
+      limitation: 只固化渲染入口；snapshot.json 与 daily_bars.json 需人工准备，仓库内没有对应自动采集器。
+    data_dependencies:
+      - id: az-position-snapshot
+        kind: asset
+        path: data/audits/az_position_watch/*/snapshot.json
+        role: 人工输入：持仓、收盘价、现金、汇率和该日 trade_date。
+      - id: az-position-daily-bars
+        kind: asset
+        path: data/audits/az_position_watch/*/daily_bars.json
+        role: Longbridge ForwardAdjust 日线；NoAdjust 估值序列。
+    operator_dependencies: []
+    update_policy:
+      mode: on_demand
+      note: 人工输入与渲染分离；仅在新估值快照就绪后重建本产品。
+    freshness:
+      mode: manual_input
+      data_probe: az_snapshot_trade_date
+      source_probe: null
+      reference: latest_complete_session
+      note: 以 snapshot.json 的 trade_date 判断人工输入是否仍停在旧交易日。
+
+  - id: etf-volume-watch
+    name: 75万手 ETF 均线观察
+    status: active
+    purpose: 317 只固定 ETF 的均线偏离、HPR、FAF 分类和 ashare-cycle 指数对照。
+    display:
+      kind: 专题研究
+      subtitle: 固定样本 · FAF 分类 · ashare-cycle 关注指数
+      description: 查看 2026-11-20 成交量至少 75 万手的固定 ETF 样本，按 FAF 功能类别浏览；ashare-cycle 核心观察对象以色块标注。目录指向每日发布的最新已验收版本。
+      thumbnail: etf
+    artifact:
+      resolver: etf_release
+      path: data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest/etf_volume_watch.html
+    generation:
+      entrypoint: src/research/etf_watchlist_daily.py
+      command: 'make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"'
+      standard: true
+      limitation: null
+    data_dependencies:
+      - id: etf-watchlist-adjusted-750k
+        kind: asset
+        path: data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest
+        role: 317 只 ETF 的已验收前复权历史、价格锚点和 Manifest。
+      - id: etf-sina-close-history
+        kind: runtime
+        source: Sina fund_etf_hist_sina via src.etf_signal.data_source.fetch_etf_hist_sina_batch
+        role: 生成时的目标日未复权收盘与历史读取。
+      - id: etf-volume-750k-cohort
+        kind: config
+        path: config/etf_volume_750k_lots_20261120.csv
+        role: 基于 2026-11-20 成交量的 317 只固定样本。
+      - id: etf-faf-classification
+        kind: asset
+        path: data/reference/etf_faf/v1.3-candidate/20261130/metadata_snapshot.csv
+        role: FAF 分类元数据快照。
+      - id: etf-faf-review
+        kind: asset
+        path: .agents/skills/etf-faf-classifier/references/reviewed-products.v1.2.csv
+        role: FAF 分类复核证据。
+      - id: etf-classification-facts
+        kind: config
+        path: config/etf_classification_facts.json
+        role: ETF 名称与基础身份分类输入。
+      - id: etf-faf-watch-audit
+        kind: config
+        path: config/etf_faf_volume_watch_audit_20261130.csv
+        role: 本次观察池的 FAF 验收清单。
+      - id: etf-watchlist-baseline-archive
+        kind: asset
+        path: data/audits/etf_watchlist_price_store/v1.0/20261127-750k
+        role: 观察池基线与公司行为/停牌证据。
+      - id: xshg-calendar
+        kind: config
+        path: config/market_calendars/XSHG.json
+        role: 目标交易日与收盘完整性门控。
+    operator_dependencies:
+      - id: HPR
+        version: 1.4.1
+    update_policy:
+      mode: scheduled_daily
+      note: 既有 20:30 观察池调度及其有界重试；本 Registry 不调整生产调度。
+    freshness:
+      mode: rolling
+      data_probe: etf_volume_release_trade_date
+      source_probe: etf_watchlist_release_trade_date
+      reference: latest_complete_session
+      note: 由已验收 release 的 trade_date 对照最近完整交易日；不以文件修改时间推算。
+
+  - id: etf-risk-calculator
+    name: ETF 风险计算器
+    status: active
+    purpose: 按 ETF 代码查看 Risk Profile V1.3 四项核心风险历史画像。
+    display:
+      kind: 本地工具
+      subtitle: ETF Risk Profile V1.3 · 幅度×频率×时间×持有亏损频率 · HPLR-40D
+      description: 输入六位 ETF 代码，切换近1年、近2年或全部可用历史窗口，查看已验收复权行情下的四项核心风险；若 check_coverage 选择已验收隔离候选则使用候选，其余使用正式 latest，并标注各自来源。离线静态快照。
+      thumbnail: risk
+      badge: 离线工具
+      badge_class: fixed
+    artifact:
+      resolver: fixed
+      path: data/audits/etf_risk_calculator/etf_risk_calculator.html
+    generation:
+      entrypoint: scripts/exploration/etf_risk_calculator_report.py
+      command: .venv/bin/python scripts/exploration/etf_risk_calculator_report.py && make dashboards-index
+      standard: true
+      limitation: null
+    data_dependencies:
+      - id: etf-watchlist-adjusted-750k
+        kind: asset
+        path: data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest
+        role: 正式 latest 的 317 只复权收盘资产。
+      - id: etf-full-history-candidates
+        kind: asset
+        path: data/sources/etf_adjusted/v1.1/full_history_candidates
+        role: 已验收隔离全历史候选；仅当 check_coverage 选中时使用。
+    operator_dependencies:
+      - id: RISK_PROFILE
+        version: 1.3.0
+    update_policy:
+      mode: on_demand
+      note: 资产更新后按需重建静态页，没有自动刷新。
+    freshness:
+      mode: rolling
+      data_probe: etf_risk_page_data_date
+      source_probe: etf_watchlist_release_trade_date
+      reference: latest_complete_session
+      note: 页面 data-date 与最新 750k release 的 trade_date 比较。
+
+  - id: new-energy-industry-watch
+    name: 新能源汽车产业观察
+    status: active
+    purpose: 新能源汽车产业链 ETF 的历史范围对照。
+    display:
+      kind: 专题研究
+      subtitle: 产业链分段 · ETF 历史范围
+      description: 四支 ETF 观察产业链；智能汽车 ETF（159888）为整车主题备选，科创芯片设计 ETF 为智能化补充。
+      thumbnail: energy
+      badge: 专题快照
+      badge_class: fixed
+    artifact:
+      resolver: fixed
+      path: data/audits/new_energy_industry_watch/new_energy_industry_watch.html
+    generation:
+      entrypoint: scripts/exploration/new_energy_industry_watch.py
+      command: .venv/bin/python scripts/exploration/new_energy_industry_watch.py
+      standard: true
+      limitation: 生成时直接请求 EM/Sina 未复权历史，未写入独立数据资产；本次不改变其价格口径。
+    data_dependencies:
+      - id: etf-watchlist-adjusted-750k
+        kind: asset
+        path: data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest
+        role: 仅取 release.json 的 trade_date 作为日期锚点。
+      - id: etf-em-sina-history
+        kind: runtime
+        source: Eastmoney/Sina ETF history through src.etf_signal.data_source.fetch_etf_hist
+        role: 6 只 ETF 的未复权全历史。
+      - id: market-data-policy
+        kind: config
+        path: config/market_data.yaml
+        role: ETF 来源路由、重试和并发策略。
+    operator_dependencies: []
+    update_policy:
+      mode: on_demand
+      note: 仅手动运行；不自动更新。
+    freshness:
+      mode: rolling
+      data_probe: new_energy_page_snapshot_date
+      source_probe: etf_watchlist_release_trade_date
+      reference: latest_complete_session
+      note: 页面快照日期与最新 750k release 日期比较；未重新生成时标为产品落后。
+
+  - id: csi500-price-channel
+    name: ashare-cycle
+    status: active
+    purpose: 核心指数的价格通道、均线偏离、历史位置、HPR 与 ETF 对照。
+    display:
+      kind: 市场研究
+      subtitle: 市场周期与价格空间研究
+      description: 结合核心指数的均线偏离、历史价格轨道和 ETF 对照，判断市场处于什么位置。
+      thumbnail: channel
+    artifact:
+      resolver: fixed
+      path: data/audits/a_share_index_technical_analysis/csi500_price_channel.html
+    generation:
+      entrypoint: scripts/exploration/a_share_index_technical_analysis/updater.py
+      command: .venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py
+      standard: true
+      limitation: null
+    data_dependencies:
+      - id: csindex-sources-manifest
+        kind: asset
+        path: scripts/exploration/a_share_index_technical_analysis/sources.json
+        role: 本专题指数、ETF overlay、核心卡片和日期/摘要指针。
+      - id: csindex-history
+        kind: asset
+        path: data/sources/csindex
+        role: 中证官方长历史原始响应、processed 与审计证据。
+      - id: etf-sina-audit-history
+        kind: asset
+        path: data/sources/etf_em_sina/audits/a_share_index_technical_analysis
+        role: 两只 ETF overlay 的 Sina 未复权独立快照。
+      - id: index-history-hpr-reference
+        kind: asset
+        path: data/audits/index_history
+        role: 指数 HPR 的独立研究窗口与 Manifest。
+      - id: core-indices-registry
+        kind: config
+        path: config/core_indices.yaml
+        role: 核心指数固定身份与来源映射。
+      - id: xshg-calendar
+        kind: config
+        path: config/market_calendars/XSHG.json
+        role: 目标交易日与完整收盘门控。
+    operator_dependencies:
+      - id: HPR
+        version: 1.4.1
+    update_policy:
+      mode: on_demand
+      note: 手动运行 updater；专题内置显式腾讯备份，不自动回退。
+    freshness:
+      mode: rolling
+      data_probe: ashare_sources_end
+      source_probe: ashare_sources_end
+      reference: latest_complete_session
+      note: sources.json 覆盖终点落后最近完整交易日时，归因为数据资产过期。
+
+  - id: holdings-dashboard
+    name: Holdings Dashboard
+    status: active
+    purpose: 按个人持仓资产查看收盘走势、最新价格与已记录的成交标记。
+    display:
+      kind: 个人看板
+      subtitle: 持仓资产 · 日线与成交标记
+      description: 按资产分组查看收盘走势、最新价格与已记录的成交标记。
+      thumbnail: holdings
+    artifact:
+      resolver: dated_glob
+      path: data/audits/holdings_dashboard/*/holdings_daily.html
+    generation:
+      entrypoint: null
+      command: 重建 Data App 并导出 HTML 后执行 make dashboards-index
+      standard: false
+      limitation: 快照构建脚本随日期产物保存在 data/audits/holdings_dashboard/<date>/build_snapshot.py；输入含 GridTrading 持仓与手工转录，无仓库级标准单命令。
+    data_dependencies:
+      - id: holdings-snapshot
+        kind: asset
+        path: data/audits/holdings_dashboard/*/snapshot.json
+        role: Data App 的 8 组日线行情与成交标记。
+      - id: holdings-inputs
+        kind: asset
+        path: data/audits/holdings_dashboard/*/inputs
+        role: Longbridge/Sina 快照、手工成交转录和来源回执。
+      - id: etf-em-sina-raw
+        kind: asset
+        path: data/sources/etf_em_sina/raw
+        role: 多只 ETF 的本地未复权日线缓存。
+      - id: grid-trading-holdings
+        kind: external
+        source: ../grid-trading/private/positions/current_holdings.json
+        role: 个人持仓清单（跨仓直接读取，属于人工输入）。
+      - id: xshg-calendar
+        kind: config
+        path: config/market_calendars/XSHG.json
+        role: 完整交易日和停牌/缺口校验。
+    operator_dependencies: []
+    update_policy:
+      mode: on_demand
+      note: 手工更新持仓/成交输入并重新导出 Data App，不自动刷新。
+    freshness:
+      mode: manual_input
+      data_probe: holdings_snapshot_end
+      source_probe: null
+      reference: latest_complete_session
+      note: 以 snapshot 中各组行情的最后交易日判断人工输入日期；比最近完整交易日旧即待更新。
+
+  - id: ic500-trend-full
+    name: IC500 Full Trend
+    status: active
+    purpose: 中证500 股指期货全历史、四合约期限结构、基差与量仓研究。
+    display:
+      kind: 专题研究
+      subtitle: IC 合约 · 期限结构与基差
+      description: 中证500 股指期货全历史、四合约期限结构与基差；固定日期专题，不自动更新。
+      thumbnail: futures
+      badge: 固定专题
+      badge_class: fixed
+    artifact:
+      resolver: fixed
+      path: data/audits/ic500_trend/ic500_trend_full.html
+    generation:
+      entrypoint: scripts/exploration/ic500_trend_full.py
+      command: .venv/bin/python scripts/exploration/ic500_trend_full.py --inline --output data/audits/ic500_trend/ic500_trend_full.html
+      standard: true
+      limitation: null
+    data_dependencies:
+      - id: cffex-daily-raw
+        kind: asset
+        path: data/sources/cffex/raw/daily/partitions
+        role: 中金所已登记的全部官方日行情分区。
+      - id: longbridge-core-index-runs
+        kind: asset
+        path: data/sources/longbridge/raw/core_indices/runs
+        role: 中证500 现货快照，用于基差。
+      - id: derivatives-registry
+        kind: config
+        path: config/derivatives.yaml
+        role: IC 产品与具体到期合约定义。
+      - id: xshg-calendar
+        kind: config
+        path: config/market_calendars/XSHG.json
+        role: 合约与现货的共同交易日门控。
+    operator_dependencies: []
+    update_policy:
+      mode: fixed_snapshot
+      note: 固定日期专题，不自动更新。
+    freshness:
+      mode: fixed
+      data_probe: ic500_page_data_date
+      source_probe: null
+      reference: null
+      note: 固定日期研究快照；不按最近完整交易日判定过期。
+
+  - id: a-shape-v2
+    name: A-Shape V2
+    status: active
+    purpose: 中证500、中证1000 与科创50 的历史 A 形价格形态量化扫描。
+    display:
+      kind: 专题研究
+      subtitle: 历史价格形态 · 多尺度扫描
+      description: 对中证500、中证1000 和科创50 的历史 A 字形态做量化扫描；分数是形态相似度，不是概率或交易信号。
+      thumbnail: ashape
+      badge: 固定专题
+      badge_class: fixed
+    artifact:
+      resolver: dated_glob
+      path: data/audits/a_shape_v2/official-*/a_shape_v2_report.html
+    generation:
+      entrypoint: null
+      command: 重跑 data/audits/a_shape_v2/official-*/scan.py 后：.venv/bin/python scripts/exploration/a_shape_v2_report.py
+      standard: false
+      limitation: 扫描脚本随快照目录保存，报告脚本只重渲染 HTML；没有仓库级标准扫描入口。
+    data_dependencies:
+      - id: csindex-history
+        kind: asset
+        path: data/sources/csindex/processed/history
+        role: 000905、000852、000688 的历史收盘序列。
+      - id: csindex-history-audits
+        kind: asset
+        path: data/sources/csindex/audits/history
+        role: 历史序列的来源日期、覆盖和摘要审计。
+    operator_dependencies: []
+    update_policy:
+      mode: fixed_snapshot
+      note: 固定日期专题，不自动更新。
+    freshness:
+      mode: fixed
+      data_probe: ashape_receipt_end
+      source_probe: null
+      reference: null
+      note: 固定历史形态研究；receipt 的指数终点是快照日期，不以生成时间替代。
+
+  - id: basket-compare-v2
+    name: Basket Compare V2
+    status: active
+    purpose: 研究篮子的相对强弱、参与度、集中度与重叠诊断。
+    display:
+      kind: 专题研究
+      subtitle: 研究主线 · 相对强弱与结构
+      description: 7 个研究篮子 + 高现金流参照；季度再平衡为默认结构口径，买入持有为对照。不是实际组合收益。
+      thumbnail: basket
+      badge: 研究快照
+      badge_class: ready
+    artifact:
+      resolver: basket_pointer
+      path: data/hub/basket_comparison.json
+    generation:
+      entrypoint: src/research/baskets/cli.py
+      command: make basket-refresh START=YYYY-MM-DD END=YYYY-MM-DD
+      standard: true
+      limitation: 当前 pin 目录是手工指定的 BASKET_OUTPUT；Make 默认输出路径不指向该目录，复现时需显式覆盖。
+    data_dependencies:
+      - id: longbridge-basket-snapshots
+        kind: asset
+        path: data/sources/longbridge/raw/baskets
+        role: Longbridge ForwardAdjust 独立篮子原始快照。
+      - id: research-baskets
+        kind: config
+        path: config/research_baskets.yaml
+        role: 篮子、参照和比较定义。
+      - id: selection-universe
+        kind: config
+        path: config/selection_universe.yaml
+        role: 主题分组及成分身份来源。
+      - id: research-observations
+        kind: config
+        path: config/research_observations.yaml
+        role: 研究观察组及成分身份来源。
+      - id: research-stage-log
+        kind: config
+        path: config/research_stage_log.yaml
+        role: 研究阶段变更证据。
+      - id: market-calendar-xshg
+        kind: config
+        path: config/market_calendars/XSHG.json
+        role: 基准市场的完整交易日。
+      - id: market-calendar-xhkg
+        kind: config
+        path: config/market_calendars/XHKG.json
+        role: 港股节假日与停牌日期。
+    operator_dependencies: []
+    update_policy:
+      mode: on_demand
+      note: 手动刷新篮子快照与报告；由 data/hub 指针固定已验收版本。
+    freshness:
+      mode: rolling
+      data_probe: basket_manifest_end
+      source_probe: basket_manifest_end
+      reference: latest_complete_session
+      note: comparison_manifest 的 end 为数据截止；落后最近完整交易日时归因为数据资产过期。
