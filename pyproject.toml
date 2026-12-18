@@ -1,0 +1,36 @@
+[project]
+name = "aksignal"
+version = "1.0.0"
+description = "Financial Data Assets & Research Platform"
+requires-python = "==3.13.5"
+
+[dependency-groups]
+runtime = [
+    "akshare==1.18.62",
+    "longbridge==5.2.1",
+    "numpy==2.4.6",
+    "pandas==3.0.3",
+    "plotly==6.7.0",
+    "pyarrow==25.0.0",
+    "pyyaml==6.0.3",
+    "requests==2.34.2",
+]
+dev = ["pytest==9.1.1", "ruff==0.11.4"]
+calendar = ["exchange-calendars==4.13.2"]
+research = ["beautifulsoup4==4.14.3", "scipy"]
+
+[tool.uv]
+package = false
+default-groups = ["runtime", "dev"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E9", "F"]
+ignore = ["F401", "F541", "F841"]

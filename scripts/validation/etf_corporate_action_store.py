@@ -174,8 +174,7 @@ def collect(out, mode):
                         break
             return
         if mode == "indexed":
-            legacy = legacy.OUT / "evidence" / "approved_ledger.json"
-            reused = read_json(legacy)
+            reused = read_json(legacy.OUT / "evidence" / "approved_ledger.json")
             for symbol, scope in pilot.items():
                 if symbol in reused:
                     continue

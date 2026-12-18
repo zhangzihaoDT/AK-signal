@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 import re
 
-from src.common.indicators.hpr import calculate as hpr_calculate
+from src.common.indicators import hpr
 from src.market_facts.etf_adjusted.adjustment import (
     Action,
     TICK,
@@ -67,7 +67,7 @@ def read_tencent(directory, transport, symbol, mode, field, start, end):
 
 
 def load_hpr():
-    return hpr_calculate
+    return hpr.calculate
 
 
 def check_ledger(directory, symbol, envelope, start, end):
@@ -286,7 +286,7 @@ def run(out):
     write_json(out / "receipt.json", {
         "version": "0.1", "status": "RESEARCH_ONLY",
         "cash_methods": ["proportional_ex_reference", "additive_cash_offset"], "price_tick": str(TICK),
-        "hpr_engine_sha256": digest(HPR), "pilot_manifest_sha256": digest(manifest_path),
+        "hpr_engine_sha256": digest(Path(hpr.__file__)), "pilot_manifest_sha256": digest(manifest_path),
         "official_ledger_sha256": digest(ledger_path),
         "v1_receipt_sha256": digest(V1 / "receipt.json"), "event_evidence_sha256": digest(EVENT_AUDIT),
         "records": records, "suspension_conflicts": conflicts,

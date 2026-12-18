@@ -1,6 +1,6 @@
 # Market Facts Contract v1
 
-当前正式来源和边界见 [模块来源](OBSERVATION_DATA_SOURCES.md)。契约代码 `src/market_facts/contract.py`；长桥生产适配器 `longbridge_source.py`，每日构建 `stock_daily.py`。longbridge==5.2.1 属生产依赖；有界日历再生成工具的可选依赖在 `requirements-calendar-tools.txt`。
+当前正式来源和边界见 [模块来源](OBSERVATION_DATA_SOURCES.md)。契约代码 `src/market_facts/contract.py`；长桥生产适配器 `longbridge_source.py`，每日构建 `stock_daily.py`。longbridge==5.2.1 属生产依赖；有界日历再生成工具的可选依赖在 `pyproject.toml` 的 `calendar` 组。
 
 | 事实维度 | 必须保留 |
 |---|---|

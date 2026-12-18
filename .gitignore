@@ -24,3 +24,5 @@ outputs
 .run_day/
 
 .pytest_cache/
+.venv-verify/
+.ruff_cache/

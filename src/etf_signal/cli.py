@@ -834,6 +834,28 @@ def cmd_calculate(args: argparse.Namespace) -> None:
 # P0-C: Signal
 # ---------------------------------------------------------------------------
 
+def _run_em_probe(logger: logging.Logger, target_date_str: str) -> dict[str, str]:
+    """Probe only EM so a fallback cannot mask an outage."""
+    start = (pd.Timestamp(target_date_str) - timedelta(days=10)).strftime("%Y%m%d")
+    results = {}
+    data_source.clear_fetch_stats()
+    data_source.reset_em_circuit_breakers()
+    try:
+        for code in ("510050", "588000", "520690"):
+            try:
+                frame = data_source.fetch_etf_hist(
+                    code, start_date=start, end_date=target_date_str, sources=("em",)
+                )
+                results[code] = "empty_response" if frame.empty else "ok"
+            except Exception as exc:
+                results[code] = type(exc).__name__
+                logger.warning("EM probe %s failed: %s", code, type(exc).__name__)
+            time.sleep(1.5 + random.uniform(-0.3, 0.5))
+    finally:
+        data_source.clear_fetch_stats()
+    return results
+
+
 def cmd_retry_uncovered(args: argparse.Namespace) -> None:
     """专项重试目标日未覆盖 ETF。
 

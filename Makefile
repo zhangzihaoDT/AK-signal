@@ -97,8 +97,18 @@ products-check: ## 校验 Registry 定义、路径和可核验证据（只读）
 test: ## 运行全部测试
 	$(PYTHON) -m pytest tests/ -v
 
-install: ## 安装依赖
-	$(PYTHON) -m pip install -r requirements.txt
+# Keep uv away from the LaunchAgent's .venv even with an activated environment.
+.PHONY: verify
+install: ## 按锁文件复建独立验证环境（不修改生产 .venv）
+	@test ! -L .venv-verify || { echo "Refusing symlink .venv-verify"; exit 1; }
+	UV_PROJECT_ENVIRONMENT=.venv-verify uv lock --check --python 3.13.5
+	UV_PROJECT_ENVIRONMENT=.venv-verify uv sync --locked --all-groups --python 3.13.5
+	uv pip check --python .venv-verify/bin/python
+
+verify: install ## 隔离环境下运行 Ruff、架构门禁及离线回归
+	UV_PROJECT_ENVIRONMENT=.venv-verify PYTHONPATH="$(CURDIR)/scripts/offline" uv run --isolated --locked --only-group runtime --python 3.13.5 python -m scripts.maintenance.check_runtime
+	.venv-verify/bin/python -m ruff check src scripts tests dashboards
+	PYTHONPATH="$(CURDIR)/scripts/offline" .venv-verify/bin/python -m pytest -q tests
 
 clean: ## 清理 __pycache__ 和 .pyc
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null; \

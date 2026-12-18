@@ -2,6 +2,17 @@
 
 当前版本标记仍为 `VERSION`（变更记录见 [CHANGELOG.md](CHANGELOG.md)）。AKsignal 的职责是采集、治理并沉淀可追溯的金融数据资产，向下游项目提供稳定、可复现的数据文件，并基于这些资产开展市场观察与专题研究。
 
+## 工程验证
+
+使用 Python 3.13.5 与 uv 0.7.9，在仓库根目录执行 `make verify`。GitHub Actions 使用[同一入口](.github/workflows/verify.yml)。首次安装需要访问包索引，缓存齐备后可执行 `UV_OFFLINE=1 make verify`。
+
+**生产 LaunchAgent 仍使用 `.venv`。** 在生产隔离完成前，请勿在本仓库直接执行裸 `uv sync` 或 `uv run`，它们默认可能同步该目录。`make install` 只准备 `.venv-verify`，`make verify` 在此基础上检查锁文件、包兼容性、独立 runtime 导入与内存 Parquet 往返、Ruff 和全部 pytest 测试。原有业务命令及 `make test` 保留原解释器配置。
+
+- 依赖定义见 [pyproject.toml](pyproject.toml)，解析版本及哈希见 [uv.lock](uv.lock)。runtime 为生产运行依赖，dev 为 pytest 和 Ruff，calendar 为日历工具，research 为专题研究依赖。默认组为 runtime 和 dev，验证安装全部四组。旧 requirements 文件只保留迁移提示，不再声明依赖。
+- 更新依赖时修改声明，然后执行 `UV_PROJECT_ENVIRONMENT=.venv-verify uv lock`，审阅锁文件差异并重新验证。CI 不更新锁文件。
+- [Ruff 检查](pyproject.toml) 覆盖 src、scripts、tests 和 dashboards。初期执行 E9 和 F，暂缓 F401、F541、F841。所有启用规则直接阻断验证，无逐项豁免。
+- 离线测试通过 [Python 审计钩子](scripts/offline/sitecustomize.py) 拦截常规 socket 连接、地址查询及数据报发送。原生库网络访问仍需单独隔离。测试使用固定输入或临时资产，CI 不配置行情凭证。实际资产校验单独执行 `make products-check PYTHON=.venv-verify/bin/python`，不纳入 CI。
+
 ## 项目边界
 
 ```text

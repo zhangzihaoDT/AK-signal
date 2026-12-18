@@ -48,6 +48,8 @@ Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，�
 
 ## 工程维护
 
+- Python 3.13.5，依赖真源为 `pyproject.toml` 和 `uv.lock`。本地与 CI 使用 `make verify`，隔离验证目录为 `.venv-verify`。生产仍使用 `.venv`，禁止对该环境同步依赖或直接运行默认指向它的裸 `uv sync` / `uv run`。具体分组、锁文件维护和真实资产校验见 README。
+
 - 不修改或输出 `.env` 凭证；长桥适配器仅行情接口，不交易。
 - 配置真源：主题/研究分组 `theme_registry.yaml`，固定观察资产注册 `selection_universe.yaml`，研究观察 `research_observations.yaml`，研究篮子 `research_baskets.yaml`。这些配置不授予交易准入或执行权。不重复维护资产清单；未注册主题按现有观察降级规则处理。
 - `indicator_spec.yaml` 只保留正式事实指标窗口和数据质量设置的 typed loader；不维护策略、执行或组合规则。

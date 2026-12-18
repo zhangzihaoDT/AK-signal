@@ -1,3 +1,2 @@
-# Optional development dependency for exporting bounded rule-model calendars.
-# Production uses committed config/market_calendars/*.json.
-exchange-calendars==4.13.2
+# Retired. Dependencies are managed exclusively by pyproject.toml and uv.lock.
+# Run make verify to install and validate the isolated environment.
