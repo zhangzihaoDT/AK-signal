@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 2026-12-18 · ashare-cycle independent data refresh and build
+
+- 新增 `scripts/exploration/a_share_index_technical_analysis/pipeline.py` 及 `make ashare-cycle-refresh` / `ashare-cycle-build`；Data Refresh 只更新本专题的实际输入并写验收回执，Product Build 只读已验收数据离线重建 HTML/ZIP，二者不再互相调用。
+- 使用既有来源与 `--tencent-fallback` 将对 ashare-cycle 可见的 5 个中证官方指数、2 个新浪未复权 ETF overlay、9 行核心宽基卡片和双创50卡片刷新到 2026-12-17；`products-status` 从 `STALE_DATA_ASSET` 转为 `FRESH`。专属验收、构建回执与 `generate.py --manifest` 记录输入/输出摘要；隔离候选不切换 main 资产或产品。
+- 新增数据刷新/生成失败保留旧资产或旧产物、拒绝未接受 Manifest 等回归；`core_indices` 支持相对回执路径并消除隔离工作树的绝对路径。
+- 验证：全量 710 passed、17 subtests passed；`products-check` 通过；离线（socket blocked）Product Build 成功且 HTML 与上轮一致。
+
 ## Unreleased — 2026-12-18 · ETF Risk Calculator independent update validation
 
 - 使用正式 `watchlist_daily_750k/latest` 的 `20261217-3a22a39869fe86f1`（317 只、trade_date 2026-12-17）离线重算 ETF 风险计算器候选产物；数据日由 2026-12-14 更新为 2026-12-17，`products-status` 由 `STALE_PRODUCT` 变为 `FRESH`。

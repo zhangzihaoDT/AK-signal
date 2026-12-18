@@ -417,6 +417,7 @@ def validate_registry(
         _check_fields(
             product,
             {"id", "name", "status", "purpose", "display", "artifact", "generation",
+             "data_refresh", "product_build",
              "data_dependencies", "operator_dependencies", "update_policy", "freshness"},
             {"id", "name", "status", "purpose", "display", "artifact", "generation",
              "data_dependencies", "operator_dependencies", "update_policy", "freshness"},
@@ -477,6 +478,25 @@ def validate_registry(
                     errors.append(f"{label}.generation.entrypoint: {path_error}")
                 elif check_paths and not (root / entrypoint).is_file():
                     errors.append(f"{label}.generation.entrypoint: path does not exist")
+
+        for field in ("data_refresh", "product_build"):
+            entry = product.get(field)
+            if entry is None:
+                continue
+            entry_label = f"{label}.{field}"
+            if not _check_fields(
+                entry, {"entrypoint", "command", "note"},
+                {"entrypoint", "command", "note"}, entry_label, errors,
+            ):
+                continue
+            for name in ("entrypoint", "command"):
+                if not isinstance(entry.get(name), str) or not entry[name].strip():
+                    errors.append(f"{entry_label}.{name}: expected non-empty string")
+            path_error = _check_relative_path(entry.get("entrypoint"))
+            if path_error:
+                errors.append(f"{entry_label}.entrypoint: {path_error}")
+            elif check_paths and not (root / entry["entrypoint"]).is_file():
+                errors.append(f"{entry_label}.entrypoint: path does not exist")
 
         dependencies = product.get("data_dependencies")
         if not isinstance(dependencies, list):

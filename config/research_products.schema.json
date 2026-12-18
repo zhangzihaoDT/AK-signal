@@ -32,6 +32,8 @@
         "display": {"$ref": "#/$defs/display"},
         "artifact": {"$ref": "#/$defs/artifact"},
         "generation": {"$ref": "#/$defs/generation"},
+        "data_refresh": {"$ref": "#/$defs/execution_entry"},
+        "product_build": {"$ref": "#/$defs/execution_entry"},
         "data_dependencies": {
           "type": "array",
           "items": {"$ref": "#/$defs/dependency"}
@@ -75,6 +77,16 @@
         "command": {"type": ["string", "null"]},
         "standard": {"type": "boolean"},
         "limitation": {"type": ["string", "null"]}
+      }
+    },
+    "execution_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entrypoint", "command", "note"],
+      "properties": {
+        "entrypoint": {"type": "string", "minLength": 1},
+        "command": {"type": "string", "minLength": 1},
+        "note": {"type": ["string", "null"]}
       }
     },
     "dependency": {

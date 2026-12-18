@@ -163,6 +163,21 @@ def test_makefile_exposes_read_only_registry_commands():
     assert "products-check:" in text
 
 
+def test_ashare_cycle_registers_separate_refresh_and_offline_build_entries():
+    product = next(
+        item for item in _yaml_registry()["products"]
+        if item["id"] == "csi500-price-channel"
+    )
+    assert product["data_refresh"]["entrypoint"].endswith("pipeline.py")
+    assert product["product_build"]["entrypoint"].endswith("pipeline.py")
+    assert "ashare-cycle-refresh" in product["data_refresh"]["command"]
+    assert product["product_build"]["command"] == "make ashare-cycle-build"
+    assert "ashare-cycle-build" in product["generation"]["command"]
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "ashare-cycle-refresh:" in makefile
+    assert "ashare-cycle-build:" in makefile
+
+
 def test_catalog_is_a_registry_projection_without_a_second_product_list():
     text = (ROOT / "dashboards/update_catalog.py").read_text(encoding="utf-8")
     assert "build_catalog_entries" in text

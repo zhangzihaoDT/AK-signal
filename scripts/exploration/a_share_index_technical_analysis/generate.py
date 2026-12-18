@@ -5,6 +5,7 @@ import hashlib
 from html import escape
 import json
 import math
+import os
 from pathlib import Path
 import sys
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -32,9 +33,12 @@ parser = ArgumentParser(description=__doc__)
 parser.add_argument("--repo-root", type=Path, default=Path.cwd(), help="AKsignal 数据所在的项目根目录")
 parser.add_argument("--output", type=Path, help="指定离线 HTML 的输出路径")
 parser.add_argument("--package", action="store_true", help="同时生成含图表和复现材料的 ZIP")
+parser.add_argument("--manifest", type=Path, help="指定已验收数据 Manifest（默认本目录 sources.json）")
 args = parser.parse_args()
 repo_root = args.repo_root.resolve()
-manifest = json.loads((TOPIC_DIR / "sources.json").read_text(encoding="utf-8"))
+manifest_path = (args.manifest or (TOPIC_DIR / "sources.json")).resolve()
+manifest_bytes = manifest_path.read_bytes()
+manifest = json.loads(manifest_bytes)
 scopes = manifest["indices"]
 
 
@@ -556,19 +560,33 @@ html = f"""<!doctype html>
 """
 dest = args.output or repo_root / "data/audits/a_share_index_technical_analysis" / HTML_FILENAME
 dest.parent.mkdir(parents=True, exist_ok=True)
-dest.write_text(html, encoding="utf-8")
+html_tmp = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+archive_tmp = None
+archive_path = None
+try:
+    html_tmp.write_text(html, encoding="utf-8")
+    if args.package:
+        topic_name = manifest["topic"]
+        archive_path = dest.with_name(f"{topic_name}.zip")
+        archive_tmp = archive_path.with_name(f".{archive_path.name}.{os.getpid()}.tmp")
+        with ZipFile(archive_tmp, "w", compression=ZIP_DEFLATED) as archive:
+            archive.write(html_tmp, f"{topic_name}/{HTML_FILENAME}")
+            for filename in ("README.md", "generate.py"):
+                archive.write(TOPIC_DIR / filename, f"{topic_name}/{filename}")
+            archive.writestr(f"{topic_name}/sources.json", manifest_bytes)
+            if facts is not None:
+                archive.write(facts_path, f"{topic_name}/core_indices.json")
+                archive.writestr(f"{topic_name}/core_index_payoffs.json",
+                                 json.dumps(payoff_document, ensure_ascii=False, indent=2))
+            if supplemental is not None:
+                archive.write(supplemental_path, f"{topic_name}/{supplemental_path.name}")
+    os.replace(html_tmp, dest)
+    if archive_path is not None:
+        os.replace(archive_tmp, archive_path)
+finally:
+    html_tmp.unlink(missing_ok=True)
+    if archive_tmp is not None:
+        archive_tmp.unlink(missing_ok=True)
 print(f"{dest} ({dest.stat().st_size:,} bytes)")
-if args.package:
-    topic_name = manifest["topic"]
-    archive_path = dest.with_name(f"{topic_name}.zip")
-    with ZipFile(archive_path, "w", compression=ZIP_DEFLATED) as archive:
-        archive.write(dest, f"{topic_name}/{HTML_FILENAME}")
-        for filename in ("README.md", "generate.py", "sources.json"):
-            archive.write(TOPIC_DIR / filename, f"{topic_name}/{filename}")
-        if facts is not None:
-            archive.write(facts_path, f"{topic_name}/core_indices.json")
-            archive.writestr(f"{topic_name}/core_index_payoffs.json",
-                             json.dumps(payoff_document, ensure_ascii=False, indent=2))
-        if supplemental is not None:
-            archive.write(supplemental_path, f"{topic_name}/{supplemental_path.name}")
+if archive_path is not None:
     print(f"{archive_path} ({archive_path.stat().st_size:,} bytes)")

@@ -205,10 +205,18 @@ products:
       resolver: fixed
       path: data/audits/a_share_index_technical_analysis/csi500_price_channel.html
     generation:
-      entrypoint: scripts/exploration/a_share_index_technical_analysis/updater.py
-      command: .venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py
+      entrypoint: scripts/exploration/a_share_index_technical_analysis/pipeline.py
+      command: make ashare-cycle-refresh ASHARE_AS_OF=YYYY-MM-DD && make ashare-cycle-build
       standard: true
       limitation: null
+    data_refresh:
+      entrypoint: scripts/exploration/a_share_index_technical_analysis/pipeline.py
+      command: make ashare-cycle-refresh ASHARE_AS_OF=YYYY-MM-DD
+      note: 仅刷新 ashare-cycle 所需指数、ETF overlay、核心宽基卡片与双创50专题卡片；不构建产品。需要既有腾讯显式备用时设置 ASHARE_REFRESH_FLAGS=--tencent-fallback。
+    product_build:
+      entrypoint: scripts/exploration/a_share_index_technical_analysis/pipeline.py
+      command: make ashare-cycle-build
+      note: 只读取已验收的 sources.json、刷新回执与本地输入，离线重建 HTML/ZIP；不访问外部行情源。
     data_dependencies:
       - id: csindex-sources-manifest
         kind: asset
@@ -239,7 +247,7 @@ products:
         version: 1.4.1
     update_policy:
       mode: on_demand
-      note: 手动运行 updater；专题内置显式腾讯备份，不自动回退。
+      note: 数据刷新与产品构建独立按需运行；专题内置显式腾讯备份，不自动回退。刷新失败保留上一有效资产，构建失败保留上一有效产物。
     freshness:
       mode: rolling
       data_probe: ashare_sources_end

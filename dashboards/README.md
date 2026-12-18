@@ -16,7 +16,7 @@ Market Facts 统一日报已于 2026-12-18 退役，不再属于当前研究产�
 |---|---|---|
 | Holdings Dashboard | `data/audits/holdings_dashboard/<最新日期>/holdings_daily.html` | 重建 Data App 并导出 HTML 后执行 `make dashboards-index`（构建步骤见 `data/audits/holdings_dashboard/<日期>/app/AGENTS.md`） |
 | AZ 仓位观察 | `data/audits/az_position_watch/<最新日期>/az_position_watch.html` | `.venv/bin/python scripts/exploration/az_position_watch.py --snapshot data/audits/az_position_watch/YYYYMMDD/snapshot.json` |
-| ashare-cycle | `data/audits/a_share_index_technical_analysis/csi500_price_channel.html` | `.venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py` |
+| ashare-cycle | `data/audits/a_share_index_technical_analysis/csi500_price_channel.html` | `make ashare-cycle-refresh ASHARE_AS_OF=YYYY-MM-DD && make ashare-cycle-build` |
 | 75万手 ETF 均线观察 | `data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest/etf_volume_watch.html`，首页按发布清单固定到对应版本，自动同步并读回验收 | `make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"` |
 | Basket Compare V2 | 读取 `data/hub/basket_comparison.json` 的已登记指针，并校验报告/Manifest SHA-256 | `make basket-refresh START=YYYY-MM-DD END=YYYY-MM-DD`（或 `make basket` + 快照） |
 | IC500 Full Trend | `data/audits/ic500_trend/ic500_trend_full.html`（离线内嵌 Plotly） | `.venv/bin/python scripts/exploration/ic500_trend_full.py --inline --output data/audits/ic500_trend/ic500_trend_full.html` |
@@ -26,7 +26,7 @@ Market Facts 统一日报已于 2026-12-18 退役，不再属于当前研究产�
 
 静态页面本身不能执行 shell 命令；你直接说“更新某个看板”即可，我会运行对应命令并执行 `make dashboards-index` 刷新目录。
 
-ashare-cycle 的长桥历史 K 线额度不足时，可运行 `.venv/bin/python scripts/exploration/a_share_index_technical_analysis/updater.py --tencent-fallback`，用腾讯同日指数补齐专题卡片；页面会标注「腾讯备份」，不影响专题数据源。
+ashare-cycle 的长桥历史 K 线额度不足时，可在数据刷新步骤显式设置 `ASHARE_REFRESH_FLAGS=--tencent-fallback`（`make ashare-cycle-refresh ASHARE_AS_OF=YYYY-MM-DD ASHARE_REFRESH_FLAGS=--tencent-fallback`），用腾讯同日指数补齐专题卡片；页面会标注「腾讯备份」，不影响专题数据源。数据刷新与离线产品构建现已拆为两个命令；旧的 `updater.py --tencent-fallback` 合并入口仍保留兼容。
 
 ## 75万手 ETF 均线观察
 

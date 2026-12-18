@@ -4,6 +4,19 @@
 
 用同一张离线 Plotly 页面查看中证500和中证1000的历史收盘走势、人工选定的价格轨道和关键时点，以及科创50、双创50自正式发布以来的收盘价走势。四张图默认都展示最新一年，可在各图内切换近1/3/5年或全历史。四张图的纵轴均为对数坐标，等长的纵向距离对应相同的百分比涨跌，便于跨年份比较；价格轨道仍按线性价格计算，在对数轴上会呈现轻微弯曲。悬停查看读数，完整工具栏保留缩放、平移、重置和下载等操作。为避免误触，默认关闭滚轮缩放、拖拽操作及双击复位。
 
+## 独立 Data Refresh / Product Build（标准入口）
+
+数据刷新与产品构建是两个独立命令，不再互相调用：
+
+```bash
+make ashare-cycle-refresh ASHARE_AS_OF=2026-12-18
+make ashare-cycle-build
+```
+
+- **Data Refresh** 只刷新本专题 `sources.json` 覆盖的实际资产：5 个中证官方指数、2 个新浪未复权 ETF overlay、9 行核心宽基卡片和双创50专题卡片；不构建 HTML/ZIP、不刷新看板。需要延续既有显式腾讯备用时追加 `ASHARE_REFRESH_FLAGS=--tencent-fallback`。成功后才原子更新 `sources.json`，并写 `data/audits/a_share_index_technical_analysis/ashare_cycle_data_refresh_receipt.json`（最后一份验收回执）；任一步失败时旧 `sources.json` 和其引用的旧资产保留。
+- **Product Build** 只读取已经验收的 `sources.json` 及其 `ashare_cycle_data_refresh_receipt.json`，校验 Manifest/回执哈希和每个输入摘要后，离线调用 `generate.py --manifest ... --package`；不访问外部行情源，也不调用 updater。输出 HTML、`ashare-cycle.zip` 与 `ashare_cycle_product_build_receipt.json` 先写到临时目录，成功后整体替换，失败时保留上一有效产物。
+- 两个入口的稳定命令已登记在 [`config/research_products.yaml`](../../../config/research_products.yaml) 的 `csi500-price-channel` 记录中（`data_refresh`、`product_build`、`generation`）。`updater.py` 旧的合并命令仍保留兼容，但标准流程使用上面的两个独立入口。
+
 ## 打开图表
 
 科创50图叠加华夏科创50ETF（588000.SH），双创50图叠加易方达科创创业ETF（159781.SZ）。左轴为指数点位，右轴为新浪未复权日收盘价（元），两侧纵轴均为对数坐标。ETF 使用 `sources.json` 中带 SHA-256 的独立专题快照，图下标明实际覆盖日期。
@@ -23,7 +36,7 @@
 
 ## 复现与继续研究
 
-### 手动增量更新
+### 手动增量更新（旧合并入口，兼容保留）
 
 在 AKsignal 根目录执行一次 updater，即可补齐至 T-1 并重建 HTML 和专题 ZIP。
 

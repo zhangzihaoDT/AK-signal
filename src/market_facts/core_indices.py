@@ -172,6 +172,8 @@ def acquire(root: Path, date: str, items: list[Index], signature: str, *, publis
 
 def _manifest(root: Path, date: str, signature: str, items: list[Index], receipt: dict) -> dict:
     path = Path(receipt['snapshot_manifest'])
+    if not path.is_absolute():
+        path = root / path
     provider = items[0].provider
     base = (root / f'data/sources/{provider}/raw/core_indices/runs' / date).resolve()
     if not path.resolve().is_relative_to(base) or path.name != 'manifest.json':

@@ -3,11 +3,13 @@ import json
 from pathlib import Path
 import shutil
 from zoneinfo import ZoneInfo
+from zipfile import ZipFile
 
 import pandas as pd
 import pytest
 
 from scripts.exploration.a_share_index_technical_analysis import updater as u
+from scripts.exploration.a_share_index_technical_analysis import pipeline
 
 ROOT = Path(__file__).resolve().parents[2]
 NOW = datetime(2026, 11, 24, 12, tzinfo=ZoneInfo('Asia/Shanghai'))
@@ -102,3 +104,134 @@ def test_concurrent_updater_rejected(archive):
         u.fcntl.flock(stream, u.fcntl.LOCK_EX | u.fcntl.LOCK_NB)
         with pytest.raises(RuntimeError, match='another updater'):
             u.update(root, manifest, now=NOW)
+
+
+def test_data_refresh_writes_acceptance_receipt_without_building_product(archive, monkeypatch):
+    root, manifest = archive
+    payload = json.loads(manifest.read_text())
+    payload["topic"] = "ashare-cycle"
+    u.save_json(manifest, payload)
+    product = root / "data/audits/a_share_index_technical_analysis/csi500_price_channel.html"
+    product.parent.mkdir(parents=True)
+    product.write_bytes(b"previous-product")
+    monkeypatch.setattr(u, "fetch", fake_fetch)
+
+    receipt = pipeline.refresh_data(root, manifest_path=manifest, now=NOW)
+
+    assert product.read_bytes() == b"previous-product"
+    assert receipt["status"] == "ACCEPTED"
+    assert receipt["asOf"] == "2026-11-23"
+    assert receipt["manifest"]["changed"] is True
+    assert receipt["evidence"]["indices"]["000905"]["end"] == "2026-11-23"
+    assert receipt["evidence"]["indices"]["000905"]["bars"] == 2
+    assert receipt["evidence"]["indices"]["000852"]["end"] == "2026-11-23"
+    assert json.loads(manifest.read_text())["indices"]["000852"]["bars"] == 2
+    receipt_path = root / pipeline.REFRESH_RECEIPT_REL
+    assert json.loads(receipt_path.read_text())["manifest"]["sha256"] == u.digest(manifest)
+
+
+def test_data_refresh_failure_preserves_previous_asset_and_acceptance(archive, monkeypatch):
+    root, manifest = archive
+    payload = json.loads(manifest.read_text())
+    payload["topic"] = "ashare-cycle"
+    u.save_json(manifest, payload)
+    product = root / "data/audits/a_share_index_technical_analysis/csi500_price_channel.html"
+    product.parent.mkdir(parents=True)
+    product.write_bytes(b"previous-product")
+    monkeypatch.setattr(u, "fetch", fake_fetch)
+    first = pipeline.refresh_data(root, manifest_path=manifest, now=NOW)
+    accepted_manifest = manifest.read_bytes()
+    accepted_receipt = (root / pipeline.REFRESH_RECEIPT_REL).read_bytes()
+    old_source = json.loads(accepted_manifest)["indices"]["000905"]["source"]
+    old_source_bytes = (root / old_source).read_bytes()
+    next_now = datetime(2026, 11, 25, 12, tzinfo=ZoneInfo("Asia/Shanghai"))
+
+    def failing_fetch(folder, start, end, code, name):
+        rows, receipt = {
+            start: record(code, pe=None),
+            end: record(code, pe=None),
+        }, {"file": "mock.json"}
+        if code == "000852":
+            rows.pop(end)
+        return rows, receipt
+
+    monkeypatch.setattr(u, "fetch", failing_fetch)
+    with pytest.raises(ValueError):
+        pipeline.refresh_data(root, manifest_path=manifest, now=next_now)
+
+    assert manifest.read_bytes() == accepted_manifest
+    assert (root / pipeline.REFRESH_RECEIPT_REL).read_bytes() == accepted_receipt
+    assert (root / old_source).read_bytes() == old_source_bytes
+    assert product.read_bytes() == b"previous-product"
+    assert first["asOf"] == "2026-11-23"
+
+
+def _fake_generator(root, manifest_path, output_path):
+    manifest = json.loads(manifest_path.read_text())
+    as_of = manifest["indices"]["000905"]["end"]
+    output_path.write_text(f"<html>{as_of}</html>", encoding="utf-8")
+    archive = output_path.with_name(f"{manifest['topic']}.zip")
+    with ZipFile(archive, "w") as bundle:
+        bundle.writestr("ashare-cycle/sources.json", manifest_path.read_bytes())
+
+
+def test_product_build_uses_acceptance_and_preserves_old_output_on_failure(archive, monkeypatch):
+    root, manifest = archive
+    payload = json.loads(manifest.read_text())
+    payload["topic"] = "ashare-cycle"
+    u.save_json(manifest, payload)
+    product_dir = root / "data/audits/a_share_index_technical_analysis"
+    product_dir.mkdir(parents=True)
+    html = product_dir / "csi500_price_channel.html"
+    html.write_bytes(b"old-html")
+    (product_dir / "ashare-cycle.zip").write_bytes(b"old-zip")
+    generator = root / pipeline.GENERATOR_REL
+    generator.parent.mkdir(parents=True)
+    generator.write_text("# generator fixture\n", encoding="utf-8")
+    monkeypatch.setattr(u, "fetch", fake_fetch)
+    pipeline.refresh_data(root, manifest_path=manifest, now=NOW)
+    monkeypatch.setattr(pipeline, "_run_generator", _fake_generator)
+
+    built = pipeline.build_product(root, manifest_path=manifest, now=NOW)
+
+    assert built["status"] == "BUILT"
+    assert built["asOf"] == "2026-11-23"
+    assert built["input"]["manifest"]["sha256"] == u.digest(manifest)
+    assert built["outputs"]["html"]["sha256"] == u.digest(html)
+    assert built["networkUsed"] is False
+    assert html.read_text() == "<html>2026-11-23</html>"
+    assert (product_dir / "ashare-cycle.zip").is_file()
+    final_html = html.read_bytes()
+    final_zip = (product_dir / "ashare-cycle.zip").read_bytes()
+    final_receipt = (root / pipeline.BUILD_RECEIPT_REL).read_bytes()
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("generator failed")
+
+    monkeypatch.setattr(pipeline, "_run_generator", fail)
+    with pytest.raises(RuntimeError, match="generator failed"):
+        pipeline.build_product(root, manifest_path=manifest, now=NOW)
+
+    assert html.read_bytes() == final_html
+    assert (product_dir / "ashare-cycle.zip").read_bytes() == final_zip
+    assert (root / pipeline.BUILD_RECEIPT_REL).read_bytes() == final_receipt
+
+
+def test_product_build_rejects_unaccepted_manifest_before_generation(archive, monkeypatch):
+    root, manifest = archive
+    payload = json.loads(manifest.read_text())
+    payload["topic"] = "ashare-cycle"
+    u.save_json(manifest, payload)
+    monkeypatch.setattr(u, "fetch", fake_fetch)
+    pipeline.refresh_data(root, manifest_path=manifest, now=NOW)
+    monkeypatch.setattr(pipeline, "_run_generator", _fake_generator)
+    data = json.loads(manifest.read_text())
+    data["subtitle"] = "changed after acceptance"
+    u.save_json(manifest, data)
+    html = root / "data/audits/a_share_index_technical_analysis/csi500_price_channel.html"
+    html.write_bytes(b"old-html")
+
+    with pytest.raises(ValueError, match="accepted receipt"):
+        pipeline.build_product(root, manifest_path=manifest, now=NOW)
+
+    assert html.read_bytes() == b"old-html"

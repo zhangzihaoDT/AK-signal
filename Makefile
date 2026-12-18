@@ -7,6 +7,7 @@ SRC_MAIN = src/main.py
 	etf-bootstrap etf-bootstrap-core etf-update etf-calculate etf-retry-uncovered \
 	etf-preflight etf-backfill \
 	products-list products-status products-check \
+	ashare-cycle-refresh ashare-cycle-build \
 	basket basket-refresh dashboards-index test install clean
 
 help: ## 显示帮助信息
@@ -66,6 +67,17 @@ basket-refresh: ## [Research] 长桥获取+篮子重算（START/END 必填）
 
 dashboards-index: ## 刷新本地研究看板目录及报告入口
 	$(PYTHON) dashboards/update_catalog.py
+
+# ── ashare-cycle（独立数据刷新 / 离线产品构建） ──────────────────
+
+ASHARE_AS_OF ?=
+ASHARE_REFRESH_FLAGS ?=
+
+ashare-cycle-refresh: ## 只刷新 ashare-cycle 候选数据（可设 ASHARE_AS_OF / ASHARE_REFRESH_FLAGS）
+	$(PYTHON) -m scripts.exploration.a_share_index_technical_analysis.pipeline refresh $(if $(ASHARE_AS_OF),--as-of $(ASHARE_AS_OF)) $(ASHARE_REFRESH_FLAGS)
+
+ashare-cycle-build: ## 只读已验收 ashare-cycle 数据，离线重建 HTML/ZIP
+	$(PYTHON) -m scripts.exploration.a_share_index_technical_analysis.pipeline build
 
 # ── Research Product Registry（只读） ─────────────────────────────
 
