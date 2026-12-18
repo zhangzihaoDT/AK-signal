@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-12-18 · ETF Risk Calculator independent update validation
+
+- 使用正式 `watchlist_daily_750k/latest` 的 `20261217-3a22a39869fe86f1`（317 只、trade_date 2026-12-17）离线重算 ETF 风险计算器候选产物；数据日由 2026-12-14 更新为 2026-12-17，`products-status` 由 `STALE_PRODUCT` 变为 `FRESH`。
+- 核验两只已验收全历史候选（159611、159545）：其 2026-12-14 日历不能覆盖当前 2026-12-17 目标日，`check_coverage` 判定不覆盖，未进入本次计算；317 只全部使用正式 latest。
+- `scripts/exploration/etf_risk_calculator_report.py` 新增候选选择决策与 `etf_risk_calculator_update_receipt.json`（输入资产版本、算法/产品版本、三窗口覆盖计数、生成时间、HTML SHA-256）；风险计算器标准生成入口已登记在 Product Registry。
+- 未改 Risk Profile V1.3/算子/计算口径，未联网刷新行情，未切换正式资产指针；候选产物只在隔离工作树中验证，等待正式发布确认。
+- 验证：隔离工作树全量 705 passed、17 subtests passed；`products-check` 通过，`etf-risk-calculator` 为 `FRESH`；九卡目录刷新，其他八产品及调度状态无变化。
+
 ## Unreleased — 2026-12-18 · Research Product Registry V1.0
 
 - 新增 `config/research_products.yaml` 及最小 `research_products.schema.json`：登记九个活跃研究产品的稳定 ID、名称、状态、业务用途、看板展示、产物入口、生成方式/限制、数据依赖、算子依赖、更新策略和新鲜度策略；不保存实时数据日或质量状态。

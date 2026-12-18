@@ -1,8 +1,10 @@
 """Build the offline ETF Risk Calculator page from admitted adjusted assets."""
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,6 +22,7 @@ from src.market_facts.etf_adjusted import check_coverage  # noqa: E402
 from src.market_facts.etf_adjusted.identity import CANDIDATE_ROOT  # noqa: E402
 
 OUTPUT = ROOT / "data/audits/etf_risk_calculator/etf_risk_calculator.html"
+RECEIPT_NAME = "etf_risk_calculator_update_receipt.json"
 DEFAULT_WINDOW = "2y"
 WINDOWS = (
     {"id": "1y", "label": "近1年", "lookback_years": 1},
@@ -67,7 +70,7 @@ def _compact_record(result):
     }
 
 
-def build_payload(root: Path = ROOT) -> dict:
+def build_payload(root: Path = ROOT, *, now: datetime | None = None) -> dict:
     root = Path(root)
     manifest_path = _latest_manifest_path(root)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -75,20 +78,38 @@ def build_payload(root: Path = ROOT) -> dict:
     if not codes:
         raise ValueError("latest asset manifest has no instruments")
 
-    candidate_codes = {
-        path.parent.name
-        for path in (root / CANDIDATE_ROOT).glob("*/*/manifest.json")
-        if path.parent.name.isdigit() and len(path.parent.name) == 6
-    } & set(codes)
+    candidate_paths_by_code: dict[str, list[Path]] = {}
+    for path in sorted((root / CANDIDATE_ROOT).glob("*/*/manifest.json")):
+        code = path.parent.name
+        if code.isdigit() and len(code) == 6 and code in set(codes):
+            candidate_paths_by_code.setdefault(code, []).append(path)
     candidate_manifests = {}
-    for code in sorted(candidate_codes):
+    candidate_decisions = []
+    for code in sorted(candidate_paths_by_code):
         coverage = check_coverage(code, root=root)
         item = coverage["results"][0]
         source = item.get("source") or {}
-        if (item.get("covered")
-                and source.get("kind") == "accepted_full_history_candidate"
-                and source.get("published") is False):
+        selected = (
+            bool(item.get("covered"))
+            and source.get("kind") == "accepted_full_history_candidate"
+            and source.get("published") is False
+        )
+        if selected:
             candidate_manifests[code] = root / source["manifest"]
+        candidate_decisions.append({
+            "code": code,
+            "candidateManifests": [
+                path.relative_to(root).as_posix()
+                for path in candidate_paths_by_code[code]
+            ],
+            "selected": selected,
+            "covered": bool(item.get("covered")),
+            "coverageStatus": item.get("status"),
+            "coverageAction": item.get("action"),
+            "selectedSourceKind": source.get("kind"),
+            "selectedSourceManifest": source.get("manifest"),
+            "issues": list(item.get("issues") or []),
+        })
 
     windows = []
     reference = None
@@ -139,6 +160,7 @@ def build_payload(root: Path = ROOT) -> dict:
             asset_sources, key=lambda source: (source[0] or "", source[1] or "")
         )
     ]
+    generated_at = (now.astimezone() if now is not None else datetime.now().astimezone())
     return {
         "profileVersion": reference["profile_version"],
         "operatorVersion": reference["algorithm_version"],
@@ -153,7 +175,8 @@ def build_payload(root: Path = ROOT) -> dict:
         ),
         "windows": windows,
         "asOf": provenance.get("asset_trade_date") or reference["as_of"],
-        "generatedAt": datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z"),
+        "generatedAt": generated_at.strftime("%Y-%m-%d %H:%M %Z"),
+        "generatedAtIso": generated_at.isoformat(timespec="seconds"),
         "assetReleaseVersion": (
             "mixed" if mixed_sources else provenance.get("asset_release_version")
         ),
@@ -166,6 +189,7 @@ def build_payload(root: Path = ROOT) -> dict:
         "adjustmentMethod": reference["adjustment_method"],
         "source": reference["source"],
         "sourceEndpoint": reference["source_endpoint"],
+        "candidateDecisions": candidate_decisions,
     }
 
 
@@ -667,22 +691,132 @@ def render(payload: dict) -> str:
             .replace('__PAYLOAD__', serialized))
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=OUTPUT)
-    args = parser.parse_args()
-    payload = build_payload()
-    output = args.output
-    output.parent.mkdir(parents=True, exist_ok=True)
-    temporary = output.with_suffix(f'.{os.getpid()}.tmp')
+def _counts(values) -> dict[str, int]:
+    counter = Counter(value for value in values if value is not None)
+    return {key: counter[key] for key in sorted(counter)}
+
+
+def _display_path(path: Path, root: Path) -> str:
     try:
-        temporary.write_text(render(payload), encoding='utf-8')
-        os.replace(temporary, output)
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return path.resolve().as_posix()
+
+
+def build_receipt(
+    payload: dict,
+    *,
+    output_path: Path,
+    artifact_bytes: bytes,
+    root: Path = ROOT,
+) -> dict:
+    """Build a self-contained provenance receipt for the generated artifact."""
+    windows = []
+    code_sets = []
+    for window in payload["windows"]:
+        records = window["etfs"]
+        codes = sorted(str(record["code"]) for record in records)
+        code_sets.append(tuple(codes))
+        starts = [record["effectiveStart"] for record in records if record.get("effectiveStart")]
+        ends = [record["effectiveEnd"] for record in records if record.get("effectiveEnd")]
+        observations = [record["n"] for record in records if record.get("n") is not None]
+        windows.append({
+            "id": window["id"],
+            "label": window["label"],
+            "lookbackYears": window["lookbackYears"],
+            "etfCount": len(records),
+            "calculationStatusCounts": _counts(record.get("calculation") for record in records),
+            "dataQualityStatusCounts": _counts(record.get("quality") for record in records),
+            "assetAdmissionKindCounts": _counts(
+                record.get("assetAdmissionKind") for record in records
+            ),
+            "effectiveWindow": {
+                "minStart": min(starts) if starts else None,
+                "maxEnd": max(ends) if ends else None,
+            },
+            "effectiveEndCounts": _counts(record.get("effectiveEnd") for record in records),
+            "observationCounts": {
+                "min": min(observations) if observations else None,
+                "max": max(observations) if observations else None,
+            },
+            "undefinedMetricRecordCount": sum(
+                bool(record.get("undefined")) for record in records
+            ),
+        })
+    first_codes = list(code_sets[0]) if code_sets else []
+    return {
+        "schemaVersion": 1,
+        "productId": "etf-risk-calculator",
+        "generatedBy": "scripts/exploration/etf_risk_calculator_report.py",
+        "generatedAt": payload["generatedAt"],
+        "generatedAtIso": payload.get("generatedAtIso"),
+        "asOf": payload["asOf"],
+        "algorithm": {
+            "profileVersion": payload["profileVersion"],
+            "operatorVersion": payload["operatorVersion"],
+            "calculatorVersion": payload["calculatorVersion"],
+            "hplrHorizonDays": payload["hplrHorizonDays"],
+        },
+        "inputAssets": {
+            "assetReleaseVersion": payload["assetReleaseVersion"],
+            "assetManifest": payload["assetManifest"],
+            "assetManifestSha256": payload["assetManifestSha256"],
+            "assetSources": payload["assetSources"],
+            "candidateAssetCount": payload["candidateAssetCount"],
+            "candidateEvaluations": payload.get("candidateDecisions", []),
+        },
+        "calculationScope": {
+            "defaultWindow": payload["defaultWindow"],
+            "assetCount": len(first_codes),
+            "allWindowsSameCodeSet": len(set(code_sets)) == 1,
+            "codes": first_codes,
+            "windows": windows,
+        },
+        "artifact": {
+            "path": _display_path(output_path, root),
+            "sha256": hashlib.sha256(artifact_bytes).hexdigest(),
+            "bytes": len(artifact_bytes),
+        },
+    }
+
+
+def _write_atomic(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(f".{os.getpid()}.tmp")
+    try:
+        temporary.write_bytes(data)
+        os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, default=OUTPUT)
+    parser.add_argument('--receipt', type=Path, default=None)
+    args = parser.parse_args(argv)
+    payload = build_payload()
+    output = args.output
+    receipt_path = args.receipt or output.with_name(RECEIPT_NAME)
+    if receipt_path.resolve() == output.resolve():
+        raise ValueError("receipt path must differ from the HTML output path")
+    artifact_bytes = render(payload).encode("utf-8")
+    _write_atomic(output, artifact_bytes)
+    receipt = build_receipt(
+        payload, output_path=output, artifact_bytes=artifact_bytes
+    )
+    receipt_bytes = (
+        json.dumps(receipt, ensure_ascii=False, indent=2) + "\n"
+    ).encode("utf-8")
+    _write_atomic(receipt_path, receipt_bytes)
     print(
         f"Wrote {output} ({len(payload['windows'][0]['etfs'])} ETFs x "
-        f"{len(payload['windows'])} windows, data through {payload['asOf']})"
+        f"{len(payload['windows'])} windows, data through {payload['asOf']}); "
+        f"sha256 {hashlib.sha256(artifact_bytes).hexdigest()}"
+    )
+    print(
+        f"Wrote {receipt_path} (receipt sha256 "
+        f"{hashlib.sha256(receipt_bytes).hexdigest()})"
     )
 
 

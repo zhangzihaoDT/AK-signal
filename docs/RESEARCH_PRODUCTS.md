@@ -35,6 +35,7 @@
 ## 更新与边界
 
 - 改变稳定定义（名称、产物 locator、依赖、生成方式）时改 YAML，并运行 `make products-check`、`make dashboards-index`。
+- `etf-risk-calculator` 的标准离线入口（`scripts/exploration/etf_risk_calculator_report.py`）在生成 HTML 的同目录写 `etf_risk_calculator_update_receipt.json`，记录输入资产版本/Manifest SHA、算法版本、三窗口覆盖计数、生成时间与 HTML SHA-256。入口只读本地已验收资产，不联网、不切换指针。
 - 新增数据源证据时，更新 YAML 的 probe 引用并实现确定性 `PROBES` 适配；不要直接抓取数据或使用 mtime。
 - 某个产品没有标准生成入口时，`generation.standard: false`，并在 `generation.limitation` 如实说明（当前 Holdings Dashboard、A-Shape V2、AZ 仓位观察均如此）。
 - 临时数据状态用 `make products-status` 查询，不写回 YAML；`make products-check` 只读。

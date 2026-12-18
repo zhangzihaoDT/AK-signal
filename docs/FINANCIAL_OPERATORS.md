@@ -128,3 +128,5 @@ batch = scan(manifest, base_dir=manifest_directory, as_of="2026-12-14",
 .venv/bin/python .agents/skills/etf-risk-calculator/scripts/calculate.py --code 510300 --lookback-years 1
 .venv/bin/python .agents/skills/etf-risk-calculator/scripts/calculate.py --code 510300 --full-history
 ```
+
+批量产品生成入口 `scripts/exploration/etf_risk_calculator_report.py` 只读本地已验收资产，并在同一目录写 `etf_risk_calculator_update_receipt.json`，记录输入资产/Manifest、算法版本、计算范围、生成时间与 HTML SHA-256。

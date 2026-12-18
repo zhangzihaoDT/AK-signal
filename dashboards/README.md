@@ -36,7 +36,7 @@ ashare-cycle 的长桥历史 K 线额度不足时，可运行 `.venv/bin/python 
 
 ## ETF 风险计算器
 
-离线静态页 `data/audits/etf_risk_calculator/etf_risk_calculator.html` 由 `.venv/bin/python scripts/exploration/etf_risk_calculator_report.py` 生成。页面内嵌当前观察池 ETF 在三个统计窗口下的 ETF Risk Profile V1.3 四项核心风险指标：风险幅度 R01 MDD、风险频率 R04 DDR、风险时间 R03 Longest Drawdown Duration（LDD）、持有风险 R05 HPLR-40D；原 R02 TUW 已移出核心指标体系。生成时只检查本地已有的隔离候选目录，通过 `check_coverage` 选择可信来源；仅当已验收隔离候选被选中时覆盖对应代码，其他 ETF 使用已验收正式 latest。页面按 ETF 标明来源 Manifest 与摘要，不触发联网采集或正式发布。支持在 **近1年 / 近2年（默认）/ 全部可用历史** 之间切换，输入六位代码查询、按代码或名称筛选全部样本、点击表格行切换，并展示数据覆盖状态（完整覆盖 / 上市不足 / 历史受限 / 行情缺失 / 尚未核验）、有效窗口、回撤峰谷和来源版本。R05 固定为 40 个交易日滚动持有亏损率（HPLR-40D），不提供持有期限参数。页面是静态快照，不联网也不执行 shell。更新数据后重跑生成脚本并执行 `make dashboards-index`。
+离线静态页 `data/audits/etf_risk_calculator/etf_risk_calculator.html` 由 `.venv/bin/python scripts/exploration/etf_risk_calculator_report.py` 生成。页面内嵌当前观察池 ETF 在三个统计窗口下的 ETF Risk Profile V1.3 四项核心风险指标：风险幅度 R01 MDD、风险频率 R04 DDR、风险时间 R03 Longest Drawdown Duration（LDD）、持有风险 R05 HPLR-40D；原 R02 TUW 已移出核心指标体系。生成时只检查本地已有的隔离候选目录，通过 `check_coverage` 选择可信来源；仅当已验收隔离候选被选中时覆盖对应代码，其他 ETF 使用已验收正式 latest。页面按 ETF 标明来源 Manifest 与摘要，不触发联网采集或正式发布。支持在 **近1年 / 近2年（默认）/ 全部可用历史** 之间切换，输入六位代码查询、按代码或名称筛选全部样本、点击表格行切换，并展示数据覆盖状态（完整覆盖 / 上市不足 / 历史受限 / 行情缺失 / 尚未核验）、有效窗口、回撤峰谷和来源版本。R05 固定为 40 个交易日滚动持有亏损率（HPLR-40D），不提供持有期限参数。页面是静态快照，不联网也不执行 shell。更新数据后重跑生成脚本并执行 `make dashboards-index`；生成脚本同时写 `etf_risk_calculator_update_receipt.json`，记录输入资产/Manifest、算法版本、三个窗口的覆盖计数、生成时间与 HTML SHA-256。
 
 ## 刷新目录
 

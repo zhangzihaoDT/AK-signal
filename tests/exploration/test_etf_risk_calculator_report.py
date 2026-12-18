@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 
@@ -89,6 +90,8 @@ def test_build_payload_with_three_windows_and_render_page(tmp_path, monkeypatch)
     assert payload["profileVersion"] == "ETF Risk Profile V1.3"
     assert payload["operatorVersion"] == "1.3.0"
     assert payload["asOf"] == "2026-12-14"
+    assert payload["generatedAtIso"].startswith("2026-")
+    assert payload["candidateDecisions"] == []
     assert [call[1]["lookback_years"] for call in seen] == [1, 2, None]
     for window in payload["windows"]:
         assert [item["code"] for item in window["etfs"]] == ["510300", "588000"]
@@ -189,9 +192,194 @@ def test_build_payload_overlays_only_coverage_admitted_candidates(tmp_path, monk
     }
     assert payload["assetReleaseVersion"] == "mixed"
     assert payload["candidateAssetCount"] == 1
+    assert payload["candidateDecisions"] == [{
+        "code": "159611",
+        "candidateManifests": [
+            "data/sources/etf_adjusted/v1.1/full_history_candidates/20261214/159611/manifest.json"
+        ],
+        "selected": True,
+        "covered": True,
+        "coverageStatus": None,
+        "coverageAction": None,
+        "selectedSourceKind": "accepted_full_history_candidate",
+        "selectedSourceManifest": str(candidate_manifest.relative_to(tmp_path)),
+        "issues": [],
+    }]
 
     html = report.render(payload)
     assert "已验收隔离候选" in html
     assert "正式 latest" in html
     assert "全历史候选覆盖" in html
     assert "数据资产" in html
+
+
+def test_candidate_is_not_used_when_current_coverage_check_rejects_it(tmp_path, monkeypatch):
+    state = tmp_path / report.WATCHLIST_STATE
+    version = state / "versions" / "20261217-fixture"
+    asset = version / "asset"
+    asset.mkdir(parents=True)
+    codes = ["159611", "510300"]
+    (asset / "manifest.json").write_text(json.dumps({
+        "as_of": "2026-12-17",
+        "instruments": [{"symbol": code} for code in codes],
+    }), encoding="utf-8")
+    (state / "latest").symlink_to(Path("versions") / version.name)
+    candidate_manifest = (
+        tmp_path / "data/sources/etf_adjusted/v1.1/full_history_candidates"
+        / "20261214/159611/manifest.json"
+    )
+    candidate_manifest.parent.mkdir(parents=True)
+    candidate_manifest.write_text("{}", encoding="utf-8")
+    candidate_calls = []
+
+    def fake_coverage(code, *, root):
+        return {"results": [{
+            "covered": False,
+            "status": "INCOMPLETE",
+            "action": "FILL_HISTORY",
+            "issues": [
+                "candidate_invalid: data/sources/etf_adjusted/v1.1/"
+                "full_history_candidates/20261214/159611/manifest.json: "
+                "ValueError: asset trading calendar does not cover requested window"
+            ],
+            "source": {
+                "kind": "published_latest",
+                "published": True,
+                "manifest": "data/sources/etf_adjusted/v1.1/watchlist_daily_750k/"
+                            "versions/20261217-fixture/asset/manifest.json",
+            },
+        }]}
+
+    def fake_calculator(requested, **kwargs):
+        return [
+            _fake_result(code, code, kwargs["lookback_years"])
+            for code in reversed(codes)
+        ]
+
+    def fake_calculate_etf(code, **kwargs):
+        candidate_calls.append(code)
+        return _fake_result(code, code, kwargs["lookback_years"])
+
+    monkeypatch.setattr(report, "check_coverage", fake_coverage)
+    monkeypatch.setattr(report, "calculate_etfs", fake_calculator)
+    monkeypatch.setattr(report, "calculate_etf", fake_calculate_etf)
+    payload = report.build_payload(tmp_path)
+
+    assert candidate_calls == []
+    assert payload["candidateAssetCount"] == 0
+    decision = payload["candidateDecisions"][0]
+    assert decision["code"] == "159611"
+    assert decision["selected"] is False
+    assert decision["covered"] is False
+    assert decision["coverageStatus"] == "INCOMPLETE"
+    assert decision["coverageAction"] == "FILL_HISTORY"
+    assert "asset trading calendar does not cover requested window" in decision["issues"][0]
+    assert {record["assetAdmissionKind"] for window in payload["windows"]
+            for record in window["etfs"]} == {"published"}
+
+
+def _receipt_payload():
+    def record(code, quality):
+        return {
+            "code": code,
+            "assetAdmissionKind": "published",
+            "calculation": "OK",
+            "quality": quality,
+            "effectiveStart": "2025-12-17",
+            "effectiveEnd": "2026-12-17",
+            "n": 245,
+            "undefined": [],
+        }
+
+    windows = []
+    for window_id, label, lookback in (("1y", "近1年", 1), ("2y", "近2年", 2)):
+        windows.append({
+            "id": window_id,
+            "label": label,
+            "lookbackYears": lookback,
+            "etfs": [record("510300", "FULL"), record("588000", "PARTIAL")],
+        })
+    return {
+        "profileVersion": "ETF Risk Profile V1.3",
+        "operatorVersion": "1.3.0",
+        "calculatorVersion": "1.3.0",
+        "hplrHorizonDays": 40,
+        "defaultWindow": "2y",
+        "candidateAssetCount": 0,
+        "windows": windows,
+        "asOf": "2026-12-17",
+        "generatedAt": "2026-12-18 15:00 CST",
+        "generatedAtIso": "2026-12-18T15:00:00+08:00",
+        "assetReleaseVersion": "20261217-fixture",
+        "assetManifestSha256": "a" * 64,
+        "assetManifest": "data/sources/etf_adjusted/v1.1/watchlist_daily_750k/"
+                         "versions/20261217-fixture/asset/manifest.json",
+        "assetSources": [{
+            "admissionKind": "published",
+            "manifest": "data/sources/etf_adjusted/v1.1/watchlist_daily_750k/"
+                        "versions/20261217-fixture/asset/manifest.json",
+            "manifestSha256": "a" * 64,
+        }],
+        "candidateDecisions": [{
+            "code": "159611",
+            "selected": False,
+            "issues": ["asset trading calendar does not cover requested window"],
+        }],
+    }
+
+
+def test_receipt_records_inputs_algorithms_scope_time_and_artifact_digest(tmp_path):
+    payload = _receipt_payload()
+    artifact = b"<html>fixture</html>"
+    receipt = report.build_receipt(
+        payload,
+        output_path=tmp_path / "etf_risk_calculator.html",
+        artifact_bytes=artifact,
+        root=tmp_path,
+    )
+
+    assert receipt["schemaVersion"] == 1
+    assert receipt["productId"] == "etf-risk-calculator"
+    assert receipt["asOf"] == "2026-12-17"
+    assert receipt["generatedAtIso"] == "2026-12-18T15:00:00+08:00"
+    assert receipt["algorithm"] == {
+        "profileVersion": "ETF Risk Profile V1.3",
+        "operatorVersion": "1.3.0",
+        "calculatorVersion": "1.3.0",
+        "hplrHorizonDays": 40,
+    }
+    assert receipt["inputAssets"]["assetReleaseVersion"] == "20261217-fixture"
+    assert receipt["inputAssets"]["assetManifestSha256"] == "a" * 64
+    assert receipt["inputAssets"]["candidateEvaluations"][0]["selected"] is False
+    scope = receipt["calculationScope"]
+    assert scope["assetCount"] == 2
+    assert scope["allWindowsSameCodeSet"] is True
+    assert scope["codes"] == ["510300", "588000"]
+    assert [window["etfCount"] for window in scope["windows"]] == [2, 2]
+    assert scope["windows"][0]["calculationStatusCounts"] == {"OK": 2}
+    assert scope["windows"][0]["dataQualityStatusCounts"] == {"FULL": 1, "PARTIAL": 1}
+    assert scope["windows"][0]["effectiveWindow"] == {
+        "minStart": "2025-12-17", "maxEnd": "2026-12-17"
+    }
+    assert receipt["artifact"] == {
+        "path": "etf_risk_calculator.html",
+        "sha256": hashlib.sha256(artifact).hexdigest(),
+        "bytes": len(artifact),
+    }
+
+
+def test_main_writes_page_and_receipt(tmp_path, monkeypatch):
+    payload = _receipt_payload()
+    monkeypatch.setattr(report, "build_payload", lambda: payload)
+    monkeypatch.setattr(report, "render", lambda value: "<html>fixture</html>")
+    output = tmp_path / "etf_risk_calculator.html"
+    receipt_path = tmp_path / report.RECEIPT_NAME
+
+    report.main(["--output", str(output), "--receipt", str(receipt_path)])
+
+    assert output.read_bytes() == b"<html>fixture</html>"
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    assert receipt["asOf"] == "2026-12-17"
+    assert receipt["artifact"]["sha256"] == hashlib.sha256(
+        output.read_bytes()
+    ).hexdigest()
