@@ -34,6 +34,7 @@ from src.research.etf_watchlist_archive import (
     load_watchlist,
     verify_action_evidence,
 )
+from src.common.watchlist_runtime import PATHS
 from src.common.batch_release import atomic_json, fingerprint, now
 from src.common.indicators.hpr import ENGINE_VERSION as HPR_ENGINE_VERSION
 from src.market_facts.calendar import SessionCalendar
@@ -52,11 +53,11 @@ from src.research.etf_watchlist_hpr import (
 
 ROOT = store.ROOT
 BASE_DATE = date(2026, 11, 27)
-BASE_MANIFEST = ROOT / "data/sources/etf_adjusted/v1.1/watchlist/20261127-750k/p33a-watchlist-750k/manifest.json"
+BASE_MANIFEST = PATHS.delivery / "data/sources/etf_adjusted/v1.1/watchlist/20261127-750k/p33a-watchlist-750k/manifest.json"
 BASE_SHA256 = "e91482afc930115d968095209696cef743c74a7b6d91f6d4d74557dd93903e5d"
-BASE_AUDIT = ROOT / "data/audits/etf_volume_watch_750k/20261127"
+BASE_AUDIT = PATHS.delivery / "data/audits/etf_volume_watch_750k/20261127"
 COHORT = ROOT / "config/etf_volume_750k_lots_20261120.csv"
-STATE = ROOT / "data/sources/etf_adjusted/v1.1/watchlist_daily_750k"
+STATE = PATHS.state
 CALENDAR = ROOT / "config/market_calendars/XSHG.json"
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 CORRECTION = re.compile(r"(?:更正|取消|撤销|终止).*(?:分红|收益分配|折算|拆分|合并)|"
@@ -1048,6 +1049,7 @@ def execute(args, clock, state=STATE):
         return {"status": status, "dry_run": True, "target": str(target),
                 "pending_sessions": [str(day) for day in pending]}
     with lock_state(state):
+        PATHS.check_active()
         started = monotonic()
         transport = RequestBudget(requests.Session(), args.max_requests, args.offline or args.replay)
         target = args.date or clock.astimezone(SHANGHAI).date()
@@ -1187,7 +1189,7 @@ def execute(args, clock, state=STATE):
             transport.session.close()
             transport.progress("finished", finished_at=delivery.timestamp(), outcome=result.get("status"), error=result.get("error"))
             result["attempt"] = transport.attempt
-            result.update({"target": str(target), "network_requests_budgeted": transport.used,
+            result.update({**PATHS.identity, "target": str(target), "network_requests_budgeted": transport.used,
                            "elapsed_seconds": round(monotonic() - started, 3)})
             try:
                 result.update(report_status(state, calendar, clock))

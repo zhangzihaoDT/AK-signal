@@ -32,7 +32,9 @@ from src.market_facts.etf_adjusted import (
     verify_file,
     write_json,
 )
-from src.market_facts.etf_adjusted.io import ROOT
+from src.common.watchlist_runtime import PATHS
+
+ROOT = PATHS.delivery
 
 WATCHLIST_ARCHIVE = ROOT / "data/audits/etf_watchlist_price_store/v1.0/20261127-750k"
 V01 = ROOT / "data/audits/etf_corporate_actions/v0.1/20261130"

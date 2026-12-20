@@ -10,6 +10,7 @@ import os
 import signal
 from time import monotonic
 
+from src.common.watchlist_runtime import PATHS, command as runtime_command
 from src.common.batch_release import atomic_json
 from src.market_facts.calendar import SessionCalendar, export_model_calendars
 from src.research import etf_watchlist_daily as daily
@@ -28,6 +29,7 @@ def poll(at, state, run):
     root = state / "scheduler"
     day = str(target)
     with daily.lock_state(root):
+        PATHS.check_active()
         if not (root / "enabled.json").exists():
             atomic_json(root / "enabled.json", {"from": str(local.date()), "at": local.isoformat()})
         enabled = delivery.read(root / "enabled.json")["from"]
@@ -59,7 +61,7 @@ def poll(at, state, run):
                 return {"status": "WAITING", "target": day}
         slot = local.strftime("%H%M")
         receipt = directory / f"{local:%Y%m%d-%H%M%S}.json"
-        result = {"status": "RUNNING", "target": day, "slot": slot,
+        result = {**PATHS.identity, "status": "RUNNING", "target": day, "slot": slot,
                   "attempted_at": local.isoformat(),
                   "scheduled_at": datetime.combine(target, delivery.OPEN, daily.SHANGHAI).isoformat()}
         atomic_json(receipt, result)
@@ -86,8 +88,11 @@ def poll(at, state, run):
 
 def run_production(target):
     command = ["/usr/bin/make", "watchlist-daily", f"WATCHLIST_FLAGS=--date {target} --publish --scheduled"]
+    if PATHS.runtime:
+        command = runtime_command(PATHS.code, "src.research.etf_watchlist_daily",
+                                  "--date", str(target), "--publish", "--scheduled")
     start = monotonic()
-    with subprocess.Popen(command, cwd=daily.ROOT, text=True, start_new_session=True,
+    with subprocess.Popen(command, cwd=PATHS.delivery, text=True, start_new_session=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
         while True:
             try:

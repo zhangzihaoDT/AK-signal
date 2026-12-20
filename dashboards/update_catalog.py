@@ -13,12 +13,14 @@ from urllib.parse import quote
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG = Path(__file__).resolve().parent / "index.html"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.common.watchlist_runtime import PATHS  # noqa: E402
 from src.research.product_registry import build_catalog_entries, format_date  # noqa: E402
 
+
+CATALOG = PATHS.delivery / "dashboards/index.html"
 
 FAVICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
                '<title>AK</title><rect width="64" height="64" rx="12" fill="#C0392B"/>'
@@ -252,7 +254,7 @@ def sha256(path: Path) -> str:
 
 
 def catalog_entries():
-    return build_catalog_entries(ROOT)
+    return build_catalog_entries(ROOT, delivery_root=CATALOG.parent.parent)
 
 
 def verify_etf(version, entries=None):
@@ -270,7 +272,7 @@ def verify_etf(version, entries=None):
 
 
 def refresh(version=None):
-    with Path(__file__).open("rb") as lock:
+    with (CATALOG.parent / ".catalog.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         entries = catalog_entries()
         if version:
