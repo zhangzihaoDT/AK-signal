@@ -51,20 +51,24 @@ def releases(sandbox, monkeypatch):
                     delivery=str(delivery),
                     sources=runtime.inventory(code),
                     lock_sha256=runtime.file_hash(code / "uv.lock"),
-                    environment={"python": "3.13.5"},
+                    environment={"python": "3.13.5", "packages": []},
                 )
             )
         )
     monkeypatch.setattr(
-        runtime, "probe", lambda *a, **kw: {"asset_version": "sample", "python": "3.13.5"}
+        runtime,
+        "probe",
+        lambda *a, **kw: {"asset_version": "sample", "python": "3.13.5", "packages": []},
     )
     return sandbox
 
 
-def test_switch_rollback_and_stale_execution(releases):
+def test_switch_rollback_and_stale_execution(releases, monkeypatch):
     root, delivery, state = releases
     first = runtime.switch(root, delivery, A)
     a = paths.Layout(root / "releases" / A, delivery, root)
+    monkeypatch.setattr(paths, "sys", SimpleNamespace(prefix=str(a.code / ".venv")))
+    monkeypatch.setattr(paths, "environment_identity", lambda: {"python": "3.13.5", "packages": []})
     a.check_active()
     with pytest.raises(ValueError, match="no previous"):
         runtime.switch(root, delivery, rollback=True)
@@ -216,3 +220,213 @@ def test_catalog_writers_share_lock(sandbox, monkeypatch):
     with pytest.raises(RuntimeError, match="stop before render"):
         update_catalog.refresh()
     assert not catalog.exists()
+
+
+@pytest.mark.parametrize(
+    "name", ["captures", "versions", "runs", "issues", "delivery", "scheduler/alerts"]
+)
+def test_state_redirect_rejected(sandbox, name):
+    root, delivery, state = sandbox
+    if name == "versions":
+        (state / name).rename(root / "versions")
+    (state / name).symlink_to(root)
+    with pytest.raises(ValueError, match="unsafe"):
+        paths.validate_delivery(delivery)
+
+
+def test_redirected_version_is_not_publishable(sandbox, monkeypatch):
+    root, delivery, state = sandbox
+    candidate = state / "versions/redirect"
+    candidate.symlink_to(root)
+    monkeypatch.setattr(scheduler.daily, "PATHS", paths.Layout(root / A, delivery, root))
+    with pytest.raises(ValueError, match="unsafe"):
+        scheduler.daily.point_latest(state, candidate)
+    assert (state / "latest").readlink() == Path("versions/sample")
+    (state / "latest").unlink()
+    (state / "latest").symlink_to("versions/redirect")
+    with pytest.raises(ValueError, match="physical"):
+        paths.validate_delivery(delivery)
+
+
+def test_nested_checkpoint_and_lock_redirect(sandbox, monkeypatch):
+    root, delivery, state = sandbox
+    checkpoint = state / "captures/20261218/20261217"
+    checkpoint.mkdir(parents=True)
+    (checkpoint / "raw").symlink_to(root)
+    with pytest.raises(ValueError, match="unsafe"):
+        paths.check_capture(state, checkpoint)
+    with pytest.raises(ValueError, match="unsafe"):
+        paths.check_capture(state, checkpoint / "raw/sub")
+    monkeypatch.setattr(update_catalog, "CATALOG", delivery / "dashboards/index.html")
+    (delivery / "dashboards/.catalog.lock").symlink_to(root / "absent")
+    with pytest.raises(ValueError, match="unsafe"):
+        update_catalog.refresh()
+    assert not (root / "absent").exists()
+
+
+def test_ashare_dynamic_evidence(sandbox, monkeypatch):
+    from src.research import product_registry as registry
+
+    code, delivery, _ = sandbox
+    product = next(
+        p
+        for p in registry.load_registry(check_paths=False)["products"]
+        if p["freshness"]["data_probe"] == "ashare_sources_end"
+    )
+    monkeypatch.setattr(registry, "expected_session", lambda *a: date(2026, 12, 18))
+    monkeypatch.setattr(registry, "resolve_artifact", lambda p, r: delivery / "report")
+    for root, day in ((code, "2026-11-01"), (delivery, "2026-12-18")):
+        manifest = root / "scripts/exploration/a_share_index_technical_analysis/sources.json"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({"indices": {"a": {"end": day}}}))
+
+    def view():
+        return registry.evaluate_products(
+            code, delivery_root=delivery, registry={"products": [product]}
+        )[0]
+
+    item = view()
+    assert item["source_as_of"] == item["data_as_of"] == "2026-12-18"
+    manifest.unlink()
+    item = view()
+    assert item["source_as_of"] is item["data_as_of"] is None
+
+
+@pytest.mark.parametrize("version,packages", [("3.13.4", []), ("3.13.5", [["extra", "1"]])])
+def test_drift_after_activation(releases, monkeypatch, version, packages):
+    root, delivery, _ = releases
+    runtime.switch(root, delivery, A)
+    active = paths.Layout(root / "releases" / A, delivery, root)
+    monkeypatch.setattr(paths, "sys", SimpleNamespace(prefix=str(active.code / ".venv")))
+    monkeypatch.setattr(
+        paths, "environment_identity", lambda: dict(python=version, packages=packages)
+    )
+    with pytest.raises(ValueError, match="environment"):
+        active.check_active()
+
+
+def test_calendar_boundary():
+    from datetime import datetime
+    from scripts.maintenance import runtime_probe as probe
+
+    calendar = SimpleNamespace(start=date(2024, 1, 1), end=date(2026, 12, 31))
+    with pytest.warns(UserWarning, match="XSHG"):
+        probe.check_calendar(calendar, datetime.fromisoformat("2026-12-31T15:59:59+00:00"))
+    with pytest.raises(ValueError, match="coverage"):
+        probe.check_calendar(calendar, datetime.fromisoformat("2026-12-31T16:00:00+00:00"))
+
+
+@pytest.mark.parametrize("fault", ["sha", "python", "missing", "exit", "ok"])
+def test_managed_child_receipt(sandbox, monkeypatch, fault):
+    import sys
+
+    root, delivery, _ = sandbox
+    active = paths.Layout(root / A, delivery, root)
+    monkeypatch.setattr(scheduler, "PATHS", active)
+    payload = dict(status="PUBLISHED", **active.identity)
+    if fault == "missing":
+        del payload["environment_sha256"]
+    if fault in ("sha", "python"):
+        payload["runtime_" + fault] = "other"
+    cmd = [
+        sys.executable,
+        "-I",
+        "-B",
+        "-c",
+        "import sys; print(sys.argv[1]); sys.exit(int(sys.argv[2]))",
+        json.dumps(payload),
+        str(int(fault == "exit")),
+    ]
+    monkeypatch.setattr(scheduler, "runtime_command", lambda *args: cmd)
+    result = scheduler.run_production(date(2026, 12, 18))
+    assert result["status"] == ("PUBLISHED" if fault == "ok" else "FAILED")
+
+
+def test_catalog_receipt_under_lock(sandbox, monkeypatch):
+    from src.research import etf_watchlist_delivery as delivery
+
+    _, shared, state = sandbox
+    version = state / "versions/sample"
+    (version / "release.json").write_text('{"trade_date":"2026-12-18"}')
+    monkeypatch.setattr(update_catalog, "CATALOG", shared / "dashboards/index.html")
+    monkeypatch.setattr(update_catalog, "verify_locked", lambda v: {"catalog_sha256": "test"})
+    write = delivery.atomic_json
+
+    def assert_locked(path, record):
+        with pytest.raises(BlockingIOError):
+            with runtime.exclusive(shared / "dashboards/.catalog.lock"):
+                pytest.fail("unlocked receipt")
+        write(path, record)
+
+    monkeypatch.setattr(delivery, "atomic_json", assert_locked)
+    assert delivery.complete(state, version)["catalog_sha256"] == "test"
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "manifest.json",
+        "audit.json",
+        "actions/indexes/sh1.json",
+        "events.json",
+        "watchlist_manifest.json",
+        "metrics.csv",
+        "faf.csv",
+        "sessions.csv",
+        "sina_daily.parquet",
+    ],
+)
+def test_bad_anchor_blocks_activation_and_rollback(releases, monkeypatch, broken):
+    from scripts.maintenance import runtime_probe as probe
+
+    root, delivery, state = releases
+    inputs = delivery / "data"
+
+    def save(name, value):
+        path = inputs / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_text(json.dumps(value))
+        return runtime.file_hash(path)
+
+    digest = save("actions/indexes/sh1.json", {})
+    audit = save("audit.json", {"indexes": {"sh1": digest}})
+    base = save("manifest.json", {"evidence_audit": {"file": "audit.json", "sha256": audit}})
+    frozen = save(
+        "watchlist_manifest.json",
+        {
+            "records": [{"code": "1", "provider_symbol": "sh1", "identity_status": "VERIFIED"}],
+            "metrics_file": "sample.csv",
+            "metrics_sha256": save("sample.csv", {}),
+        },
+    )
+    save("archive_contract.json", {"watchlist_count": 1, "watchlist_manifest_sha256": frozen})
+    monkeypatch.setattr(probe.archive, "EVENTS_SHA256", save("events.json", []))
+    monkeypatch.setattr(probe.archive, "V01", inputs)
+    monkeypatch.setattr(probe.archive, "V10", inputs)
+    monkeypatch.setattr(probe.daily, "BASE_MANIFEST", inputs / "manifest.json")
+    monkeypatch.setattr(probe.daily, "BASE_SHA256", base)
+    monkeypatch.setattr(probe.daily, "BASE_AUDIT", inputs)
+    monkeypatch.setattr(probe.daily, "WATCHLIST_ARCHIVE", inputs)
+    monkeypatch.setattr(probe.daily, "cohort_codes", lambda: {"1"})
+    monkeypatch.setattr(probe.report, "FAF_SNAPSHOT", inputs / "faf.csv")
+    (inputs / "sessions.csv").write_text("trade_date\n2026-11-27\n")
+    (inputs / "faf.csv").write_text("symbol,exchange,name_cn,metadata_source\n1,SH,x,y\n")
+    fields = "代码 现价 2年赔率 MA1 MA30 MA50 MA200 MA250 偏离MA30 偏离MA50 偏离MA200 偏离MA250"
+    probe.pd.DataFrame([{k: 1 for k in fields.split()}]).to_csv(inputs / "metrics.csv", index=False)
+    fields = "date close fund_code price_provider price_endpoint series_price_basis"
+    probe.pd.DataFrame([{k: 1 for k in fields.split()}]).to_parquet(inputs / "sina_daily.parquet")
+    original = runtime.probe
+
+    def checked(*args, **kwargs):
+        probe.check_anchors()
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(runtime, "probe", checked)
+    runtime.switch(root, delivery, A)
+    current = runtime.switch(root, delivery, B)
+    (inputs / broken).write_text("invalid")
+    for options in (dict(commit=A), dict(rollback=True)):
+        with pytest.raises(ValueError):
+            runtime.switch(root, delivery, **options)
+        assert runtime.status(root) == current
+        assert (state / "latest").readlink() == Path("versions/sample")

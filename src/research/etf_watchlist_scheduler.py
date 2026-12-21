@@ -10,7 +10,7 @@ import os
 import signal
 from time import monotonic
 
-from src.common.watchlist_runtime import PATHS, command as runtime_command
+from src.common.watchlist_runtime import PATHS, physical, command as runtime_command
 from src.common.batch_release import atomic_json
 from src.market_facts.calendar import SessionCalendar, export_model_calendars
 from src.research import etf_watchlist_daily as daily
@@ -48,6 +48,8 @@ def poll(at, state, run):
                 except (OSError, ValueError, KeyError):
                     pass
         directory = root / day
+        if PATHS.runtime:
+            physical(directory)
         if day >= enabled and local >= datetime.combine(target, delivery.ALERT, daily.SHANGHAI):
             alert = root / "alerts" / f"{day}.json"
             if not alert.exists():
@@ -67,7 +69,13 @@ def poll(at, state, run):
         atomic_json(receipt, result)
         atomic_json(root / "current.json", result)
         try:
-            result.update(run(target))
+            child = run(target)
+            if PATHS.runtime and child.get("status") not in ("FAILED", "BUSY") and any(
+                child.get(key) != value for key, value in PATHS.identity.items()
+            ):
+                child = invalid_child()
+            result.update(child)
+            result.update(PATHS.identity)
         except (OSError, subprocess.SubprocessError) as exc:
             result.update(status="FAILED", failure_class="INTERRUPTED", error=str(exc))
         result["finished_at"] = datetime.now(daily.SHANGHAI).isoformat()
@@ -84,6 +92,11 @@ def poll(at, state, run):
         atomic_json(receipt, result)
         atomic_json(root / "current.json", result)
         return result
+
+
+def invalid_child():
+    return {"status": "FAILED", "failure_class": "NON_RETRYABLE",
+            "error": "invalid child exit or runtime identity"}
 
 
 def run_production(target):
@@ -116,6 +129,12 @@ def run_production(target):
                             "error": "scheduler timeout"}
     try:
         result = json.loads(stdout.strip().splitlines()[-1])
+        if not isinstance(result, dict) or not result.get("status"):
+            return invalid_child()
+        if PATHS.runtime and result["status"] != "FAILED" and (
+            process.returncode != 0 or any(result.get(k) != v for k, v in PATHS.identity.items())
+        ):
+            return invalid_child()
         if result.get("error", "").startswith("BlockingIOError"):
             return {"status": "BUSY"}
         return result

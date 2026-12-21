@@ -41,6 +41,13 @@ V01 = ROOT / "data/audits/etf_corporate_actions/v0.1/20261130"
 V10 = ROOT / "data/sources/etf_adjusted/v1.0/20261130"
 
 
+EVENTS_SHA256 = "47681e4cfac7f7e140b6cf4988764163dae2336f7e78057bd16bf7a73a27293"
+
+
+def check_events():
+    checked_archive(V01, "events.json", EVENTS_SHA256)
+
+
 def archive_contract(out: Path) -> dict:
     path = Path(out) / "archive_contract.json"
     return read_json(path) if path.exists() else {}
@@ -330,8 +337,7 @@ def verify_action_evidence(out: Path, watchlist: dict, target: str):
         ),
     )
     archive = DisclosureArchive(out, read_json(transport), workspace=ROOT)
-    checked_archive(V01, "events.json",
-                    "47681e4cfac7f7e140b6cf4988764163dae2336f7e78057bd16bf7a73a27293")
+    check_events()
     _, reused_by_url = reused_event_index()
     indexes = {}
     text_captures = {}

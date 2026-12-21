@@ -637,10 +637,9 @@ def evaluate_products(
             views.append(item)
             continue
         item["artifact"] = str(report.relative_to(delivery.resolve()))
-        data_as_of = _probe_value(product["freshness"]["data_probe"], root, report)
+        data_as_of = _probe_value(product["freshness"]["data_probe"], delivery, report)
         source_probe = product["freshness"].get("source_probe")
-        source_root = root if source_probe == "ashare_sources_end" else delivery
-        source_as_of = _probe_value(source_probe, source_root, report) if source_probe else None
+        source_as_of = _probe_value(source_probe, delivery, report) if source_probe else None
         status, reason = classify_freshness(
             product["freshness"]["mode"], data_as_of, source_as_of, expected
         )

@@ -79,6 +79,8 @@ def probe(code, delivery, *, assets):
         text=True,
         timeout=180,
     )
+    if process.stderr:
+        print(process.stderr, file=sys.stderr, end="")
     return json.loads(process.stdout)
 
 
@@ -218,6 +220,8 @@ def scheduler_spec(runtime):
         raise ValueError("no active release")
     code = directory(runtime / "releases" / current["sha"])
     delivery = directory(current["delivery"])
+    validate_delivery(delivery)
+    directory(code / ".venv")
     manifest = code / MANIFEST
     if file_hash(manifest) != current["manifest_sha256"]:
         raise ValueError("active manifest changed")

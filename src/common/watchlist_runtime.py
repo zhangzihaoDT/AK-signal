@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from importlib.metadata import distributions
+import platform
 import hashlib
 import json
 import os
@@ -25,6 +27,62 @@ def validate_delivery(root):
     for relative in ("data", "dashboards", STATE_PATH, STATE_PATH / "scheduler"):
         directory(root / relative)
 
+    state = root / STATE_PATH
+    for name in ("captures", "runs", "issues", "versions", "delivery", "scheduler/alerts"):
+        physical(state / name)
+    for lock in (
+        state / "run.lock",
+        state / "scheduler/run.lock",
+        root / "dashboards/.catalog.lock",
+    ):
+        physical(lock)
+    latest = state / "latest"
+    if latest.exists() and not latest.is_symlink():
+        raise ValueError("unsafe latest")
+    if latest.is_symlink():
+        target = latest.readlink()
+        if target.parent != Path("versions") or target.name == "..":
+            raise ValueError("unsafe latest")
+        directory(state / target)
+
+
+def physical(path):
+    if path.resolve() != path or path.is_symlink():
+        raise ValueError(f"unsafe path: {path}")
+
+
+def check_capture(state, path):
+    if not path.is_relative_to(state / "captures") or ".." in path.parts:
+        raise ValueError("unsafe capture")
+    physical(path)
+    # Only the selected checkpoint is writable. Never traverse the historical store.
+    if path.exists():
+        for parent, dirs, files in path.walk(on_error=raise_error):
+            for name in dirs + files:
+                if (parent / name).is_symlink():
+                    raise ValueError(f"unsafe checkpoint: {parent / name}")
+
+
+def raise_error(error):
+    raise error
+
+
+def lock_file(path):
+    physical(path)
+    return open(path, "a", opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW))
+
+
+def environment_identity():
+    return dict(
+        python=platform.python_version(),
+        packages=sorted([d.name, d.version] for d in distributions()),
+    )
+
+
+def environment_digest(environment):
+    value = [environment["python"], environment["packages"]]
+    return hashlib.sha256(json.dumps(value).encode()).hexdigest()
+
 
 @dataclass(frozen=True)
 class Layout:
@@ -42,6 +100,7 @@ class Layout:
             return {}
         return {
             "runtime_sha": self.code.name,
+            "environment_sha256": environment_digest(environment_identity()),
             "runtime_python": str(self.code / ".venv/bin/python"),
         }
 
@@ -56,6 +115,15 @@ class Layout:
                 != hashlib.sha256((self.code / MANIFEST).read_bytes()).hexdigest()
             ):
                 raise ValueError("inactive runtime release")
+            validate_delivery(self.delivery)
+            expected = json.loads((self.code / MANIFEST).read_text())["environment"]
+            actual = environment_identity()
+            if (
+                directory(self.code / ".venv") != Path(sys.prefix)
+                or actual["python"] != "3.13.5"
+                or environment_digest(actual) != environment_digest(expected)
+            ):
+                raise ValueError("runtime environment changed")
 
 
 def layout(code=CODE):

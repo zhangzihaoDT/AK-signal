@@ -1,17 +1,63 @@
 """Read-only preflight executed by the candidate interpreter, never a scheduler."""
 
 import argparse
-from importlib.metadata import distributions
+from datetime import datetime
+import pandas as pd
 import json
-import platform
+import warnings
 import sys
 
-from src.common.watchlist_runtime import PATHS
+from src.common.watchlist_runtime import PATHS, environment_identity
 from src.market_facts.calendar import SessionCalendar
 from src.research import etf_watchlist_daily as daily
 from src.research import etf_watchlist_archive as archive
 from src.research import etf_watchlist_scheduler as scheduler
 from scripts.exploration import etf_volume_watch as report
+
+
+def check_calendar(calendar, clock):
+    today = clock.astimezone(daily.SHANGHAI).date()
+    if not calendar.start <= today <= calendar.end:
+        raise ValueError("XSHG outside coverage")
+    if (calendar.end - today).days <= 30:
+        warnings.warn(f"XSHG coverage ends {calendar.end}", stacklevel=2)
+
+
+def check_anchors():
+    records, _ = daily.base_evidence()
+    if {row["code"] for row in records} != daily.cohort_codes():
+        raise ValueError("archive cohort mismatch")
+    archive.check_events()
+    metrics = [
+        "代码",
+        "现价",
+        "2年赔率",
+        *(f"MA{n}" for n in report.WINDOWS),
+        *(f"偏离MA{n}" for n in report.WINDOWS if n > 1),
+    ]
+    for path, fields in (
+        (daily.BASE_AUDIT / "metrics.csv", metrics),
+        (report.FAF_SNAPSHOT, ["symbol", "exchange", "name_cn", "metadata_source"]),
+        (archive.V10 / "sessions.csv", ["trade_date"]),
+    ):
+        frame = pd.read_csv(path, usecols=fields, dtype=str)
+        if frame.empty or frame[fields[0]].isna().any() or frame[fields[0]].duplicated().any():
+            raise ValueError(f"invalid anchor: {path}")
+        if fields[0] == "trade_date":
+            pd.to_datetime(frame["trade_date"], format="%Y-%m-%d", errors="raise")
+    bars = pd.read_parquet(
+        daily.BASE_AUDIT / "sina_daily.parquet",
+        columns=[
+            "date",
+            "close",
+            "fund_code",
+            "price_provider",
+            "price_endpoint",
+            "series_price_basis",
+        ],
+    )
+    if bars.empty:
+        raise ValueError("empty Sina archive")
 
 
 def main():
@@ -35,8 +81,7 @@ def main():
         if not path.is_file():
             raise ValueError(f"missing code input: {path}")
     result = dict(
-        python=platform.python_version(),
-        packages=sorted((d.name, d.version) for d in distributions()),
+        **environment_identity(),
         calendar_sha256=calendar.digest,
     )
     if args.assets:
@@ -47,10 +92,13 @@ def main():
             daily.BASE_AUDIT / "sina_daily.parquet",
             archive.V01 / "events.json",
             archive.V10 / "sessions.csv",
+            daily.WATCHLIST_ARCHIVE / "archive_contract.json",
             daily.WATCHLIST_ARCHIVE / "watchlist_manifest.json",
         ):
             if not path.is_file() or not path.resolve().is_relative_to(PATHS.delivery / "data"):
                 raise ValueError(f"missing or unsafe input: {path}")
+        check_calendar(calendar, datetime.now(daily.SHANGHAI))
+        check_anchors()
         directory = daily.release_path(PATHS.state)
         if not directory or not directory.is_relative_to(PATHS.state):
             raise ValueError("missing or unsafe latest")
