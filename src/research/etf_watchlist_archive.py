@@ -41,7 +41,7 @@ V01 = ROOT / "data/audits/etf_corporate_actions/v0.1/20261130"
 V10 = ROOT / "data/sources/etf_adjusted/v1.0/20261130"
 
 
-EVENTS_SHA256 = "47681e4cfac7f7e140b6cf4988764163dae2336f7e78057bd16bf7a73a27293"
+EVENTS_SHA256 = "47681e4cfac7f7e140b6cf4988764163dae2336f7e78057bd16bf7a73a27293c"
 
 
 def check_events():
