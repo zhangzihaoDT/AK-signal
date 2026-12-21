@@ -308,7 +308,7 @@ def refresh_locked(version):
 
 def main() -> None:
     entries = refresh()
-    print(f"Updated {CATALOG.relative_to(PATHS.delivery)} ({len(entries)} dashboards)")
+    print(f"Updated {CATALOG.relative_to(CATALOG.parent.parent)} ({len(entries)} dashboards)")
     for entry in entries:
         state = "available" if entry["report"] and entry["report"].is_file() else "unavailable"
         print(f"- {entry['id']}: {state}, data through {format_date(entry['data_date'])}")
