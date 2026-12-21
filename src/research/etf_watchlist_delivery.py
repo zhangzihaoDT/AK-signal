@@ -34,6 +34,7 @@ def evidence(state, version):
     return state / "delivery" / f"{version.name}.json"
 
 
+@update_catalog.catalog_lock()
 def complete(state, version, switched=False):
     receipt = read(version / "release.json")
     target = receipt["trade_date"]
@@ -46,9 +47,9 @@ def complete(state, version, switched=False):
         record["published_late"] = datetime.fromisoformat(record["published_at"]) > deadline
         atomic_json(path, record)
     try:
-        checks = update_catalog.verify_etf(version)
+        checks = update_catalog.verify_locked(version)
     except (OSError, ValueError, KeyError):
-        checks = update_catalog.refresh(version)
+        checks = update_catalog.refresh_locked(version)
     record.update(checks, trade_date=target, version=version.name, verified_at=timestamp())
     record.setdefault("catalog_synced_at", record["verified_at"])
     enabled = read(state / "scheduler/enabled.json").get("from")

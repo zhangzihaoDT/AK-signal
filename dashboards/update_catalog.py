@@ -1,6 +1,7 @@
 """Refresh the local dashboard catalog from the Research Product Registry."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import datetime
 from html import escape
 import fcntl
@@ -13,12 +14,14 @@ from urllib.parse import quote
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
-CATALOG = Path(__file__).resolve().parent / "index.html"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.common.watchlist_runtime import PATHS, lock_file  # noqa: E402
 from src.research.product_registry import build_catalog_entries, format_date  # noqa: E402
 
+
+CATALOG = PATHS.delivery / "dashboards/index.html"
 
 FAVICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
                '<title>AK</title><rect width="64" height="64" rx="12" fill="#C0392B"/>'
@@ -252,10 +255,22 @@ def sha256(path: Path) -> str:
 
 
 def catalog_entries():
-    return build_catalog_entries(ROOT)
+    return build_catalog_entries(ROOT, delivery_root=CATALOG.parent.parent)
 
 
-def verify_etf(version, entries=None):
+@contextmanager
+def catalog_lock():
+    with lock_file(CATALOG.parent / ".catalog.lock") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def verify_etf(version):
+    with catalog_lock():
+        return verify_locked(version)
+
+
+def verify_locked(version, entries=None):
     entries = entries or catalog_entries()
     entry = next(item for item in entries if item["id"] == "etf-volume-watch")
     html = CATALOG.read_text(encoding="utf-8")
@@ -270,22 +285,25 @@ def verify_etf(version, entries=None):
 
 
 def refresh(version=None):
-    with Path(__file__).open("rb") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        entries = catalog_entries()
-        if version:
-            entry = next(item for item in entries if item["id"] == "etf-volume-watch")
-            if entry["report"] != (version / "etf_volume_watch.html").resolve():
-                raise ValueError("ETF publication changed")
-        temporary = CATALOG.with_suffix(f".{uuid4().hex}.tmp")
-        try:
-            temporary.write_text(render(entries), encoding="utf-8")
-            os.replace(temporary, CATALOG)
-        finally:
-            temporary.unlink(missing_ok=True)
-        if version:
-            return verify_etf(version, entries)
-        return entries
+    with catalog_lock():
+        return refresh_locked(version)
+
+
+def refresh_locked(version):
+    entries = catalog_entries()
+    if version:
+        entry = next(item for item in entries if item["id"] == "etf-volume-watch")
+        if entry["report"] != (version / "etf_volume_watch.html").resolve():
+            raise ValueError("ETF publication changed")
+    temporary = CATALOG.with_suffix(f".{uuid4().hex}.tmp")
+    try:
+        temporary.write_text(render(entries), encoding="utf-8")
+        os.replace(temporary, CATALOG)
+    finally:
+        temporary.unlink(missing_ok=True)
+    if version:
+        return verify_locked(version, entries)
+    return entries
 
 
 def main() -> None:

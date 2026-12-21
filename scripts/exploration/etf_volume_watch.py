@@ -13,6 +13,7 @@ import runpy
 import numpy as np
 import pandas as pd
 
+from src.common.watchlist_runtime import PATHS
 from src.common.batch_release import atomic_json, fingerprint
 from src.common.indicators import hpr as hpr_operator
 from src.etf_signal.data_source import fetch_etf_hist_sina_batch
@@ -30,11 +31,11 @@ from src.research.etf_watchlist_hpr import (
 
 ROOT = Path(__file__).resolve().parents[2]
 COHORT = ROOT / 'config/etf_volume_750k_lots_20261120.csv'
-STORE = ROOT / 'data/audits/etf_volume_watch_750k'
+STORE = PATHS.delivery / 'data/audits/etf_volume_watch_750k'
 WINDOWS = (1, 30, 50, 200, 250)
 FAF = ROOT / '.agents/skills/etf-faf-classifier'
 NAME_REFERENCE = ROOT / 'config/etf_classification_facts.json'
-FAF_SNAPSHOT = ROOT / 'data/reference/etf_faf/v1.3-candidate/20261130/metadata_snapshot.csv'
+FAF_SNAPSHOT = PATHS.delivery / 'data/reference/etf_faf/v1.3-candidate/20261130/metadata_snapshot.csv'
 FAF_EVIDENCE = FAF / 'references/reviewed-products.v1.2.csv'
 FAF_AUDIT_REVIEW = ROOT / 'config/etf_faf_volume_watch_audit_20261130.csv'
 TABS = (
@@ -198,7 +199,7 @@ def render_faf(cohort, result, stage, formats, hpr_history=None):
     inputs.to_csv(input_path, index=False, encoding='utf-8-sig')
     audit = classifier['run'](input_path, stage)
     audit['inputs_sha256'] = {
-        str(path.relative_to(ROOT)): fingerprint(path) for path in
+        str(path.relative_to(PATHS.delivery if path == FAF_SNAPSHOT else ROOT)): fingerprint(path) for path in
         (COHORT, NAME_REFERENCE, FAF_SNAPSHOT, FAF_EVIDENCE, FAF_AUDIT_REVIEW,
          classifier['RULES'], classifier['ALIASES'])
     }

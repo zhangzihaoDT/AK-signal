@@ -128,3 +128,13 @@ calendar-check: ## 只读核验三份日历、沪深一致性及 30 天到期提
 
 calendar-stage-hk: ## 在独立目录核验并生成香港下一年度候选，需 calendar 依赖组
 	@$(PYTHON) -m scripts.maintenance.calendars --stage-hk "$(CALENDAR_YEAR)" --output "$(CALENDAR_OUT)"
+
+# Deployment management is explicit and independent of the production .venv.
+.PHONY: runtime-build runtime-check runtime-status runtime-activate runtime-rollback
+runtime-build: ## 从完整提交 SHA 构建独立 runtime
+runtime-check: ## 只读预检候选版本及共享输入
+runtime-status: ## 读取当前部署回执及固定版本启动参数
+runtime-activate: ## 持锁切换代码版本（不切产品）
+runtime-rollback: ## 持锁切回上一代码版本（不切产品）
+runtime-build runtime-check runtime-status runtime-activate runtime-rollback:
+	@.venv-verify/bin/python -B -m scripts.maintenance.runtime $(@:runtime-%=%) --runtime "$(RUNTIME_ROOT)" --delivery "$(DELIVERY_ROOT)" --sha "$(RUNTIME_SHA)"

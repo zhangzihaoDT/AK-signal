@@ -603,11 +603,13 @@ def _probe_value(name: str, root: Path, artifact: Path) -> date | None:
 def evaluate_products(
     root: Path = ROOT,
     *,
+    delivery_root: Path | None = None,
     now: datetime | None = None,
     registry: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     data = registry if registry is not None else load_registry(root, check_paths=False)
     expected = expected_session(root, now)
+    delivery = delivery_root or root
     views: list[dict[str, Any]] = []
     for product in data["products"]:
         item: dict[str, Any] = {
@@ -624,7 +626,7 @@ def evaluate_products(
             "artifact_error": None,
         }
         try:
-            report = resolve_artifact(product, root)
+            report = resolve_artifact(product, delivery)
         except (ArtifactError, OSError, ValueError, KeyError, TypeError) as exc:
             item["artifact_error"] = str(exc)
             item["reason"] = "artifact_unverifiable"
@@ -634,10 +636,10 @@ def evaluate_products(
             item["reason"] = "artifact_missing"
             views.append(item)
             continue
-        item["artifact"] = str(report.relative_to(root.resolve()))
-        data_as_of = _probe_value(product["freshness"]["data_probe"], root, report)
+        item["artifact"] = str(report.relative_to(delivery.resolve()))
+        data_as_of = _probe_value(product["freshness"]["data_probe"], delivery, report)
         source_probe = product["freshness"].get("source_probe")
-        source_as_of = _probe_value(source_probe, root, report) if source_probe else None
+        source_as_of = _probe_value(source_probe, delivery, report) if source_probe else None
         status, reason = classify_freshness(
             product["freshness"]["mode"], data_as_of, source_as_of, expected
         )
@@ -669,12 +671,14 @@ def _date_sort_key(value: str | None) -> int:
 def build_catalog_entries(
     root: Path = ROOT,
     *,
+    delivery_root: Path | None = None,
     now: datetime | None = None,
     registry: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Project Registry definitions + evidence into the existing catalog shape."""
     data = registry if registry is not None else load_registry(root, check_paths=False)
-    views = {view["id"]: view for view in evaluate_products(root, now=now, registry=data)}
+    evaluated = evaluate_products(root, now=now, registry=data, delivery_root=delivery_root)
+    views = {view["id"]: view for view in evaluated}
     entries: list[dict[str, Any]] = []
     for product in data["products"]:
         pid = product["id"]
@@ -682,7 +686,7 @@ def build_catalog_entries(
         display = product["display"]
         report = None
         if view["artifact"]:
-            candidate = (root / view["artifact"]).resolve()
+            candidate = ((delivery_root or root) / view["artifact"]).resolve()
             report = candidate if candidate.is_file() else None
         badge = display.get("badge")
         if report is None and view.get("artifact_error"):

@@ -34,6 +34,7 @@ from src.research.etf_watchlist_archive import (
     load_watchlist,
     verify_action_evidence,
 )
+from src.common.watchlist_runtime import PATHS, check_capture, physical, lock_file
 from src.common.batch_release import atomic_json, fingerprint, now
 from src.common.indicators.hpr import ENGINE_VERSION as HPR_ENGINE_VERSION
 from src.market_facts.calendar import SessionCalendar
@@ -52,11 +53,11 @@ from src.research.etf_watchlist_hpr import (
 
 ROOT = store.ROOT
 BASE_DATE = date(2026, 11, 27)
-BASE_MANIFEST = ROOT / "data/sources/etf_adjusted/v1.1/watchlist/20261127-750k/p33a-watchlist-750k/manifest.json"
+BASE_MANIFEST = PATHS.delivery / "data/sources/etf_adjusted/v1.1/watchlist/20261127-750k/p33a-watchlist-750k/manifest.json"
 BASE_SHA256 = "e91482afc930115d968095209696cef743c74a7b6d91f6d4d74557dd93903e5d"
-BASE_AUDIT = ROOT / "data/audits/etf_volume_watch_750k/20261127"
+BASE_AUDIT = PATHS.delivery / "data/audits/etf_volume_watch_750k/20261127"
 COHORT = ROOT / "config/etf_volume_750k_lots_20261120.csv"
-STATE = ROOT / "data/sources/etf_adjusted/v1.1/watchlist_daily_750k"
+STATE = PATHS.state
 CALENDAR = ROOT / "config/market_calendars/XSHG.json"
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 CORRECTION = re.compile(r"(?:更正|取消|撤销|终止).*(?:分红|收益分配|折算|拆分|合并)|"
@@ -113,7 +114,7 @@ class RequestBudget:
 @contextmanager
 def lock_state(state):
     state.mkdir(parents=True, exist_ok=True)
-    with (state / "run.lock").open("a") as lock:
+    with lock_file(state / "run.lock") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
 
@@ -284,6 +285,8 @@ def release_path(state):
 
 
 def validate_release(path):
+    if PATHS.runtime:
+        physical(path)
     receipt = store.read_json(path / "release.json")
     files = digest_entries(path)
     del files["release.json"]
@@ -895,23 +898,18 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
         context = archived
         overlap = [str(day) for day in calendar.days if context["prices_from"] <= str(day) <= str(previous)]
         capture_root = out if (out / "sina").is_dir() else out.parent
+    if PATHS.runtime:
+        check_capture(state, out)
     checkpoint_request(out, context)
     saved_calendar = out / "session_calendar.json"
     if not saved_calendar.exists():
         atomic_json(saved_calendar, store.read_json(CALENDAR))
     if SessionCalendar.load(saved_calendar).digest != calendar.digest:
         raise ValueError("capture calendar snapshot mismatch")
-    records = load_watchlist(WATCHLIST_ARCHIVE)["records"]
-    base = store.read_json(checked_archive(BASE_MANIFEST.parent, BASE_MANIFEST.name, BASE_SHA256))
-    audit = base["evidence_audit"]
-    base_audit = store.read_json(checked_archive(BASE_MANIFEST.parent, audit["file"], audit["sha256"]))
-    base_indexes = {}
-    for row in records:
-        symbol = row["provider_symbol"]
-        index = checked_archive(WATCHLIST_ARCHIVE, f"actions/indexes/{symbol}.json",
-                                base_audit["indexes"][symbol])
-        base_indexes[symbol] = store.read_json(index)
+    records, base_indexes = base_evidence()
     spot = state / getattr(args, "spot_capture", None) if getattr(args, "spot_capture", None) else capture_root / "sina"
+    if PATHS.runtime:
+        check_capture(state, spot)
     spot = spot.resolve()
     if not spot.is_relative_to((state / "captures").resolve()):
         raise ValueError("spot capture must be inside the state captures directory")
@@ -1035,6 +1033,20 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
             shutil.rmtree(stage)
 
 
+def base_evidence():
+    records = load_watchlist(WATCHLIST_ARCHIVE)["records"]
+    base = store.read_json(checked_archive(BASE_MANIFEST.parent, BASE_MANIFEST.name, BASE_SHA256))
+    audit = base["evidence_audit"]
+    base_audit = store.read_json(checked_archive(BASE_MANIFEST.parent, audit["file"], audit["sha256"]))
+    base_indexes = {}
+    for row in records:
+        symbol = row["provider_symbol"]
+        index = checked_archive(WATCHLIST_ARCHIVE, f"actions/indexes/{symbol}.json",
+                                base_audit["indexes"][symbol])
+        base_indexes[symbol] = store.read_json(index)
+    return records, base_indexes
+
+
 def execute(args, clock, state=STATE):
     calendar = SessionCalendar.load(CALENDAR)
     if args.status:
@@ -1048,9 +1060,12 @@ def execute(args, clock, state=STATE):
         return {"status": status, "dry_run": True, "target": str(target),
                 "pending_sessions": [str(day) for day in pending]}
     with lock_state(state):
+        PATHS.check_active()
         started = monotonic()
         transport = RequestBudget(requests.Session(), args.max_requests, args.offline or args.replay)
         target = args.date or clock.astimezone(SHANGHAI).date()
+        if PATHS.runtime:
+            physical(state / "runs" / str(target))
         result = {}
         transport.started = started
         transport.progress_path = state / "progress.json"
@@ -1187,7 +1202,7 @@ def execute(args, clock, state=STATE):
             transport.session.close()
             transport.progress("finished", finished_at=delivery.timestamp(), outcome=result.get("status"), error=result.get("error"))
             result["attempt"] = transport.attempt
-            result.update({"target": str(target), "network_requests_budgeted": transport.used,
+            result.update({**PATHS.identity, "target": str(target), "network_requests_budgeted": transport.used,
                            "elapsed_seconds": round(monotonic() - started, 3)})
             try:
                 result.update(report_status(state, calendar, clock))
@@ -1199,6 +1214,8 @@ def execute(args, clock, state=STATE):
                 if not issue.exists():
                     atomic_json(issue, {"id": key, "status": "OPEN", "first_seen": result})
             atomic_json(state / "last_run.json", result)
+            if PATHS.runtime:
+                physical(state / "runs" / str(target))
             atomic_json(state / "runs" / str(target) / (transport.attempt["id"] + ".json"), result)
 
 
