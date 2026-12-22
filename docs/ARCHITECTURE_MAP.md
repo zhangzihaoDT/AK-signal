@@ -1,6 +1,6 @@
 # AKsignal Canonical Architecture Map
 
-更新：2026-12-18 · **Market Facts 统一日报已退役，研究产品为中心。**
+更新：2026-12-22 · **Market Facts 统一日报已退役，研究产品为中心。**
 
 ## 定位与边界
 
@@ -27,7 +27,8 @@ GridTrading 独立承担策略开发、回测、交易信号、账本与自动�
 | 股指期货 | 中金所官方日行情 | `config/derivatives.yaml`、`data/sources/cffex/`；具体到期合约，不拼连续合约 |
 | 行业 | 通达信官方 `.day`，128 个 TDX Research Industry | `data/sources/tdx/` 历史基座与 processed；SW2021 仅历史，不作为回退 |
 | 参考/分类 | ETF 分类事实、FAF、研究篮子、观察池 cohort、交易日历 | `config/` 与 `data/reference/`；均显式版本化或带摘要 |
-| 历史/归档 | `data/legacy/`、`data/audits/`、日报归档 | 只读证据，不作为当前正式输入 |
+| 研究产物及证据 | `data/audits/`、`.run_day/runs/` | 活跃报告、生产基准及历史证据并存，按[引用与用途](../data/README.md)保留 |
+| 历史/归档 | `data/legacy/`、已退役日报批次 | 只读保留，禁止用作新交易日结果 |
 
 `/data` 大文件多数不入 Git；通过 Manifest、SHA-256、批次回执和本地状态保留可追溯性。来源契约真源仍为 [`config/observation_sources.yaml`](../config/observation_sources.yaml)。
 
@@ -41,7 +42,8 @@ GridTrading 独立承担策略开发、回测、交易信号、账本与自动�
 ## 运行模型
 
 - 数据资产按需刷新，各资产有自己的来源、Manifest 与版本指针；研究产品按需生成。**没有统一日报驱动**，产品不默认触发采集或修改数据资产。
-- 目前唯一保留的定时研究/发布链为 `make watchlist-daily` → `src/research/etf_watchlist_daily.py`；其现有 20:30 调度、重试、ETF 复权 `latest` 与发布产物保持不变。
+- 唯一定时链由 launchd 启动固定版本的 `etf_watchlist_scheduler`，20:30 起按交易日和重试规则调用同版本 `etf_watchlist_daily`。svc 管理服务状态。实际路径与权限见[运行手册](WATCHLIST_RUNTIME.md)。
+- 观察池数据版本与产品目前由 daily 共同编排，`point_latest` 仍在研究层。资产归属及过渡实现见[发布契约](ETF_ADJUSTED_PUBLISHING_CONTRACT.md)。
 - 其余产品：`ashare-cycle`、Basket Compare、ETF 风险计算器、新能源汽车观察、AZ、Holdings、IC500、A-Shape 均通过各自入口按需生成。
 - 不再使用 `outputs` 作为九产品总入口。`outputs` 只作为最后日报批次的只读历史证据；Basket Compare 等其他产品仍有自己的指针/版本路径。
 - 原日报的 `.run_day/runs/**` 不得整体归档：其中包含 Basket Compare 等研究资产；日报归档清单已显式排除这些目录。

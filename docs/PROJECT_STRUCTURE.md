@@ -22,7 +22,7 @@
 | `scripts/exploration/` | 手动调查与探测，生产不导入 |
 | `scripts/validation/` | 可复现离线批量验收与历史回放 CLI；不得再承载可复用生产核心，`src/` 禁止反向依赖 `scripts.validation/` |
 | `scripts/audits/` | 价格依据等专项审计，默认只读 |
-| `dashboards/` | 本地研究看板目录页及目录刷新工具；报告本体仍保存在`data/audits/`，不在此复制或托管 |
+| `dashboards/` | 本地研究看板目录页及目录刷新工具；报告按 Registry 解析到 audits、观察池不可变版本或 Basket 固定批次 |
 | `tests/` | 对应生产/研究/通信边界的回归与失败路径 |
 
 `src/research/baskets/` 只保留正式 Basket Compare V2：`comparison.py` 计算、`nav.py` 提供净值、`report.py` 渲染；旧 `src/research/baskets/legacy/` 及 legacy CLI 已删除。
@@ -32,6 +32,10 @@
 `longbridge_pilot.py`中的生产适配能力已提取为`longbridge_source.py`，旧试运行命令与无调用审计脚本删除；不能为历史名称再复制一套生产实现。
 
 ## 路径与迁移纪律
+
+## 代码与交付目录
+
+开发工作树用于编辑和隔离验证。生产从运行根的 `releases/<sha>/` 加载代码、配置和解释器，交付根保留 `data/`、`dashboards/`、专题动态来源清单和 `.run_day/runs/`。交付根即使也是 Git 工作树，其 HEAD 也不能证明生产版本。见[运行手册](WATCHLIST_RUNTIME.md)。
 
 正式数据路径统一由`src/common/paths.py`及各来源模块定义；新增跨项目消费不得依赖未版本化的可变目录，来源与价格口径由`config/observation_sources.yaml`等数据契约约束。数据路径整理不得改变正式指标口径或历史快照摘要。
 

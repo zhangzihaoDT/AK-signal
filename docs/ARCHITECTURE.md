@@ -9,14 +9,22 @@ GridTrading 独立负责策略开发、参数优化、策略回测、交易信�
 ## 数据与研究产品主链
 
 ```text
-Longbridge / ETF EM-Sina / CSIndex / CFFEX / TDX
+Longbridge / EM / Sina / Tencent / SSE / CNINFO / CSIndex / CFFEX / TDX
                          ↓
        raw 历史基座、身份、来源与质量证据
                          ↓
           Market Facts 标准化与质量 Gate
                          ↓
-       九个研究产品 / 专题研究 / 文件供给
+       ├── 文件供给（按契约读取）
+       └── 研究产品（按需调用公共金融算子）→ 报告与目录
 ```
+
+| 能力 | 权威入口 | 职责 |
+|---|---|---|
+| Data Assets | [资产与来源](ARCHITECTURE_MAP.md)、[存储说明](../data/README.md) | 维护身份、价格口径、质量、版本及证据。观察池用腾讯原始行情与公告证据自主前复权，新浪收盘用于校验 |
+| Financial Operators | [算子登记](../src/common/indicators/registry.yaml) | HPR 和 ETF Risk Profile 消费明确输入，不负责取数或发布 |
+| Research Products | [产品登记](../config/research_products.yaml) | 定义产物、依赖、生成方式和新鲜度策略。首页是登记与实际证据的投影 |
+| Jobs | [运行手册](WATCHLIST_RUNTIME.md) | 编排任务与交付，记录运行身份和回执。上线代码版本与产品版本各自管理 |
 
 Market Facts 统一日报已于 2026-12-18 退役，不再有 `make run-day` 日常入口。九个研究产品由 [dashboards/index.html](../dashboards/index.html) 给出入口；保留的 75 万手 ETF 观察池仍有独立日程。当前行业正式来源为 TDX Research Industry；SW 历史行情和来源证据保留，但 SW RPS 更新、确认及报告链已退役。详见 [日报退役记录](MARKET_FACTS_DAILY_RETIREMENT.md)。
 

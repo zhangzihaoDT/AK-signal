@@ -1,7 +1,53 @@
-# ETF 观察池运行隔离（P5.2B）
+# ETF 观察池运行与回退
 
-当前阶段交付部署工具和临时环境演练。线上仍由原 LaunchAgent 使用开发树，未切换服务。
-以下命令只针对测试人员已准备的隔离目录和合成资产。完整影子重放与正式切换分别属于 P5.2C、P5.2D。
+生产观察池已完成独立部署和首次定时交付验收。
+
+## 正式运行与只读检查
+
+2026-12-21 首次切换至 `78d9fb9`。以下路径为该主机布局。后续版本以实际部署清单、已加载命令和定时回执为准。
+
+| 对象 | 位置或入口 | 职责 |
+|---|---|---|
+| 运行根 | `~/.local/share/aksignal/watchlist` | `current.json` 记录激活版本，`releases/<sha>/deployment.json` 固定源码、解释器环境及交付根 |
+| 交付根 | `~/Documents/github/AKsignal` | 保留资产、首页和历史证据。工作树 `.venv` 用于本地命令及首版应急回退 |
+| 观察池 | svc 的 `aksignal-etf`，单一 LaunchAgent 标签见下文 | 每 30 秒轮询。上海时间 20:30 起按交易日尝试，21:45 交付截止，22:30 告警。Scheduler 直接调用同版本 daily，负责采集、验收、发布与首页同步 |
+| 其余八个产品 | [产品登记](../config/research_products.yaml) | 按需、人工输入或固定快照。按各自入口更新，不接管观察池指针 |
+| 原统一日报 | `aksignal-daily` | 已禁用，保留历史记录，不恢复 |
+
+在部署主机执行以下只读检查，不启动任务。
+
+```bash
+svc status
+launchctl print "gui/$(id -u)/com.aksignal.etf-watchlist-daily"
+runtime="$HOME/.local/share/aksignal/watchlist"
+state="$HOME/Documents/github/AKsignal/data/sources/etf_adjusted/v1.1/watchlist_daily_750k"
+cat "$runtime/current.json"
+readlink "$state/latest"
+cat "$state/scheduler/current.json"
+```
+
+1. 核对已加载 program、`AKSIGNAL_RELEASE`、工作目录及退出码。轮询间隙进程可处于空闲状态。svc 只管理服务生命周期。
+2. 对照 `scheduler/agent.log`、`scheduler/current.json`、`runs/<日期>/<attempt.id>.json` 的交易日、定时标志、运行 SHA、Python 和环境摘要。区分最近一次任务和当前激活记录。
+3. 按回执版本核对 `delivery/<版本>.json`、`versions/<版本>/release.json`、文件摘要与当前指针。验收时比对固定观察池的 317 个唯一代码、日期、质量和价格锚点，以及首页、ETF 报告摘要及九个 Registry 链接。首次交付于 21:44:46 完成，次日 08:47 复验通过。
+
+## 发布权限与回退
+
+- 工作树的 `make watchlist-daily` 和 Registry 生成命令只用于隔离环境。非托管布局可能直接写入所在工作树，运行锁仅防并发。禁止用交付树命令发布、切换正式版本或回滚。首页刷新也会写入文件。
+- 获授权的版本变更应在无在途交付时进行。先保存原配置并验证候选和回退条件。按新版本 `scheduler_spec` 生成并加载同标签 plist，核对实际命令与部署身份。仅更改部署指针不会更新已加载的固定命令。出现锁忙、配置漂移或预检失败时停止切换。
+- 托管代码回滚要求存在已验证的 previous 版本，还须同步加载对应的启动配置。产品回滚单独改变交付版本，须独立授权。调度入口切换不应改变产品 latest。
+
+### 首版调度入口应急回退
+
+首版没有 previous。以下是 P5.2D 原机空闲窗口演练的操作，仅适用于原始配置。先核对运行根 `launch/` 下的 switch.py、original.plist、managed.plist、实际加载配置和旧工作树依赖。旧树 `b750492` 缺少后续事件摘要修复，空闲演练未验证它能交付新交易日。无法确认兼容时停止，勿将其作为正常发布入口。
+
+仅在明确授权、确认无在途任务且处于交付窗口外时，才可从 `~/Documents/ChatGPT/Aksignal` 执行下列回退。该目录及脚本是本机运维材料，未随仓库分发。
+
+```bash
+manager/.venv-verify/bin/python -I -B "$HOME/.local/share/aksignal/watchlist/launch/switch.py" original p52d/restore
+```
+
+恢复同一托管入口须重新确认授权和配置匹配，使用模式 `managed` 及新的证据前缀。两个方向均须复查 launchctl、运行回执和产品指针，保留切换前后的证据。不要用此脚本部署其他 SHA。
+
 
 ## 路径和所有权
 
@@ -13,6 +59,8 @@
 动态 sources.json 和报告统一读取交付根，定义、算子和日历取自版本目录。写入前检查状态目录及本次检查点路径，拒绝符号链接重定向。latest 只接受指向 versions 直接子目录的相对链接。Dashboard 校验、必要的刷新和交付回执共用 .catalog.lock。
 
 ## 临时环境操作
+
+以下命令仅用于已准备合成资产和锁文件的隔离环境。先核对两个根目录均为临时物理目录，不得继承生产路径。
 
 ```sh
 # RUNTIME_ROOT 和 DELIVERY_ROOT 指向临时目录，RUNTIME_SHA 为评审过的完整提交。
@@ -29,5 +77,5 @@ make runtime-status
 1. build 用 git archive 读取明确提交，拒绝覆盖已有版本。构建时记录 deployment.json，含源码及配置文件摘要、uv.lock 摘要、解释器版本、依赖版本、交易日历摘要、构建时间和物理路径。构建失败清理本次新建目录，不改变当前部署。仅部署受信任的 Git 提交。
 2. check 用候选自身解释器校验摘要、依赖、必要归档路径、最新产品文件清单、行情 Manifest 和观察池覆盖。缺失、版本不兼容或预检期间产品切换时停止。按上海日期核对 XSHG 覆盖，到期前 30 天内告警。核验基准 Manifest、证据审计、观察池与事件摘要、逐标的索引以及必要 CSV 和 Parquet 字段，不认证全部历史证据、Swift/PDFKit 执行能力、外部来源或完整重放一致性。
 3. activate 和 rollback 依次持有 deploy.lock、scheduler/run.lock、run.lock，任何一把锁忙即失败。持锁重新预检，先归档前一份部署回执到 history，再原子替换唯一指针 current.json。切换失败以 current.json 为准。rollback 重新验证上一版本及其 Manifest 摘要，不修改产品 latest、rollback.json 或数据。首次激活没有上一版，原 LaunchAgent 的切回另行处理。
-4. status 查询部署记录及启动参数，不代表服务已加载。后续独立启动器应使用 `scheduler_spec(runtime)` 一次性取得物理命令、cwd 和环境。受管 Python 使用 -I -B，工作目录仅用于解释历史证据相对路径，导入路径固定为版本目录。子任务直接运行同版本 daily 模块。调度器和发布者分别取得运行锁后复核当前 SHA 与 Manifest，拒绝过期进程。持锁核对 Python 版本及已安装包名和版本摘要。运行回执附带 runtime_sha、runtime_python 和 environment_sha256。托管子任务成功须退出码为零且身份一致。没有注册第二个调度器。
+4. status 查询部署记录及启动参数，不代表服务已加载。生成固定版本启动配置时使用 `scheduler_spec(runtime)` 一次性取得物理命令、cwd 和环境。受管 Python 使用 -I -B，工作目录仅用于解释历史证据相对路径，导入路径固定为版本目录。子任务直接运行同版本 daily 模块。调度器和发布者分别取得运行锁后复核当前 SHA 与 Manifest，拒绝过期进程。持锁核对 Python 版本及已安装包名和版本摘要。运行回执附带 runtime_sha、runtime_python 和 environment_sha256。托管子任务成功须退出码为零且身份一致。没有注册第二个调度器。
 5. 不将生产凭证写入部署清单或提交。管理工具不自动清除旧版本，回退窗口内保留前版及独立环境。若生产根仍位于原仓库下，禁止清理、移动或覆盖其正式资产。

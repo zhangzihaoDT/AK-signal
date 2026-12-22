@@ -2,6 +2,12 @@
 
 业务来源取舍由 `config/decisions/`与`config/observation_sources.yaml`定义；工程模块见 `docs/PROJECT_STRUCTURE.md`。这里说明数据在哪、是什么、由谁读写。
 
+## 资产保留与引用核查
+
+- [产品登记](../config/research_products.yaml)有七个报告入口位于 `audits/`。观察池还读取其中的冻结样本、基准指标及公司行为证据。历史日期不能作为删除依据。
+- 观察池的 `sources/etf_adjusted/v1.1/watchlist_daily_750k/latest` 指向已验收版本。保留父版本、来源捕获、回执、复核记录与回放依赖。Basket 的 `hub/basket_comparison.json` 引用交付根 `.run_day/runs/` 下的研究批次。
+- 清理前逐项核对 Registry、实际读取代码、Manifest、指针及回退依赖。引用未查清时保留原位，禁止按目录整体归档 `audits/` 或 `.run_day/runs/`。
+
 > 2026-12-18：统一 Market Facts 日报已退役。`outputs/observation` 等日报专用产物是只读历史证据，不再是当前写入目标；九个研究产品的数据入口见 `dashboards/index.html`。归档范围见 [日报退役记录](../docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 ```text
@@ -30,7 +36,7 @@ data/
 │       └── state/                   增量补数检查点
 ├── hub/                             Hub研究报告引用及摘要，不是行情
 ├── reference/                       证券参考清单
-├── audits/                          保留的历史来源审计证据
+├── audits/                          活跃研究报告、生产基准与历史审计证据
 └── legacy/                          旧股票/申万/研究数据，不是正式备用
     ├── raw/
     ├── processed/
@@ -51,7 +57,7 @@ raw不可被计算或展示静默修改；processed保留输入版本/日期/来
 
 ## 宽基指数研究行情
 
-`audits/index_history/<asset_version>/manifest.json` 登记研究窗口内各指数的价格文件、供应商、交易日历、覆盖质量和 SHA-256。文件引用相对于仓库根目录。已归档的 [2026-12-03 宽基两年行情](audits/index_history/broad-index-20261203-hpr-v1/manifest.json) 引用 5 份已有中证长历史，并登记 4 份补采行情。补采的原始响应在 `sources/{csindex,tencent}/raw/history/<指数代码>/<asset_version>/`，标准化收盘序列在对应的 `processed/history/`。CSV 的 `trade_date` 为交易日，`close` 为指数收盘点位，口径为价格指数。批次同时保存与专题卡片快照的重叠校验和 HPR 复算结果，供独立研究使用。
+`audits/index_history/<asset_version>/manifest.json` 登记研究窗口内各指数的价格文件、供应商、交易日历、覆盖质量和 SHA-256。文件引用相对于仓库根目录。已归档的 2026-12-03 宽基两年行情（交付根下的 `data/audits/index_history/broad-index-20261203-hpr-v1/manifest.json`，不随 Git 分发） 引用 5 份已有中证长历史，并登记 4 份补采行情。补采的原始响应在 `sources/{csindex,tencent}/raw/history/<指数代码>/<asset_version>/`，标准化收盘序列在对应的 `processed/history/`。CSV 的 `trade_date` 为交易日，`close` 为指数收盘点位，口径为价格指数。批次同时保存与专题卡片快照的重叠校验和 HPR 复算结果，供独立研究使用。
 
 ## ETF 分类维护数据
 

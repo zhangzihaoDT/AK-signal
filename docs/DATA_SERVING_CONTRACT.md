@@ -1,8 +1,17 @@
 # 跨项目数据供给契约（现状与设计）
 
-更新：2026-11-25。本文只记录现状、缺口和文件级契约方案，不新增 API、不修改 GridTrading、不部署基础设施。
+## 2026-12-22 供给边界
 
-## 1. 当前消费者
+新增跨项目消费应固定数据版本、来源、价格口径、交易日、质量状态、Manifest 和文件摘要。AKsignal 负责数据事实，GridTrading 负责策略和执行。当前尚未完成统一跨仓 reader 或全部存量消费者迁移。
+
+- GridTrading 历史重放脚本 `scripts/run_official_five_enhanced_csi500.py` 直接读取一次性索引及内部 Parquet。当前是否定期执行为 UNVERIFIED。
+- Holdings Dashboard 的日期快照脚本直接读取 GridTrading 私有持仓作为人工输入。该存量例外不授权新增内部目录依赖或复制私有数据。
+- 统一日报及 Daily Hub 已退役。外部 Hub 仓库仍有旧调度控件，实际部署调用为 UNVERIFIED。AKsignal 保留 `src/hub/baskets.py` 的 Basket 摘要与固定引用，不恢复日报接口。
+- 正式观察池已有[版本化资产与发布契约](ETF_ADJUSTED_PUBLISHING_CONTRACT.md)。这项内部能力不代表 GridTrading 已完成接入。
+
+以下第 1–6 节保留 2026-11-25 调查与设计背景。涉及日报、旧缓存和消费者的描述仅反映当时状态，不能作为现行操作指令。
+
+## 1. 历史消费者清单
 
 | 消费者 | 读取内容 | 读取方式 | 风险 |
 |---|---|---|---|
