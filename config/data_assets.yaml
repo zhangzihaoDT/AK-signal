@@ -1,0 +1,266 @@
+schema_version: 1
+assets:
+
+- id: sse-a-calendar
+  name: A股完整日
+  status: active
+  owner: src/common/trading_calendar.py
+  source_contract: docs/CALENDAR_GOVERNANCE.md
+  storage: config/a_share_calendar.json
+  reader: TradingCalendar
+  producer: 复核年度公告后提交 Git
+  publication: 版本内有界配置
+  retention: 保留历年交易日和来源摘要
+
+- id: xshg-calendar
+  name: 沪深时段
+  status: active
+  owner: src/market_facts/calendar.py
+  source_contract: docs/CALENDAR_GOVERNANCE.md
+  storage: config/market_calendars/XSHG.json
+  reader: SessionCalendar
+  producer: 复核年度公告后提交 Git
+  publication: 版本内有界配置
+  retention: 保留历年交易日和来源摘要
+
+- id: xhkg-calendar
+  name: 香港时段
+  status: active
+  owner: src/market_facts/calendar.py
+  source_contract: docs/CALENDAR_GOVERNANCE.md
+  storage: config/market_calendars/XHKG.json
+  reader: SessionCalendar
+  producer: 复核年度公告后提交 Git
+  publication: 版本内有界配置
+  retention: 保留历年交易日和来源摘要
+
+- id: etf-watchlist-adjusted-750k
+  name: 观察池前复权行情
+  status: active
+  owner: src/market_facts/etf_adjusted
+  source_contract: docs/ETF_ADJUSTED_PUBLISHING_CONTRACT.md
+  storage: data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest
+  reader: latest/asset/manifest.json 与 read_watchlist_adjusted_batch
+  producer: 托管 etf_watchlist_daily，腾讯日线、官方公告及新浪收盘
+  publication: 验收后原子切换 latest
+  retention: 保留父版本、回执、捕获及回退依赖
+
+- id: etf-full-history-candidates
+  name: ETF 全历史候选
+  status: active
+  owner: src/market_facts/etf_adjusted/lifecycle
+  source_contract: docs/ETF_ADJUSTED_ASSET_LIFECYCLE.md
+  storage: data/sources/etf_adjusted/v1.1/full_history_candidates
+  reader: check_coverage
+  producer: 显式 ensure_coverage
+  publication: 隔离候选，不自动发布
+  retention: 保留被引用批次、输入及审计证据
+
+- id: etf-watchlist-baseline-archive
+  name: 观察池冻结基准
+  status: retained
+  owner: src/research/etf_watchlist_archive.py
+  source_contract: docs/ETF_ADJUSTED_ASSET_LIFECYCLE.md
+  storage: data/audits/etf_watchlist_price_store/v1.0/20261127-750k
+  reader: load_watchlist
+  producer: 历史冻结批次
+  publication: 固定摘要
+  retention: 生产校验依赖，禁止覆盖
+
+- id: etf-faf-classification
+  name: FAF 元数据
+  status: active
+  owner: .agents/skills/etf-faf-classifier
+  source_contract: scripts/exploration/etf_volume_watch.py
+  storage: data/reference/etf_faf/v1.3-candidate/20261130/metadata_snapshot.csv
+  reader: render_faf
+  producer: FAF 分类维护与人工复核
+  publication: 固定版本 CSV
+  retention: 保留被引用批次、输入及审计证据
+
+- id: etf-faf-review
+  name: FAF 人工复核
+  status: active
+  owner: .agents/skills/etf-faf-classifier
+  source_contract: scripts/exploration/etf_volume_watch.py
+  storage: .agents/skills/etf-faf-classifier/references/reviewed-products.v1.2.csv
+  reader: render_faf
+  producer: FAF 分类维护与人工复核
+  publication: 固定版本 CSV
+  retention: 保留被引用批次、输入及审计证据
+
+- id: az-position-snapshot
+  name: AZ 仓位快照
+  status: active
+  owner: scripts/exploration/az_position_watch.py
+  source_contract: config/research_products.yaml
+  storage: data/audits/az_position_watch/*/snapshot.json
+  reader: 按日期读取本地快照
+  producer: 人工准备或日期批次脚本
+  publication: 私有本地输入
+  retention: 保留引用，不复制私有内容
+
+- id: az-position-daily-bars
+  name: AZ 日线输入
+  status: active
+  owner: scripts/exploration/az_position_watch.py
+  source_contract: config/research_products.yaml
+  storage: data/audits/az_position_watch/*/daily_bars.json
+  reader: 按日期读取本地快照
+  producer: 人工准备或日期批次脚本
+  publication: 私有本地输入
+  retention: 保留引用，不复制私有内容
+
+- id: holdings-snapshot
+  name: 持仓快照
+  status: active
+  owner: docs/RESEARCH_PRODUCTS.md
+  source_contract: config/research_products.yaml
+  storage: data/audits/holdings_dashboard/*/snapshot.json
+  reader: 按日期读取本地快照
+  producer: 人工准备或日期批次脚本
+  publication: 私有本地输入
+  retention: 保留引用，不复制私有内容
+
+- id: holdings-inputs
+  name: 持仓构建输入
+  status: active
+  owner: docs/RESEARCH_PRODUCTS.md
+  source_contract: config/research_products.yaml
+  storage: data/audits/holdings_dashboard/*/inputs
+  reader: 按日期读取本地快照
+  producer: 人工准备或日期批次脚本
+  publication: 私有本地输入
+  retention: 保留引用，不复制私有内容
+
+- id: csindex-root
+  name: 中证数据域
+  status: active
+  owner: src/market_facts/csindex_source.py
+  source_contract: docs/CORE_INDEX_OBSERVATION.md
+  storage: data/sources/csindex
+  reader: 按指数和日期读取快照或历史分区
+  producer: 中证采集与历史回填
+  publication: 按来源分区
+  retention: 保留被引用批次、输入及审计证据
+
+- id: csindex-history
+  name: 中证加工历史
+  status: active
+  owner: scripts/exploration/a_share_index_technical_analysis/updater.py
+  source_contract: docs/CORE_INDEX_OBSERVATION.md
+  storage: data/sources/csindex/processed/history
+  reader: 按指数和日期读取快照或历史分区
+  producer: scripts/audits/backfill_csi500.py 回填及 updater.extend 增量维护
+  publication: 按来源分区
+  retention: 保留被引用批次、输入及审计证据
+
+- id: csindex-history-audits
+  name: 中证历史审计
+  status: active
+  owner: scripts/exploration/a_share_index_technical_analysis/updater.py
+  source_contract: docs/CORE_INDEX_OBSERVATION.md
+  storage: data/sources/csindex/audits/history
+  reader: 按指数和日期读取快照或历史分区
+  producer: scripts/audits/backfill_csi500.py 回填及 updater.extend 增量维护
+  publication: 按来源分区
+  retention: 保留被引用批次、输入及审计证据
+
+- id: csindex-sources-manifest
+  name: 宽基来源清单
+  status: active
+  owner: scripts/exploration/a_share_index_technical_analysis/updater.py
+  source_contract: scripts/exploration/a_share_index_technical_analysis/README.md
+  storage: scripts/exploration/a_share_index_technical_analysis/sources.json
+  reader: 专题构建读取交付根
+  producer: ashare-cycle-refresh
+  publication: 专题刷新产物
+  retention: 保留被引用批次、输入及审计证据
+
+- id: etf-sina-audit-history
+  name: 宽基 ETF 来源审计
+  status: active
+  owner: scripts/exploration/a_share_index_technical_analysis/updater.py
+  source_contract: scripts/exploration/a_share_index_technical_analysis/README.md
+  storage: data/sources/etf_em_sina/audits/a_share_index_technical_analysis
+  reader: 专题构建读取交付根
+  producer: ashare-cycle-refresh
+  publication: 专题刷新产物
+  retention: 保留被引用批次、输入及审计证据
+
+- id: index-history-hpr-reference
+  name: 指数 HPR 参照
+  status: retained
+  owner: data/README.md
+  source_contract: docs/CORE_INDEX_OBSERVATION.md
+  storage: data/audits/index_history
+  reader: 版本内 manifest.json
+  producer: 历史回填
+  publication: 固定版本
+  retention: 保留原始响应及摘要
+
+- id: etf-em-sina-raw
+  name: ETF 普通行情
+  status: active
+  owner: src/etf_signal/data_source.py
+  source_contract: config/observation_sources.yaml
+  storage: data/sources/etf_em_sina/raw
+  reader: 按基金读取 Parquet
+  producer: 东方财富或新浪适配器
+  publication: 来源缓存，保留逐序列口径
+  retention: 保留被引用批次、输入及审计证据
+
+- id: cffex-daily-raw
+  name: 中金所日行情
+  status: active
+  owner: src/market_facts/derivatives.py
+  source_contract: config/derivatives.yaml
+  storage: data/sources/cffex/raw/daily/partitions
+  reader: 按日期和具体合约读取
+  producer: 中金所官方日文件采集
+  publication: 日期分区
+  retention: 保留被引用批次、输入及审计证据
+
+- id: longbridge-daily
+  name: 个股历史快照
+  status: active
+  owner: src/market_facts/longbridge_source.py
+  source_contract: config/observation_sources.yaml
+  storage: data/sources/longbridge/raw/daily
+  reader: 按快照和 Manifest 读取
+  producer: Longbridge 分资产采集
+  publication: 保留各自价格口径与批次
+  retention: 保留被引用批次、输入及审计证据
+
+- id: longbridge-core-index-runs
+  name: 核心指数快照
+  status: active
+  owner: src/market_facts/longbridge_source.py
+  source_contract: config/core_indices.yaml
+  storage: data/sources/longbridge/raw/core_indices/runs
+  reader: 按快照和 Manifest 读取
+  producer: Longbridge 分资产采集
+  publication: 保留各自价格口径与批次
+  retention: 保留被引用批次、输入及审计证据
+
+- id: longbridge-basket-snapshots
+  name: 研究篮子快照
+  status: active
+  owner: src/market_facts/longbridge_source.py
+  source_contract: config/observation_sources.yaml
+  storage: data/sources/longbridge/raw/baskets
+  reader: 按快照和 Manifest 读取
+  producer: Longbridge 分资产采集
+  publication: 保留各自价格口径与批次
+  retention: 保留被引用批次、输入及审计证据
+
+- id: tdx-day
+  name: 通达信行业历史
+  status: active
+  owner: src/market_facts/tdx_industry.py
+  source_contract: docs/TDX_INDUSTRY_INTEGRATION.md
+  storage: data/sources/tdx/raw/day
+  reader: parse_day
+  producer: 官方 ZIP 增量获取
+  publication: 仅追加并核对重叠历史
+  retention: 保留被引用批次、输入及审计证据

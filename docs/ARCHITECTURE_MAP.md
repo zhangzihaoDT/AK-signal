@@ -18,6 +18,8 @@ GridTrading 独立承担策略开发、回测、交易信号、账本与自动�
 
 ## 数据资产与来源
 
+先用 `make assets-list` 查询资产职责及直接消费者。用 `make assets-check` 离线检查定义，交付路径核对见[数据资产发现](DATA_ASSETS.md)。
+
 | 数据族 | 来源 / 归属 | 当前边界 |
 |---|---|---|
 | ETF 复权行情 | Longbridge/Tencent raw → 公司行为证据（CNINFO/SSE/PDF）→ 自主前复权 | `src/market_facts/etf_adjusted/` 唯一归属；不可变版本、Manifest、验收回执、`latest`；当前正式观察池 317 只，见 `data/sources/etf_adjusted/v1.1/watchlist_daily_750k/` |

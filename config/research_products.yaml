@@ -57,15 +57,23 @@ products:
       entrypoint: src/research/etf_watchlist_daily.py
       command: 'make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"'
       standard: true
-      limitation: null
+      limitation: 此命令仅限隔离目录验证，不得在交付树运行。正式生成与发布由托管观察池调度执行，见 docs/WATCHLIST_RUNTIME.md。
     data_dependencies:
       - id: etf-watchlist-adjusted-750k
         kind: asset
         path: data/sources/etf_adjusted/v1.1/watchlist_daily_750k/latest
         role: 317 只 ETF 的已验收前复权历史、价格锚点和 Manifest。
+      - id: etf-tencent-raw
+        kind: runtime
+        source: Tencent via src.market_facts.etf_adjusted.fetch_tencent
+        role: 自主前复权的原始日线。
+      - id: etf-official-notices
+        kind: runtime
+        source: SSE and CNINFO via src.market_facts.etf_adjusted
+        role: 公司行为及停牌复核证据。
       - id: etf-sina-close-history
         kind: runtime
-        source: Sina fund_etf_hist_sina via src.etf_signal.data_source.fetch_etf_hist_sina_batch
+        source: Sina via src.research.etf_watchlist_daily.fetch_sina
         role: 生成时的目标日未复权收盘与历史读取。
       - id: etf-volume-750k-cohort
         kind: config
@@ -222,7 +230,7 @@ products:
         kind: asset
         path: scripts/exploration/a_share_index_technical_analysis/sources.json
         role: 本专题指数、ETF overlay、核心卡片和日期/摘要指针。
-      - id: csindex-history
+      - id: csindex-root
         kind: asset
         path: data/sources/csindex
         role: 中证官方长历史原始响应、processed 与审计证据。
@@ -430,11 +438,11 @@ products:
         kind: config
         path: config/research_stage_log.yaml
         role: 研究阶段变更证据。
-      - id: market-calendar-xshg
+      - id: xshg-calendar
         kind: config
         path: config/market_calendars/XSHG.json
         role: 基准市场的完整交易日。
-      - id: market-calendar-xhkg
+      - id: xhkg-calendar
         kind: config
         path: config/market_calendars/XHKG.json
         role: 港股节假日与停牌日期。
