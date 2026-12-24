@@ -42,3 +42,9 @@
 - 临时数据状态用 `make products-status` 查询，不写回 YAML；`make products-check` 只读。
 - 本 Registry 不新增调度器、服务或编排；它描述既有九产品及入口，不改变数据口径、算法、产品内容或生产调度。
 - 历史已退役的 Market Facts 日报不属于 `products`，仅见 [日报退役记录](MARKET_FACTS_DAILY_RETIREMENT.md)。
+
+## Holdings Dashboard 持仓资产维护
+
+Holdings Dashboard 维护者负责按日期归档构建输入（`holdings-inputs`），核对手工转录的日期、口径和来源，并维护对应的只读快照（`holdings-snapshot`）。两者应能按同一日期追溯。GridTrading 负责外部私有持仓，资产发现仅登记来源，不读取或复制私有文件。
+
+`data/audits/holdings_dashboard/<date>/build_snapshot.py` 仅记录该日期的构建方式，不能作为跨日期通用入口。缺少输入时保留缺失状态，不用旧快照替代。

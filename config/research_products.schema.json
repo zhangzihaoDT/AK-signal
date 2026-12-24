@@ -93,12 +93,15 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "kind", "role"],
+      "if": {"properties": {"kind": {"enum": ["asset", "config"]}}},
+      "then": {"required": ["path"], "not": {"required": ["source"]}},
+      "else": {"required": ["source"], "not": {"required": ["path"]}},
       "properties": {
         "id": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"},
         "kind": {"enum": ["asset", "config", "runtime", "external"]},
         "role": {"type": "string", "minLength": 1},
-        "path": {"type": ["string", "null"]},
-        "source": {"type": ["string", "null"]}
+        "path": {"type": "string", "pattern": "\\S"},
+        "source": {"type": "string", "pattern": "\\S"}
       }
     },
     "operator": {

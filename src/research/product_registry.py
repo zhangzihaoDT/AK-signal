@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
+from src.common.registry_dependency import dependency_error
 from src.common.trading_calendar import default_calendar
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,7 +30,6 @@ SHANGHAI = ZoneInfo("Asia/Shanghai")
 ARTIFACT_RESOLVERS = {"fixed", "dated_glob", "etf_release", "basket_pointer"}
 UPDATE_POLICIES = {"scheduled_daily", "on_demand", "fixed_snapshot"}
 FRESHNESS_MODES = {"rolling", "fixed", "manual_input"}
-DEPENDENCY_KINDS = {"asset", "config", "runtime", "external"}
 THUMBNAILS = {"holdings", "etf", "risk", "energy", "channel", "futures", "ashape", "basket"}
 
 FRESH = "FRESH"
@@ -517,9 +517,10 @@ def validate_registry(
                     errors.append(f"{dep_label}.id: duplicate dependency id")
                 else:
                     dep_ids.add(dep_id)
-                kind = dep.get("kind")
-                if kind not in DEPENDENCY_KINDS:
-                    errors.append(f"{dep_label}.kind: unsupported kind")
+                problem = dependency_error(dep)
+                if problem:
+                    errors.append(f"{dep_label}: {problem}")
+                    continue
                 if not isinstance(dep.get("role"), str) or not dep["role"].strip():
                     errors.append(f"{dep_label}.role: expected non-empty string")
                 dep_path = dep.get("path")
@@ -529,11 +530,6 @@ def validate_registry(
                         errors.append(f"{dep_label}.path: {path_error}")
                     elif check_paths and not _matches_path(root, dep_path):
                         errors.append(f"{dep_label}.path: path does not match: {dep_path}")
-                if kind in {"asset", "config"} and not dep_path:
-                    errors.append(f"{dep_label}.path: required for {kind} dependency")
-                source = dep.get("source")
-                if source is not None and (not isinstance(source, str) or not source.strip()):
-                    errors.append(f"{dep_label}.source: expected non-empty string")
 
         operators = product.get("operator_dependencies")
         if not isinstance(operators, list):

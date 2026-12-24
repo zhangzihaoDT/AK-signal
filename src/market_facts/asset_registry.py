@@ -7,6 +7,8 @@ import sys
 
 import yaml
 
+from src.common.registry_dependency import dependency_error
+
 ROOT = Path(__file__).resolve().parents[2]
 FIELDS = set(
     "id name status owner source_contract storage reader producer publication retention".split()
@@ -46,6 +48,57 @@ def require_path(root, path):
         raise ValueError(f"missing path: {path}")
 
 
+def require_definition(root, value, *, owner):
+    """Only static entry points. Reject links before following any component."""
+    path = Path(relative(value))
+    prefix = path.parts[0]
+    allowed = (
+        value == "data/README.md"
+        or (prefix in ("src", "scripts") and path.suffix in (".py", ".md"))
+        or (prefix == "docs" and path.suffix == ".md")
+        or (prefix == "config" and path.suffix in (".yaml", ".json"))
+        or (path.parts[:2] == (".agents", "skills") and path.name == "SKILL.md")
+    )
+    if owner and not path.suffix:
+        if prefix == "src" and len(path.parts) > 1:
+            path /= "__init__.py"
+            allowed = True
+        elif path.parts[:2] == (".agents", "skills") and len(path.parts) == 3:
+            path /= "SKILL.md"
+            allowed = True
+    if not allowed or any(
+        part.startswith(".") or part in {"latest", "private", "runtime"}
+        for part in path.parts[1:]
+    ):
+        raise ValueError(f"unsupported definition: {value}")
+    current = root
+    for part in path.parts:
+        current /= part
+        if current.is_symlink():
+            raise ValueError(f"linked definition: {value}")
+    if not current.is_file():
+        raise ValueError(f"missing definition: {value}")
+
+
+def check_watchlist(delivery, path):
+    from .etf_adjusted.identity import WATCHLIST_STATE, latest_asset_dir
+
+    if path != (WATCHLIST_STATE / "latest").as_posix():
+        raise ValueError("unexpected watchlist storage")
+    if delivery is None:
+        return
+    require_path(delivery, path)
+    state = delivery / WATCHLIST_STATE
+    versions = state / "versions"
+    target = (state / "latest").resolve()
+    if versions.resolve() != versions or target.parent != versions:
+        raise ValueError("watchlist latest must point directly into versions")
+    manifest = target / "asset/manifest.json"
+    if manifest.resolve() != manifest:
+        raise ValueError("redirected watchlist manifest")
+    latest_asset_dir(delivery)
+
+
 def rows(document, key):
     if (
         not isinstance(document, dict)
@@ -80,11 +133,13 @@ def inventory(catalog, products, root=ROOT, delivery=None):
         if asset["status"] not in ("active", "retained", "retired"):
             raise ValueError(f"{name}: invalid status")
         for key in ("owner", "source_contract"):
-            require_path(root, relative(asset[key]))
+            require_definition(root, asset[key], owner=key == "owner")
         path = relative(asset["storage"], pattern=True)
         if path in paths:
             raise ValueError(f"{name}: duplicate storage with {paths[path]}")
-        if path.startswith(("config/", ".agents/")):
+        if name == "etf-watchlist-adjusted-750k":
+            check_watchlist(None if asset["status"] == "retired" else delivery, path)
+        elif path.startswith(("config/", ".agents/")):
             require_path(root, path)
         elif not path.startswith(("data/", "scripts/")):
             raise ValueError(f"{name}: unsupported storage root")
@@ -100,12 +155,11 @@ def inventory(catalog, products, root=ROOT, delivery=None):
             if not isinstance(dep, dict) or not isinstance(dep.get("id"), str):
                 raise ValueError(f"{product}: invalid dependency")
             name, kind = dep["id"], dep.get("kind")
+            problem = dependency_error(dep)
+            if problem:
+                raise ValueError(f"{product}: {problem}")
             if kind in ("runtime", "external"):
-                if (
-                    name in assets
-                    or not isinstance(dep.get("source"), str)
-                    or not dep["source"].strip()
-                ):
+                if name in assets:
                     raise ValueError(f"{product}: invalid source for {name}")
                 continue
             path = relative(dep.get("path"), pattern=True)

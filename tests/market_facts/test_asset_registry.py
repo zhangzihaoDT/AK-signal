@@ -105,3 +105,74 @@ def test_calendar_cannot_fall_back_to_unregistered_config(definitions):
     assets.remove(next(a for a in assets if a["id"] == "xshg-calendar"))
     with pytest.raises(ValueError, match="xshg-calendar"):
         registry.inventory(*definitions)
+
+
+@pytest.mark.parametrize("kind", ["runtime", "external"])
+@pytest.mark.parametrize("mode", ["retained-path", "null-path", "local-source", "blank"])
+def test_disguised_local_dependency(definitions, kind, mode):
+    from src.research import product_registry
+
+    catalog, products = definitions
+    dep = next(
+        d
+        for p in products["products"]
+        for d in p["data_dependencies"]
+        if d["id"] == "az-position-snapshot"
+    )
+    next(a for a in catalog["assets"] if a["id"] == dep["id"])["status"] = "retired"
+    dep.update(id="alias", kind=kind, source="test")
+    if mode == "null-path":
+        dep["path"] = None
+    elif mode in ("local-source", "blank"):
+        path = dep.pop("path")
+        dep["source"] = "./" + path if mode == "local-source" else " "
+    with pytest.raises(ValueError):
+        registry.inventory(catalog, products)
+    assert product_registry.validate_registry(products, check_paths=False)
+
+
+@pytest.mark.parametrize("field", ["owner", "source_contract"])
+@pytest.mark.parametrize(
+    "path", ["data/latest/report.md", "docs/private/input.md", "docs/link/a.md"]
+)
+def test_non_static_definition(tmp_path, field, path):
+    actual = tmp_path / path.replace("link/", "real/")
+    actual.parent.mkdir(parents=True)
+    actual.touch()
+    if "link/" in path:
+        (tmp_path / "docs/link").symlink_to("real")
+    with pytest.raises(ValueError, match="unsupported|linked"):
+        registry.require_definition(tmp_path, path, owner=field == "owner")
+
+
+def test_delivery_watchlist_structure(tmp_path):
+    from src.market_facts.etf_adjusted.identity import WATCHLIST_STATE
+
+    state = tmp_path / WATCHLIST_STATE
+    latest = state / "latest"
+    version = state / "versions/v1"
+    asset = version / "asset"
+    asset.mkdir(parents=True)
+    path = (WATCHLIST_STATE / "latest").as_posix()
+    registry.check_watchlist(None, path)
+    with pytest.raises(ValueError, match="unexpected"):
+        registry.check_watchlist(None, "data/other")
+    latest.mkdir()
+    with pytest.raises(ValueError):
+        registry.check_watchlist(tmp_path, path)
+    latest.rmdir()
+    latest.symlink_to(asset)
+    with pytest.raises(ValueError, match="versions"):
+        registry.check_watchlist(tmp_path, path)
+    latest.unlink()
+    latest.symlink_to("versions/v1")
+    with pytest.raises(ValueError, match="manifest"):
+        registry.check_watchlist(tmp_path, path)
+    manifest = asset / "manifest.json"
+    (state / "other").touch()
+    manifest.symlink_to(state / "other")
+    with pytest.raises(ValueError, match="redirected"):
+        registry.check_watchlist(tmp_path, path)
+    manifest.unlink()
+    manifest.write_text("{}")
+    registry.check_watchlist(tmp_path, path)
