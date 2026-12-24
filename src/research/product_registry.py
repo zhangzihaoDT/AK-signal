@@ -708,7 +708,11 @@ def build_catalog_entries(
             "updated_at": _modified_time(report),
             "status_label": status_label,
             "status_class": status_class,
-            "command": product["generation"].get("command") or "见 README",
+            "command": (
+                product["generation"].get("limitation") or "仅由托管调度发布"
+                if product["update_policy"]["mode"] == "scheduled_daily"
+                else product["generation"].get("command") or "见 README"
+            ),
             "_freshness": view["freshness_status"],
         })
     entries.sort(

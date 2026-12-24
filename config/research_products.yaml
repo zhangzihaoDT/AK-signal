@@ -57,7 +57,7 @@ products:
       entrypoint: src/research/etf_watchlist_daily.py
       command: 'make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"'
       standard: true
-      limitation: 此命令仅限隔离目录验证，不得在交付树运行。正式生成与发布由托管观察池调度执行，见 docs/WATCHLIST_RUNTIME.md。
+      limitation: 正式生成与发布由托管观察池调度执行。手工命令仅限隔离验证，禁止在交付树运行。见 docs/WATCHLIST_RUNTIME.md。
     data_dependencies:
       - id: etf-watchlist-adjusted-750k
         kind: asset

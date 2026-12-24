@@ -28,8 +28,12 @@ def poll(at, state, run):
         return {"status": "WAITING"}
     root = state / "scheduler"
     day = str(target)
+    PATHS.check_writer(state)
+    directory = root / day
+    physical(directory)
     with daily.lock_state(root):
-        PATHS.check_active()
+        PATHS.check_writer(state)
+        physical(directory)
         if not (root / "enabled.json").exists():
             atomic_json(root / "enabled.json", {"from": str(local.date()), "at": local.isoformat()})
         enabled = delivery.read(root / "enabled.json")["from"]
@@ -47,9 +51,6 @@ def poll(at, state, run):
                     return {"status": "WAITING", "target": day}
                 except (OSError, ValueError, KeyError):
                     pass
-        directory = root / day
-        if PATHS.runtime:
-            physical(directory)
         if day >= enabled and local >= datetime.combine(target, delivery.ALERT, daily.SHANGHAI):
             alert = root / "alerts" / f"{day}.json"
             if not alert.exists():
@@ -66,6 +67,7 @@ def poll(at, state, run):
         result = {**PATHS.identity, "status": "RUNNING", "target": day, "slot": slot,
                   "attempted_at": local.isoformat(),
                   "scheduled_at": datetime.combine(target, delivery.OPEN, daily.SHANGHAI).isoformat()}
+        physical(directory)
         atomic_json(receipt, result)
         atomic_json(root / "current.json", result)
         try:
@@ -89,6 +91,7 @@ def poll(at, state, run):
         if result.get("failure_class") in RETRYABLE:
             minutes = 2 if result["failure_class"] == "CATALOG_SYNC" else 30
             result["next_retry_at"] = (local + timedelta(minutes=minutes)).isoformat()
+        physical(directory)
         atomic_json(receipt, result)
         atomic_json(root / "current.json", result)
         return result

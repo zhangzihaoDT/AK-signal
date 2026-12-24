@@ -138,6 +138,9 @@ def test_etf_risk_calculator_card_and_local_link(tmp_path, monkeypatch):
     update_catalog.main()
 
     html = catalog.read_text(encoding="utf-8")
+    assert "托管观察池调度" in html
+    assert "禁止在交付树运行" in html
+    assert "--publish" not in html
     assert 'id="etf-risk-calculator"' in html
     assert "ETF 风险计算器" in html
     assert "../data/audits/etf_risk_calculator/etf_risk_calculator.html" in html
@@ -153,10 +156,13 @@ def test_etf_risk_calculator_card_and_local_link(tmp_path, monkeypatch):
 
 
 def test_pinned_etf_and_catalog_only_recovery(tmp_path, monkeypatch):
+    from src.common import watchlist_runtime
     from src.research import etf_watchlist_delivery as delivery
     import pytest
 
     root = tmp_path.resolve()
+    monkeypatch.setattr(watchlist_runtime, "RUNTIME", root / "runtime")
+    monkeypatch.setattr(watchlist_runtime, "PRODUCTION", root / "production")
     catalog = root / "dashboards/index.html"
     catalog.parent.mkdir()
     monkeypatch.setattr(update_catalog, "ROOT", root)
@@ -185,3 +191,19 @@ def test_pinned_etf_and_catalog_only_recovery(tmp_path, monkeypatch):
     repaired = delivery.complete(state, version)
     assert repaired["delivered_at"] == first["delivered_at"]
     assert repaired["report_sha256"] == _sha(report)
+
+    # A correct ETF card and link alone cannot certify the manual command table.
+    entry = next(e for e in update_catalog.catalog_entries() if e["id"] == "etf-volume-watch")
+    stale = catalog.read_text().replace(
+        update_catalog.command_rows([entry]),
+        update_catalog.command_rows([{**entry, "command": "make watchlist-daily --publish"}]),
+    )
+    assert "--publish" in stale
+    catalog.write_text(stale)
+    with pytest.raises(ValueError, match="command table"):
+        update_catalog.verify_etf(version)
+    assert catalog.read_text() == stale
+    recovered = delivery.complete(state, version)
+    assert "--publish" not in catalog.read_text()
+    assert recovered["delivered_at"] == first["delivered_at"]
+    assert update_catalog.verify_etf(version)["catalog_sha256"] == _sha(catalog)

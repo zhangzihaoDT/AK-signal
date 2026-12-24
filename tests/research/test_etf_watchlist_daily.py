@@ -5,7 +5,14 @@ from pathlib import Path
 
 import pytest
 
+from src.common import watchlist_runtime
 from src.research import etf_watchlist_daily as daily
+
+
+@pytest.fixture(autouse=True)
+def isolated_binding(tmp_path, monkeypatch):
+    monkeypatch.setattr(watchlist_runtime, "RUNTIME", tmp_path / "runtime")
+    monkeypatch.setattr(watchlist_runtime, "PRODUCTION", tmp_path / "production")
 
 
 def test_session_plan_uses_shanghai_close_and_all_pending_sessions():

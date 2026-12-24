@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from importlib.metadata import distributions
 import platform
+import pwd
 import hashlib
 import json
 import os
@@ -13,6 +14,36 @@ import sys
 CODE = Path(__file__).resolve().parents[2]
 STATE_PATH = Path("data/sources/etf_adjusted/v1.1/watchlist_daily_750k")
 MANIFEST = "deployment.json"
+# Use the account home, never a caller-supplied HOME or release flag.
+_ACCOUNT = Path(pwd.getpwuid(os.geteuid()).pw_dir).resolve()
+PRODUCTION = _ACCOUNT / "Documents/github/AKsignal"
+RUNTIME = _ACCOUNT / ".local/share/aksignal/watchlist"
+
+
+def inside_state(state, delivery):
+    anchor = delivery / STATE_PATH
+    if state.is_relative_to(anchor):
+        return True
+    # macOS can expose the same directory with different capitalization.
+    return anchor.exists() and state.exists() and state.samefile(anchor)
+
+
+def protected_state(state):
+    """Keep the documented delivery protected even without an activation record."""
+    if inside_state(state, PRODUCTION):
+        return True
+    pointer = RUNTIME / "current.json"
+    physical(pointer)
+    try:
+        record = json.loads(pointer.read_text())
+    except FileNotFoundError:
+        return False
+    if not isinstance(record, dict) or not isinstance(record.get("delivery"), str):
+        raise ValueError("invalid watchlist delivery binding")
+    bound = Path(record["delivery"])
+    if not bound.is_absolute():
+        raise ValueError("invalid watchlist delivery binding")
+    return inside_state(state, bound.resolve())
 
 
 def directory(path):
@@ -52,7 +83,7 @@ def physical(path):
 
 
 def check_capture(state, path):
-    if not path.is_relative_to(state / "captures") or ".." in path.parts:
+    if state / "captures" not in path.parents or ".." in path.parts:
         raise ValueError("unsafe capture")
     physical(path)
     # Only the selected checkpoint is writable. Never traverse the historical store.
@@ -104,14 +135,31 @@ class Layout:
             "runtime_python": str(self.code / ".venv/bin/python"),
         }
 
+    def check_writer(self, state):
+        """Authorize the actual destination before any lock creation or mutation."""
+        physical(state)
+        if protected_state(state) and self.runtime != RUNTIME:
+            raise ValueError("managed watchlist runtime required for this delivery")
+        if self.runtime:
+            if state != self.state or self.code != self.runtime / "releases" / self.code.name:
+                raise ValueError("unsafe runtime write destination")
+            physical(self.runtime / "current.json")
+            self.check_active()
+        else:
+            # An isolated tree must not redirect its mutable directories into delivery.
+            for name in ("scheduler", "scheduler/alerts", "versions", "captures",
+                         "issues", "runs", "delivery"):
+                physical(state / name)
+
     def check_active(self):
         # Called under the same scheduler/producer locks required by activation.
         if self.runtime:
             current = json.loads((self.runtime / "current.json").read_text())
             if (
-                current["sha"] != self.code.name
-                or current["delivery"] != str(self.delivery)
-                or current["manifest_sha256"]
+                not isinstance(current, dict)
+                or current.get("sha") != self.code.name
+                or current.get("delivery") != str(self.delivery)
+                or current.get("manifest_sha256")
                 != hashlib.sha256((self.code / MANIFEST).read_bytes()).hexdigest()
             ):
                 raise ValueError("inactive runtime release")

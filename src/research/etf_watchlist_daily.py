@@ -349,6 +349,10 @@ def verify_source_captures(state, path, receipt):
 
 
 def point_latest(state, path):
+    PATHS.check_writer(state)
+    if path.parent != state / "versions":
+        raise ValueError("unsafe version destination")
+    physical(path)
     receipt = validate_release(path)
     if receipt.get("source_version") is not None:
         verify_source_captures(state, path, receipt)
@@ -887,9 +891,9 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
                "calendar_sha256": calendar.digest, "bootstrap_sha256": BASE_SHA256}
     reuse = getattr(args, "reuse_capture", None)
     if reuse:
-        out = (state / reuse).resolve()
-        if not out.is_relative_to((state / "captures").resolve()):
-            raise ValueError("reused capture must be inside the state captures directory")
+        out = state / reuse
+    check_capture(state, out)
+    if reuse:
         archived = store.read_json(out / "request.json")
         if (any(archived[key] != context[key] for key in ("target", "calendar_sha256", "bootstrap_sha256"))
                 or archived["prices_from"] > context["prices_from"]
@@ -898,8 +902,8 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
         context = archived
         overlap = [str(day) for day in calendar.days if context["prices_from"] <= str(day) <= str(previous)]
         capture_root = out if (out / "sina").is_dir() else out.parent
-    if PATHS.runtime:
-        check_capture(state, out)
+    spot = state / args.spot_capture if getattr(args, "spot_capture", None) else capture_root / "sina"
+    check_capture(state, spot)
     checkpoint_request(out, context)
     saved_calendar = out / "session_calendar.json"
     if not saved_calendar.exists():
@@ -907,12 +911,6 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
     if SessionCalendar.load(saved_calendar).digest != calendar.digest:
         raise ValueError("capture calendar snapshot mismatch")
     records, base_indexes = base_evidence()
-    spot = state / getattr(args, "spot_capture", None) if getattr(args, "spot_capture", None) else capture_root / "sina"
-    if PATHS.runtime:
-        check_capture(state, spot)
-    spot = spot.resolve()
-    if not spot.is_relative_to((state / "captures").resolve()):
-        raise ValueError("spot capture must be inside the state captures directory")
     symbols = [row["provider_symbol"] for row in records]
     failures = []
     for source in ("sina", "tencent", "official"):
@@ -1047,6 +1045,12 @@ def base_evidence():
     return records, base_indexes
 
 
+def checked_run_date(state, day):
+    # A replay, promotion or rollback can change the receipt date after startup.
+    physical(state / "runs" / str(day))
+    return day
+
+
 def execute(args, clock, state=STATE):
     calendar = SessionCalendar.load(CALENDAR)
     if args.status:
@@ -1059,13 +1063,12 @@ def execute(args, clock, state=STATE):
         target, pending, status = session_plan(calendar, args.date, previous, clock)
         return {"status": status, "dry_run": True, "target": str(target),
                 "pending_sessions": [str(day) for day in pending]}
+    PATHS.check_writer(state)
+    target = checked_run_date(state, args.date or clock.astimezone(SHANGHAI).date())
     with lock_state(state):
-        PATHS.check_active()
+        PATHS.check_writer(state)
         started = monotonic()
         transport = RequestBudget(requests.Session(), args.max_requests, args.offline or args.replay)
-        target = args.date or clock.astimezone(SHANGHAI).date()
-        if PATHS.runtime:
-            physical(state / "runs" / str(target))
         result = {}
         transport.started = started
         transport.progress_path = state / "progress.json"
@@ -1101,7 +1104,7 @@ def execute(args, clock, state=STATE):
                 previous = validate_release(latest)["source_version"]
                 if previous is None:
                     raise ValueError("bootstrap release has no predecessor")
-                target = current_date(safe_version(state, previous))
+                target = checked_run_date(state, current_date(safe_version(state, previous)))
                 atomic_json(state / "rollback.json", {"version": previous, "at": delivery.timestamp()})
                 publish(safe_version(state, previous))
                 result = {"status": "ROLLED_BACK", "version": previous}
@@ -1109,7 +1112,7 @@ def execute(args, clock, state=STATE):
             if args.publish_version:
                 release = safe_version(state, args.publish_version)
                 receipt = validate_release(release)
-                target = date.fromisoformat(receipt["trade_date"])
+                target = checked_run_date(state, date.fromisoformat(receipt["trade_date"]))
                 if args.date and args.date != target:
                     raise ValueError("publish target does not match release date")
                 if latest and release == latest:
@@ -1124,7 +1127,7 @@ def execute(args, clock, state=STATE):
             replay = safe_version(state, args.replay) if args.replay else None
             if replay:
                 receipt = validate_release(replay)
-                target = date.fromisoformat(receipt["trade_date"])
+                target = checked_run_date(state, date.fromisoformat(receipt["trade_date"]))
                 if args.date and args.date != target:
                     raise ValueError("replay target does not match release date")
                 if receipt["source_version"] is None:
@@ -1214,8 +1217,7 @@ def execute(args, clock, state=STATE):
                 if not issue.exists():
                     atomic_json(issue, {"id": key, "status": "OPEN", "first_seen": result})
             atomic_json(state / "last_run.json", result)
-            if PATHS.runtime:
-                physical(state / "runs" / str(target))
+            physical(state / "runs" / str(target))
             atomic_json(state / "runs" / str(target) / (transport.attempt["id"] + ".json"), result)
 
 

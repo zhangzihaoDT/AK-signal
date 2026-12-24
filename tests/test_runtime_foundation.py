@@ -17,7 +17,9 @@ A, B = "a" * 40, "b" * 40
 
 
 @pytest.fixture
-def sandbox(tmp_path):
+def sandbox(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "RUNTIME", tmp_path / "runtime space")
+    monkeypatch.setattr(paths, "PRODUCTION", tmp_path / "fixed")
     root = tmp_path / "runtime space"
     delivery = tmp_path / "delivery"
     state = delivery / paths.STATE_PATH
@@ -430,3 +432,189 @@ def test_bad_anchor_blocks_activation_and_rollback(releases, monkeypatch, broken
             runtime.switch(root, delivery, **options)
         assert runtime.status(root) == current
         assert (state / "latest").readlink() == Path("versions/sample")
+
+
+@pytest.fixture
+def bound(releases, monkeypatch):
+    root, delivery, state = releases
+    runtime.switch(root, delivery, A)
+    local = paths.Layout(delivery, delivery)
+    for module in (scheduler, scheduler.daily, scheduler.delivery):
+        monkeypatch.setattr(module, "PATHS", local)
+    monkeypatch.setattr(update_catalog, "CATALOG", delivery / "dashboards/index.html")
+    monkeypatch.setenv("HOME", str(delivery))
+    monkeypatch.setenv("AKSIGNAL_RELEASE", A)
+    return releases
+
+
+def snapshot(root):
+    return {
+        p.relative_to(root): p.readlink() if p.is_symlink() else p.read_bytes() if p.is_file() else None
+        for p in root.rglob("*")
+    }
+
+
+def invocation(**options):
+    return SimpleNamespace(**dict(dict(status=False, dry_run=False, publish=False, scheduled=False,
+                                       publish_version=None, rollback=False, date=None, offline=True,
+                                       replay=None, max_requests=0), **options))
+
+
+def clock():
+    from datetime import datetime
+
+    return datetime(2026, 12, 18, 21, tzinfo=scheduler.daily.SHANGHAI)
+
+
+@pytest.mark.parametrize("options", [
+    {"publish": True}, {"publish": True, "scheduled": True},
+    {"publish_version": "20261218-1234567890abcdef"}, {"rollback": True}, {},
+])
+def test_bound_unmanaged_refused_before_lock(bound, options):
+    _, delivery, state = bound
+    (state / "run.lock").unlink()
+    before = snapshot(delivery)
+    with pytest.raises(ValueError, match="managed watchlist"):
+        scheduler.daily.execute(invocation(**options), clock(), state)
+    assert snapshot(delivery) == before
+
+
+def test_bound_secondary_writers_and_aliases(bound):
+    root, delivery, state = bound
+    version = state / "versions/sample"
+    alias = root / "alias"
+    alias.symlink_to(state)
+    (state / "scheduler/run.lock").unlink()
+    before = snapshot(delivery)
+    for action in (
+        lambda: scheduler.poll(clock(), state, lambda _: pytest.fail("unexpected task")),
+        lambda: scheduler.daily.point_latest(state, version),
+        lambda: scheduler.delivery.complete(state, version, True),
+        lambda: paths.Layout(root, root).check_writer(alias),
+        lambda: paths.Layout(root, delivery, root / "other").check_writer(state),
+    ):
+        with pytest.raises(ValueError, match="managed watchlist|unsafe"):
+            action()
+    assert snapshot(delivery) == before
+
+
+def test_fixed_delivery_survives_missing_activation(bound, monkeypatch):
+    root, delivery, state = bound
+    monkeypatch.setattr(paths, "PRODUCTION", delivery)
+    (root / "current.json").unlink()
+    with pytest.raises(ValueError, match="managed watchlist"):
+        paths.Layout(delivery, delivery).check_writer(state)
+
+
+def test_read_only_modes_need_no_write_identity(bound, monkeypatch):
+    _, delivery, state = bound
+    monkeypatch.setattr(scheduler.daily, "validate_release", lambda _: {"trade_date": "2026-12-17"})
+    before = snapshot(delivery)
+    assert scheduler.daily.execute(invocation(status=True), clock(), state)["status"] == "STATUS"
+    assert scheduler.daily.execute(invocation(dry_run=True), clock(), state)["dry_run"]
+    assert snapshot(delivery) == before
+
+
+def test_bound_active_version_switch_and_product_rollback(bound, monkeypatch):
+    root, delivery, state = bound
+    daily = scheduler.daily
+    active = paths.Layout(root / "releases" / A, delivery, root)
+    monkeypatch.setattr(paths, "sys", SimpleNamespace(prefix=str(active.code / ".venv")))
+    monkeypatch.setattr(paths, "environment_identity", lambda: {"python": "3.13.5", "packages": []})
+    monkeypatch.setattr(daily, "PATHS", active)
+    monkeypatch.setattr(scheduler.delivery, "PATHS", active)
+    previous, candidate = "20261217-" + "1" * 16, "20261218-" + "2" * 16
+    (state / "latest").unlink()
+    for name, parent, day in [(previous, None, "2026-12-17"), (candidate, previous, "2026-12-18")]:
+        version = state / "versions" / name
+        version.mkdir()
+        (version / "release.json").write_text(json.dumps(dict(source_version=parent, trade_date=day)))
+    (state / "latest").symlink_to("versions/" + previous)
+    monkeypatch.setattr(daily, "validate_release", lambda p: json.loads((p / "release.json").read_text()))
+    monkeypatch.setattr(daily, "verify_source_captures", lambda *a: None)
+    monkeypatch.setattr(update_catalog, "verify_locked", lambda v: {"catalog_sha256": "fixture"})
+    result = daily.execute(invocation(publish_version=candidate), clock(), state)
+    assert result["status"] == "PUBLISHED"
+    assert daily.release_path(state).name == candidate
+    assert daily.execute(invocation(rollback=True), clock(), state)["status"] == "ROLLED_BACK"
+    assert daily.release_path(state).name == previous
+    runtime.switch(root, delivery, B)
+    before = snapshot(delivery)
+    with pytest.raises(ValueError, match="inactive runtime"):
+        daily.execute(invocation(publish=True), clock(), state)
+    assert snapshot(delivery) == before
+
+
+def test_mixed_catalog_rejected_before_lock(bound):
+    root, delivery, _ = bound
+    other = root / paths.STATE_PATH
+    version = other / "versions/sample"
+    version.mkdir(parents=True)
+    before = snapshot(delivery)
+    with pytest.raises(ValueError, match="catalog roots differ"):
+        scheduler.delivery.complete(other, version, True)
+    assert snapshot(delivery) == before
+
+
+@pytest.mark.parametrize("folder", ["runs", "scheduler"])
+def test_local_dated_receipt_redirect_fails_before_lock(bound, folder):
+    root, delivery, protected = bound
+    local = root / "dev"
+    day = "2026-12-18"
+    (local / folder).mkdir(parents=True)
+    (protected / folder / day).mkdir(parents=True)
+    (local / folder / day).symlink_to(protected / folder / day)
+    before = snapshot(delivery), snapshot(local)
+    with pytest.raises(ValueError, match="unsafe"):
+        if folder == "runs":
+            scheduler.daily.execute(invocation(publish=True), clock(), local)
+        else:
+            scheduler.poll(clock(), local, lambda _: pytest.fail("unexpected launch"))
+    assert (snapshot(delivery), snapshot(local)) == before
+
+
+@pytest.mark.parametrize("mode", ["rollback", "publish_version", "replay"])
+def test_receipt_date_changed_by_version_rejects_redirect(bound, monkeypatch, mode):
+    root, delivery, protected = bound
+    local = root / "dev"
+    name = "20261217-" + "1" * 16
+    (local / "versions" / name).mkdir(parents=True)
+    (local / "versions/current").mkdir()
+    (local / "latest").symlink_to("versions/current")
+    (local / "runs").mkdir()
+    (local / "runs/2026-12-17").symlink_to(protected)
+    monkeypatch.setattr(scheduler.daily, "validate_release",
+                        lambda _: {"source_version": name, "trade_date": "2026-12-17"})
+    before = snapshot(delivery)
+    args = invocation(**{mode: True if mode == "rollback" else name})
+    result = scheduler.daily.execute(args, clock(), local)
+    assert result["status"] == "FAILED" and "unsafe path" in result["error"]
+    assert (local / "latest").readlink() == Path("versions/current")
+    assert not (local / "rollback.json").exists()
+    assert snapshot(delivery) == before
+
+
+@pytest.mark.parametrize("case", ["date", "nested", "spot", "reuse"])
+def test_local_checkpoint_redirect_before_collection(bound, monkeypatch, case):
+    root, delivery, protected = bound
+    local = root / "dev"
+    capture = local / "captures/20261218/20261217"
+    args = invocation(review_from=None)
+    if case == "date":
+        capture.parent.mkdir(parents=True)
+        capture.symlink_to(protected)
+    else:
+        capture.mkdir(parents=True)
+        if case == "nested":
+            (capture / "raw").symlink_to(protected)
+        else:
+            (local / "captures/link").symlink_to(protected)
+            setattr(args, "spot_capture" if case == "spot" else "reuse_capture", "captures/link")
+    before = snapshot(delivery), snapshot(local)
+    previous, target = date(2026, 12, 17), date(2026, 12, 18)
+    manifest = {"instruments": [{"source_window_start": "2026-01-01"}]}
+    monkeypatch.setattr(scheduler.daily, "read_parent", lambda _: (previous, manifest, {}, {}))
+    calendar = SimpleNamespace(days=[previous, target], digest="test")
+    with pytest.raises(ValueError, match="unsafe"):
+        scheduler.daily.run_version(local, target, local, calendar, args, None)
+    assert (snapshot(delivery), snapshot(local)) == before
