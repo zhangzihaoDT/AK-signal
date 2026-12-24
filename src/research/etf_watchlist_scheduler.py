@@ -28,8 +28,9 @@ def poll(at, state, run):
         return {"status": "WAITING"}
     root = state / "scheduler"
     day = str(target)
+    PATHS.check_writer(state)
     with daily.lock_state(root):
-        PATHS.check_active()
+        PATHS.check_writer(state)
         if not (root / "enabled.json").exists():
             atomic_json(root / "enabled.json", {"from": str(local.date()), "at": local.isoformat()})
         enabled = delivery.read(root / "enabled.json")["from"]

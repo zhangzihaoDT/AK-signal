@@ -17,7 +17,9 @@ A, B = "a" * 40, "b" * 40
 
 
 @pytest.fixture
-def sandbox(tmp_path):
+def sandbox(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "RUNTIME", tmp_path / "runtime space")
+    monkeypatch.setattr(paths, "PRODUCTION", tmp_path / "fixed")
     root = tmp_path / "runtime space"
     delivery = tmp_path / "delivery"
     state = delivery / paths.STATE_PATH
@@ -430,3 +432,125 @@ def test_bad_anchor_blocks_activation_and_rollback(releases, monkeypatch, broken
             runtime.switch(root, delivery, **options)
         assert runtime.status(root) == current
         assert (state / "latest").readlink() == Path("versions/sample")
+
+
+@pytest.fixture
+def bound(releases, monkeypatch):
+    root, delivery, state = releases
+    runtime.switch(root, delivery, A)
+    local = paths.Layout(delivery, delivery)
+    for module in (scheduler, scheduler.daily, scheduler.delivery):
+        monkeypatch.setattr(module, "PATHS", local)
+    monkeypatch.setattr(update_catalog, "CATALOG", delivery / "dashboards/index.html")
+    monkeypatch.setenv("HOME", str(delivery))
+    monkeypatch.setenv("AKSIGNAL_RELEASE", A)
+    return releases
+
+
+def snapshot(root):
+    return {
+        p.relative_to(root): p.readlink() if p.is_symlink() else p.read_bytes() if p.is_file() else None
+        for p in root.rglob("*")
+    }
+
+
+def invocation(**options):
+    return SimpleNamespace(**dict(dict(status=False, dry_run=False, publish=False, scheduled=False,
+                                       publish_version=None, rollback=False, date=None, offline=True,
+                                       replay=None, max_requests=0), **options))
+
+
+def clock():
+    from datetime import datetime
+
+    return datetime(2026, 12, 18, 21, tzinfo=scheduler.daily.SHANGHAI)
+
+
+@pytest.mark.parametrize("options", [
+    {"publish": True}, {"publish": True, "scheduled": True},
+    {"publish_version": "20261218-1234567890abcdef"}, {"rollback": True}, {},
+])
+def test_bound_unmanaged_refused_before_lock(bound, options):
+    _, delivery, state = bound
+    (state / "run.lock").unlink()
+    before = snapshot(delivery)
+    with pytest.raises(ValueError, match="managed watchlist"):
+        scheduler.daily.execute(invocation(**options), clock(), state)
+    assert snapshot(delivery) == before
+
+
+def test_bound_secondary_writers_and_aliases(bound):
+    root, delivery, state = bound
+    version = state / "versions/sample"
+    alias = root / "alias"
+    alias.symlink_to(state)
+    (state / "scheduler/run.lock").unlink()
+    before = snapshot(delivery)
+    for action in (
+        lambda: scheduler.poll(clock(), state, lambda _: pytest.fail("unexpected task")),
+        lambda: scheduler.daily.point_latest(state, version),
+        lambda: scheduler.delivery.complete(state, version, True),
+        lambda: paths.Layout(root, root).check_writer(alias),
+        lambda: paths.Layout(root, delivery, root / "other").check_writer(state),
+    ):
+        with pytest.raises(ValueError, match="managed watchlist|unsafe"):
+            action()
+    assert snapshot(delivery) == before
+
+
+def test_fixed_delivery_survives_missing_activation(bound, monkeypatch):
+    root, delivery, state = bound
+    monkeypatch.setattr(paths, "PRODUCTION", delivery)
+    (root / "current.json").unlink()
+    with pytest.raises(ValueError, match="managed watchlist"):
+        paths.Layout(delivery, delivery).check_writer(state)
+
+
+def test_read_only_modes_need_no_write_identity(bound, monkeypatch):
+    _, delivery, state = bound
+    monkeypatch.setattr(scheduler.daily, "validate_release", lambda _: {"trade_date": "2026-12-17"})
+    before = snapshot(delivery)
+    assert scheduler.daily.execute(invocation(status=True), clock(), state)["status"] == "STATUS"
+    assert scheduler.daily.execute(invocation(dry_run=True), clock(), state)["dry_run"]
+    assert snapshot(delivery) == before
+
+
+def test_bound_active_version_switch_and_product_rollback(bound, monkeypatch):
+    root, delivery, state = bound
+    daily = scheduler.daily
+    active = paths.Layout(root / "releases" / A, delivery, root)
+    monkeypatch.setattr(paths, "sys", SimpleNamespace(prefix=str(active.code / ".venv")))
+    monkeypatch.setattr(paths, "environment_identity", lambda: {"python": "3.13.5", "packages": []})
+    monkeypatch.setattr(daily, "PATHS", active)
+    monkeypatch.setattr(scheduler.delivery, "PATHS", active)
+    previous, candidate = "20261217-" + "1" * 16, "20261218-" + "2" * 16
+    (state / "latest").unlink()
+    for name, parent, day in [(previous, None, "2026-12-17"), (candidate, previous, "2026-12-18")]:
+        version = state / "versions" / name
+        version.mkdir()
+        (version / "release.json").write_text(json.dumps(dict(source_version=parent, trade_date=day)))
+    (state / "latest").symlink_to("versions/" + previous)
+    monkeypatch.setattr(daily, "validate_release", lambda p: json.loads((p / "release.json").read_text()))
+    monkeypatch.setattr(daily, "verify_source_captures", lambda *a: None)
+    monkeypatch.setattr(update_catalog, "verify_locked", lambda v: {"catalog_sha256": "fixture"})
+    result = daily.execute(invocation(publish_version=candidate), clock(), state)
+    assert result["status"] == "PUBLISHED"
+    assert daily.release_path(state).name == candidate
+    assert daily.execute(invocation(rollback=True), clock(), state)["status"] == "ROLLED_BACK"
+    assert daily.release_path(state).name == previous
+    runtime.switch(root, delivery, B)
+    before = snapshot(delivery)
+    with pytest.raises(ValueError, match="inactive runtime"):
+        daily.execute(invocation(publish=True), clock(), state)
+    assert snapshot(delivery) == before
+
+
+def test_mixed_catalog_rejected_before_lock(bound):
+    root, delivery, _ = bound
+    other = root / paths.STATE_PATH
+    version = other / "versions/sample"
+    version.mkdir(parents=True)
+    before = snapshot(delivery)
+    with pytest.raises(ValueError, match="catalog roots differ"):
+        scheduler.delivery.complete(other, version, True)
+    assert snapshot(delivery) == before

@@ -266,7 +266,10 @@ def catalog_lock():
 
 
 def verify_etf(version):
-    with catalog_lock():
+    # Status must never create a lock. Missing lock means unverified catalog.
+    with open(CATALOG.parent / ".catalog.lock", "rb",
+              opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW)) as lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)
         return verify_locked(version)
 
 

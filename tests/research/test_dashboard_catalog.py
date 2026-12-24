@@ -138,6 +138,9 @@ def test_etf_risk_calculator_card_and_local_link(tmp_path, monkeypatch):
     update_catalog.main()
 
     html = catalog.read_text(encoding="utf-8")
+    assert "托管观察池调度" in html
+    assert "禁止在交付树运行" in html
+    assert "--publish" not in html
     assert 'id="etf-risk-calculator"' in html
     assert "ETF 风险计算器" in html
     assert "../data/audits/etf_risk_calculator/etf_risk_calculator.html" in html
@@ -153,10 +156,13 @@ def test_etf_risk_calculator_card_and_local_link(tmp_path, monkeypatch):
 
 
 def test_pinned_etf_and_catalog_only_recovery(tmp_path, monkeypatch):
+    from src.common import watchlist_runtime
     from src.research import etf_watchlist_delivery as delivery
     import pytest
 
     root = tmp_path.resolve()
+    monkeypatch.setattr(watchlist_runtime, "RUNTIME", root / "runtime")
+    monkeypatch.setattr(watchlist_runtime, "PRODUCTION", root / "production")
     catalog = root / "dashboards/index.html"
     catalog.parent.mkdir()
     monkeypatch.setattr(update_catalog, "ROOT", root)

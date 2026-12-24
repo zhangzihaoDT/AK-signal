@@ -349,6 +349,10 @@ def verify_source_captures(state, path, receipt):
 
 
 def point_latest(state, path):
+    PATHS.check_writer(state)
+    if path.parent != state / "versions":
+        raise ValueError("unsafe version destination")
+    physical(path)
     receipt = validate_release(path)
     if receipt.get("source_version") is not None:
         verify_source_captures(state, path, receipt)
@@ -1059,8 +1063,9 @@ def execute(args, clock, state=STATE):
         target, pending, status = session_plan(calendar, args.date, previous, clock)
         return {"status": status, "dry_run": True, "target": str(target),
                 "pending_sessions": [str(day) for day in pending]}
+    PATHS.check_writer(state)
     with lock_state(state):
-        PATHS.check_active()
+        PATHS.check_writer(state)
         started = monotonic()
         transport = RequestBudget(requests.Session(), args.max_requests, args.offline or args.replay)
         target = args.date or clock.astimezone(SHANGHAI).date()

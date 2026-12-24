@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from dashboards import update_catalog
 from src.common.batch_release import atomic_json
+from src.common.watchlist_runtime import PATHS, STATE_PATH, physical
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 OPEN = time(20, 30)
@@ -34,8 +35,18 @@ def evidence(state, version):
     return state / "delivery" / f"{version.name}.json"
 
 
-@update_catalog.catalog_lock()
 def complete(state, version, switched=False):
+    PATHS.check_writer(state)
+    physical(update_catalog.CATALOG.parent)
+    if (state != update_catalog.CATALOG.parent.parent / STATE_PATH
+            or version.parent != state / "versions"):
+        raise ValueError("watchlist delivery and catalog roots differ")
+    physical(version)
+    with update_catalog.catalog_lock():
+        return _complete_locked(state, version, switched)
+
+
+def _complete_locked(state, version, switched):
     receipt = read(version / "release.json")
     target = receipt["trade_date"]
     deadline = datetime.combine(date.fromisoformat(target), DUE, SHANGHAI)
