@@ -164,3 +164,28 @@ def test_staging_rejects_workspace_and_aliases(copy_root, monkeypatch):
     assert not (copy_root / "data").exists()
     assert not (copy_root / "outputs").exists()
     assert not (copy_root / "XHKG.json").exists()
+
+
+def test_cn_2027_official_sessions_and_cutoffs():
+    from datetime import datetime
+    from src.research.etf_watchlist_delivery import active_date
+
+    review = json.loads((ROOT / "config/calendar_reviews/XSHG-2027.json").read_text())
+    a = default_calendar(ROOT)
+    x = SessionCalendar.load(ROOT / HK.with_name("XSHG.json"))
+    closures = set(
+        "0101 0205 0208 0209 0210 0211 0212 0405 0503 0504 0505 0609 0915 1001 1004 1005 1006 1007".split()
+    )
+    year = [date(2027, 1, 1) + timedelta(days=i) for i in range(365)]
+    expected = [d for d in year if d.weekday() < 5 and d.strftime("%m%d") not in closures]
+    assert review["weekday_closures"] == [str(d) for d in year if d.strftime("%m%d") in closures]
+    assert len(expected) == 243
+    assert review["closes"] == {str(d): f"{d}T07:00:00+00:00" for d in expected}
+    for cal in (a, x):
+        assert [d for d in cal.days if d.year == 2027] == expected
+    assert {k: v for k, v in x.closes.items() if k.startswith("2027-")} == review["closes"]
+    assert a.complete_day(datetime.fromisoformat("2027-01-01T18:00+08:00")) == "20261231"
+    assert a.complete_day(datetime.fromisoformat("2027-01-04T16:29+08:00")) == "20261231"
+    assert a.complete_day(datetime.fromisoformat("2027-01-04T16:30+08:00")) == "20270104"
+    assert active_date(x, datetime.fromisoformat("2027-01-04T20:29+08:00")) == date(2026, 12, 31)
+    assert active_date(x, datetime.fromisoformat("2027-01-04T20:30+08:00")) == expected[0]
