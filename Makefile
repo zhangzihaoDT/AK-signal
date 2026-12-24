@@ -6,7 +6,7 @@ SRC_MAIN = src/main.py
 .PHONY: help \
 	etf-bootstrap etf-bootstrap-core etf-update etf-calculate etf-retry-uncovered \
 	etf-preflight etf-backfill \
-	products-list products-status products-check \
+	assets-list assets-check products-list products-status products-check \
 	ashare-cycle-refresh ashare-cycle-build \
 	basket basket-refresh dashboards-index test install clean
 
@@ -80,6 +80,12 @@ ashare-cycle-build: ## 只读已验收 ashare-cycle 数据，离线重建 HTML/Z
 	$(PYTHON) -m scripts.exploration.a_share_index_technical_analysis.pipeline build
 
 # ── Research Product Registry（只读） ─────────────────────────────
+
+assets-list: ## 只读列出资产职责及登记的产品消费者
+	$(PYTHON) -B -m src.market_facts.asset_registry list
+
+assets-check: ## 离线校验资产定义，显式传 ASSET_DELIVERY_ROOT 时检查交付路径
+	$(PYTHON) -B -m src.market_facts.asset_registry check $(if $(ASSET_DELIVERY_ROOT),--delivery-root "$(ASSET_DELIVERY_ROOT)")
 
 PRODUCT_IDS ?=
 
