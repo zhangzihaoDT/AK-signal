@@ -554,3 +554,67 @@ def test_mixed_catalog_rejected_before_lock(bound):
     with pytest.raises(ValueError, match="catalog roots differ"):
         scheduler.delivery.complete(other, version, True)
     assert snapshot(delivery) == before
+
+
+@pytest.mark.parametrize("folder", ["runs", "scheduler"])
+def test_local_dated_receipt_redirect_fails_before_lock(bound, folder):
+    root, delivery, protected = bound
+    local = root / "dev"
+    day = "2026-12-18"
+    (local / folder).mkdir(parents=True)
+    (protected / folder / day).mkdir(parents=True)
+    (local / folder / day).symlink_to(protected / folder / day)
+    before = snapshot(delivery), snapshot(local)
+    with pytest.raises(ValueError, match="unsafe"):
+        if folder == "runs":
+            scheduler.daily.execute(invocation(publish=True), clock(), local)
+        else:
+            scheduler.poll(clock(), local, lambda _: pytest.fail("unexpected launch"))
+    assert (snapshot(delivery), snapshot(local)) == before
+
+
+@pytest.mark.parametrize("mode", ["rollback", "publish_version", "replay"])
+def test_receipt_date_changed_by_version_rejects_redirect(bound, monkeypatch, mode):
+    root, delivery, protected = bound
+    local = root / "dev"
+    name = "20261217-" + "1" * 16
+    (local / "versions" / name).mkdir(parents=True)
+    (local / "versions/current").mkdir()
+    (local / "latest").symlink_to("versions/current")
+    (local / "runs").mkdir()
+    (local / "runs/2026-12-17").symlink_to(protected)
+    monkeypatch.setattr(scheduler.daily, "validate_release",
+                        lambda _: {"source_version": name, "trade_date": "2026-12-17"})
+    before = snapshot(delivery)
+    args = invocation(**{mode: True if mode == "rollback" else name})
+    result = scheduler.daily.execute(args, clock(), local)
+    assert result["status"] == "FAILED" and "unsafe path" in result["error"]
+    assert (local / "latest").readlink() == Path("versions/current")
+    assert not (local / "rollback.json").exists()
+    assert snapshot(delivery) == before
+
+
+@pytest.mark.parametrize("case", ["date", "nested", "spot", "reuse"])
+def test_local_checkpoint_redirect_before_collection(bound, monkeypatch, case):
+    root, delivery, protected = bound
+    local = root / "dev"
+    capture = local / "captures/20261218/20261217"
+    args = invocation(review_from=None)
+    if case == "date":
+        capture.parent.mkdir(parents=True)
+        capture.symlink_to(protected)
+    else:
+        capture.mkdir(parents=True)
+        if case == "nested":
+            (capture / "raw").symlink_to(protected)
+        else:
+            (local / "captures/link").symlink_to(protected)
+            setattr(args, "spot_capture" if case == "spot" else "reuse_capture", "captures/link")
+    before = snapshot(delivery), snapshot(local)
+    previous, target = date(2026, 12, 17), date(2026, 12, 18)
+    manifest = {"instruments": [{"source_window_start": "2026-01-01"}]}
+    monkeypatch.setattr(scheduler.daily, "read_parent", lambda _: (previous, manifest, {}, {}))
+    calendar = SimpleNamespace(days=[previous, target], digest="test")
+    with pytest.raises(ValueError, match="unsafe"):
+        scheduler.daily.run_version(local, target, local, calendar, args, None)
+    assert (snapshot(delivery), snapshot(local)) == before

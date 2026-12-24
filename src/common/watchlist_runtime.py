@@ -83,7 +83,7 @@ def physical(path):
 
 
 def check_capture(state, path):
-    if not path.is_relative_to(state / "captures") or ".." in path.parts:
+    if state / "captures" not in path.parents or ".." in path.parts:
         raise ValueError("unsafe capture")
     physical(path)
     # Only the selected checkpoint is writable. Never traverse the historical store.

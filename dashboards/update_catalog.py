@@ -149,13 +149,17 @@ def card(entry: dict) -> str:
     </article>'''
 
 
-def render(entries: list[dict]) -> str:
-    now = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M")
-    cards = "\n".join(card(entry) for entry in entries)
-    manual_rows = "".join(
+def command_rows(entries: list[dict]) -> str:
+    return "".join(
         f"<tr><td>{escape(entry['title'])}</td><td><code>{escape(entry.get('command', '见 README'))}</code></td></tr>"
         for entry in entries
     )
+
+
+def render(entries: list[dict]) -> str:
+    now = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M")
+    cards = "\n".join(card(entry) for entry in entries)
+    manual_rows = command_rows(entries)
     available = sum(entry["report"] is not None and entry["report"].is_file() for entry in entries)
     return f'''<!doctype html>
 <html lang="zh-CN">
@@ -280,6 +284,8 @@ def verify_locked(version, entries=None):
     ids = re.findall(r'<article class="dashboard-card" id="([^"]+)"', html)
     if ids != [item["id"] for item in entries] or card(entry) not in html:
         raise ValueError("Dashboard ordering or ETF card mismatch")
+    if f"<tbody>{command_rows(entries)}</tbody>" not in html:
+        raise ValueError("Dashboard command table mismatch")
     href = re.search(r'id="etf-volume-watch">.*?class="open-link" href="([^"]+)"', html, re.S)
     report = version / "etf_volume_watch.html"
     if not href or (CATALOG.parent / href[1]).resolve(strict=True) != report.resolve():

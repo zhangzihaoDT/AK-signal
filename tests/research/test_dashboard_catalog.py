@@ -191,3 +191,19 @@ def test_pinned_etf_and_catalog_only_recovery(tmp_path, monkeypatch):
     repaired = delivery.complete(state, version)
     assert repaired["delivered_at"] == first["delivered_at"]
     assert repaired["report_sha256"] == _sha(report)
+
+    # A correct ETF card and link alone cannot certify the manual command table.
+    entry = next(e for e in update_catalog.catalog_entries() if e["id"] == "etf-volume-watch")
+    stale = catalog.read_text().replace(
+        update_catalog.command_rows([entry]),
+        update_catalog.command_rows([{**entry, "command": "make watchlist-daily --publish"}]),
+    )
+    assert "--publish" in stale
+    catalog.write_text(stale)
+    with pytest.raises(ValueError, match="command table"):
+        update_catalog.verify_etf(version)
+    assert catalog.read_text() == stale
+    recovered = delivery.complete(state, version)
+    assert "--publish" not in catalog.read_text()
+    assert recovered["delivered_at"] == first["delivered_at"]
+    assert update_catalog.verify_etf(version)["catalog_sha256"] == _sha(catalog)
