@@ -4,13 +4,13 @@
 
 ## 工程验证
 
-观察池的[版本化部署工具](docs/WATCHLIST_RUNTIME.md)目前仅在临时环境验收，未切换生产。
+75 万手 ETF 观察池已于 2026-12-21 切换到[独立版本化部署](docs/WATCHLIST_RUNTIME.md)。查看实际运行版本时同时核对部署记录、LaunchAgent 和交付回执。
 
 交易日历用 `make calendar-check` 只读检查三份配置及到期提醒，分市场续期流程见[日历治理](docs/CALENDAR_GOVERNANCE.md)。
 
 使用 Python 3.13.5 与 uv 0.7.9，在仓库根目录执行 `make verify`。GitHub Actions 使用[同一入口](.github/workflows/verify.yml)。首次安装需要访问包索引，缓存齐备后可执行 `UV_OFFLINE=1 make verify`。
 
-**生产 LaunchAgent 仍使用 `.venv`。** 在生产隔离完成前，请勿在本仓库直接执行裸 `uv sync` 或 `uv run`，它们默认可能同步该目录。`make install` 只准备 `.venv-verify`，`make verify` 在此基础上检查锁文件、包兼容性、独立 runtime 导入与内存 Parquet 往返、Ruff 和全部 pytest 测试。原有业务命令及 `make test` 保留原解释器配置。
+生产使用独立版本目录内的 `.venv`。工作树 `.venv` 供本地命令使用，原交付树环境还承担首版回退职责。禁止直接同步这些环境或执行裸 `uv sync`、`uv run`。`make install` 只准备 `.venv-verify`，`make verify` 在此基础上检查锁文件、包兼容性、独立 runtime 导入与内存 Parquet 往返、Ruff 和全部 pytest 测试。原有业务命令及 `make test` 保留原解释器配置。
 
 - 依赖定义见 [pyproject.toml](pyproject.toml)，解析版本及哈希见 [uv.lock](uv.lock)。runtime 为生产运行依赖，dev 为 pytest 和 Ruff，calendar 为日历工具，research 为专题研究依赖。默认组为 runtime 和 dev，验证安装全部四组。旧 requirements 文件只保留迁移提示，不再声明依赖。
 - 更新依赖时修改声明，然后执行 `UV_PROJECT_ENVIRONMENT=.venv-verify uv lock`，审阅锁文件差异并重新验证。CI 不更新锁文件。
@@ -40,7 +40,8 @@ AKsignal **不新增或维护独立交易策略运行体系**，不生成交易�
 
 | 数据资产 | 当前来源 / 处理边界 |
 |---|---|
-| ETF 行情 | 东方财富 / 新浪模块路由；AKShare 为适配器。保留逐序列来源、日期和价格口径，不拼接已知不同口径。 |
+| ETF 普通行情 | 东方财富 / 新浪模块路由；AKShare 为适配器。保留逐序列来源、日期和价格口径，不拼接已知不同口径。 |
+| 317 只 ETF 观察池 | 腾讯原始日线与上交所、巨潮资讯等公告证据用于自主前复权。新浪未复权收盘用于当日锚点校验。 |
 | 股票及沪深300 | Longbridge OpenAPI / ForwardAdjust；公司行为算法未独立认证时保持 `price_basis_verified=false`。 |
 | 核心指数 | 按 `core_indices.yaml` 固定来源；Longbridge 与中证官方指数序列各自独立。 |
 | 股指期货 | CFFEX 官方日行情；按具体到期合约记录，不拼接连续合约。 |
@@ -56,18 +57,17 @@ AKsignal 在公共行情事实之上建立 **Financial Operators V1.0.0**：面�
 
 ## 研究产品与运行
 
-Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。仍保留九个研究产品，入口见 [`dashboards/index.html`](dashboards/index.html)；其中只有 75 万手 ETF 观察池按既有独立调度运行，其余按需生成。退役范围与共享资产保留清单见 [MARKET_FACTS_DAILY_RETIREMENT.md](docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
+Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。仍保留九个研究产品，入口见 [`dashboards/index.html`](dashboards/index.html)；其中只有 75 万手 ETF 观察池由托管 LaunchAgent 定时运行，其余按需生成。退役范围与共享资产保留清单见 [MARKET_FACTS_DAILY_RETIREMENT.md](docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 ```bash
-make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"
-make dashboards-index
 make products-list
 make products-status
 make products-check
-make test
 ```
 
-九个研究产品的唯一权威注册定义是 [`config/research_products.yaml`](config/research_products.yaml)。`make products-list` 查看稳定定义，`make products-status` 从真实证据查询新鲜度，`make products-check` 校验定义、路径和证据；发现流程见 [Research Product Registry](docs/RESEARCH_PRODUCTS.md)。研究产品包括 AZ 仓位观察、75万手 ETF 均线观察、ETF 风险计算器、新能源汽车产业观察、ashare-cycle、Holdings Dashboard、IC500 Full Trend、A-Shape V2 与 Basket Compare V2。刷新卡片链接与元信息运行 `make dashboards-index`（由 Registry 驱动）；看板 HTML 仍留在原有 `data/audits/` 或不可变版本路径，不复制到目录页。
+九个研究产品的唯一权威注册定义是 [`config/research_products.yaml`](config/research_products.yaml)。`make products-list` 查看稳定定义，`make products-status` 从真实证据查询新鲜度，`make products-check` 校验定义、路径和证据；发现流程见 [Research Product Registry](docs/RESEARCH_PRODUCTS.md)。研究产品包括 AZ 仓位观察、75万手 ETF 均线观察、ETF 风险计算器、新能源汽车产业观察、ashare-cycle、Holdings Dashboard、IC500 Full Trend、A-Shape V2 与 Basket Compare V2。经授权刷新卡片链接与元信息时运行 `make dashboards-index`（由 Registry 驱动）；看板 HTML 仍留在原有 `data/audits/` 或不可变版本路径，不复制到目录页。
+
+`products-list`、`products-status` 和 `products-check` 均为只读查询。Registry 中的观察池生成命令描述本地调用方式，禁止从交付工作树直接执行正式发布。授权维护与回退见[运行手册](docs/WATCHLIST_RUNTIME.md)。
 
 ## 项目结构
 

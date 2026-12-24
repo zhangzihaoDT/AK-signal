@@ -1,6 +1,6 @@
 # AKsignal — 当前操作手册
 
-更新：2026-12-18 · v1.0.0 Financial Data Assets & Research Platform。Market Facts 统一日报已于 2026-12-18 退役；当前活跃研究产品以 `dashboards/index.html` 为准，退役范围见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。业务架构思考与调整记录在 `config/decisions/`；工程历史与迁移过程见 `docs/archive/`，不作为当前运行规范。能力总览真源为 `docs/ARCHITECTURE_MAP.md`，模块来源真源为 `config/observation_sources.yaml`。
+更新：2026-12-22 · v1.0.0 Financial Data Assets & Research Platform。Market Facts 统一日报已于 2026-12-18 退役；活跃产品定义以 `config/research_products.yaml` 为准，展示入口为 `dashboards/index.html`，退役范围见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。业务架构思考与调整记录在 `config/decisions/`；工程历史与迁移过程见 `docs/archive/`，不作为当前运行规范。能力总览真源为 `docs/ARCHITECTURE_MAP.md`，通用来源策略见 `config/observation_sources.yaml`，观察池复权链按资产契约和版本 Manifest 核验。
 
 ## 定位与边界
 
@@ -14,14 +14,14 @@ GridTrading 独立承担策略开发、参数优化、策略回测、交易信�
 
 ETF 复权与未复权行情、HPR 历史赔率、ETF Risk Profile V1.3 风险画像（MDD/DDR/LDD 最长回撤持续时间/HPLR-40D 四项核心风险）、MA200 / MA250 趋势指标、历史价格通道及通用组合风险指标归 AKsignal。NTWR-A、等额网格、SMA200 趋势交易策略及其回测与绩效评估归 GridTrading。MA200 是研究指标，GridTrading 可以复用其计算结果，自行维护 SMA200 策略规则。
 
-跨项目仅通过版本化 Data Serving Contract 交付标准化行情与约定的指标产物，附带 Manifest、版本和质量状态。双方不得直接依赖对方内部代码或目录，不重复建设同类行情资产。完整归属见 [架构图](docs/ARCHITECTURE_MAP.md)。
+新增跨项目供给仅通过版本化 Data Serving Contract 交付标准化行情与约定的指标产物，附带 Manifest、版本和质量状态。双方不得直接依赖对方内部代码或目录，不重复建设同类行情资产。历史脚本与持仓输入例外见[供给契约](docs/DATA_SERVING_CONTRACT.md)。完整归属见 [架构图](docs/ARCHITECTURE_MAP.md)。
 
 AKsignal 的正式输出是带来源、交易日、价格口径、覆盖状态、质量状态、快照和 Manifest 证据的金融数据资产，以及消费这些资产的 Market Facts 与专题研究。市场事实不等同于交易信号；Holdings Dashboard 仅观察个人资产与持仓事实，不下单、不生成策略动作。
 
 ## 正式来源
 
 - **个股**：仅长桥 OpenAPI / Longbridge ForwardAdjust，趋势、收益与位置共用同一快照；沪深300基准同源，000300.SH 为指数值。观察池为固定股票池与8个研究篮子并集，统一代码后69只；禾赛02525明确排除，当前68只有效。研究新增注册仅 monitor_only，不扩展主题确认权或策略准入。
-- **ETF**：东方财富/新浪模块内部路由；AKShare 是适配器而非供应商。保留实际来源和价格依据，不拼接已知不同口径。ETF与个股/行业不互为备用。ETF 复权行情公共数据资产与生命周期管理唯一归属 `src/market_facts/etf_adjusted/`：统一提供只读读取、`run/scan`、只读 `check_coverage` 与显式按需生产 `ensure_coverage`；不依赖 Risk Profile/HPR 等 Financial Operators，不隐式切正式 `latest`。Data Publishing 与 Product Publishing 分离，依赖方向禁止 `src/` 反向导入 `scripts.validation/`；架构门禁见 `tests/market_facts/test_etf_adjusted_architecture.py`，契约见 `docs/ETF_ADJUSTED_ASSET_LIFECYCLE.md` 与 `docs/ETF_ADJUSTED_PUBLISHING_CONTRACT.md`。
+- **ETF**：317 只观察池用腾讯原始日线及上交所、巨潮资讯公告证据自主前复权，用新浪未复权收盘校验锚点。普通 ETF 行情使用东方财富/新浪模块内部路由；AKShare 是适配器而非供应商。保留实际来源和价格依据，不拼接已知不同口径。ETF与个股/行业不互为备用。ETF 复权行情公共数据资产与生命周期管理唯一归属 `src/market_facts/etf_adjusted/`：统一提供只读读取、`run/scan`、只读 `check_coverage` 与显式按需生产 `ensure_coverage`；不依赖 Risk Profile/HPR 等 Financial Operators，不隐式切正式 `latest`。Data Publishing 与 Product Publishing 分离，依赖方向禁止 `src/` 反向导入 `scripts.validation/`；架构门禁见 `tests/market_facts/test_etf_adjusted_architecture.py`，契约见 `docs/ETF_ADJUSTED_ASSET_LIFECYCLE.md` 与 `docs/ETF_ADJUSTED_PUBLISHING_CONTRACT.md`。
 - **核心指数**：`core_indices.yaml` 固定8个宽基+1个红利低波风格参照；按指数固定来源：7个宽基为长桥NoAdjust，中证2000（932000）与红利低波H30269为中证官方价格指数；不强求单一供应商，不自动跨源回退或拼接，独立于ETF产品池。观察事实固定保留全部行，映射/目标日缺失保留UNAVAILABLE，不用ETF代替；模块不完整进入PARTIAL。规范见 `docs/CORE_INDEX_OBSERVATION.md`。
 - **衍生品**：`derivatives.yaml`首期注册中金所IC，使用中金所官方HTTP日行情文件；按具体到期合约记录收盘、结算、量仓及同批现货基差，不拼接连续合约。日期使用CN独立日历代理，来源文件日期与摘要独立记录。见 `docs/DERIVATIVE_OBSERVATION.md`。
 - **行业**：通达信官方 .day；固定128个TDX二级研究行业，分类版本20261016，清单在 `config/tdx_research_industry_20261016.csv`。`data/sources/tdx/raw/day` 为历史基座，命中目标日零请求；缺日按官方ZIP成员做Range获取、本地仅追加。重叠历史改写必须明确报错，不静默覆盖。独立计算收益/RPS；SW2021仅历史研究，无正式备用回退。
@@ -38,17 +38,17 @@ AKsignal 的正式输出是带来源、交易日、价格口径、覆盖状态�
 
 ## 运行、发布与研究产品
 
-Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。当前活跃产品以 `dashboards/index.html` 的九张卡片为准。`make watchlist-daily WATCHLIST_FLAGS="--date YYYY-MM-DD --publish"` 是唯一保留的定时研究/发布链，其现有调度、资产 `latest` 与发布产物不变；其余研究产品按各自入口按需生成。
+统一日报已于 2026-12-18 退役，不恢复其 Scheduler、Runner 或 Hub 入口。九产品中仅 ETF 观察池由 LaunchAgent 启动托管 Scheduler，再调用同版本 daily 模块。其余产品按需生成。Registry 的本地命令不授予生产权限。禁止从交付工作树直接发布或回滚观察池。调度变更、正式发布与首页更新须有相应授权，先读[运行手册](docs/WATCHLIST_RUNTIME.md)。
 
 保留的通用原子写、哈希、交易日历、质量门、来源隔离与数据源适配器继续服务九个研究产品及数据资产；不得因日报退役删除 Market Facts 公共能力或历史证据。退役范围、外部 Hub 依赖与共享资产保留清单见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。
 
-不得为清理而删除活跃研究产物、已验证来源证据或被引用快照。原统一日报的 `.run_day` 历史、检查点、日志、回执和最后的 `outputs` 作为只读证据归档；Basket Compare 等研究目录不得纳入日报归档范围。
+`data/audits/` 同时存放活跃报告、生产基准与历史证据，按[资产保留规则](data/README.md)核查引用，不得整体归档。不得为清理而删除活跃研究产物、已验证来源证据或被引用快照。原统一日报的 `.run_day` 历史、检查点、日志、回执和最后的 `outputs` 作为只读证据归档；Basket Compare 等研究目录不得纳入日报归档范围。
 
 `basket_compare` 是独立研究报告：7个研究篮子 + 高现金流参照，共8条净值/63只去重个股，长桥ForwardAdjust收盘价/同源沪深300。组间等权、组内等权 + 季度再平衡为默认结构指数，买入持有为对照；QR/BH共享同一名单、起点、快照、上市前现金规则和HS300日历，唯一差异是再平衡规则。报告同时展示RS、区间/20日参与度、集中度与重叠诊断；不含汇率/费用，不宣称真实组合收益、历史可执行策略或已验证总回报。入口及来源见 `docs/RESEARCH_BASKETS.md`。
 
 ## 工程维护
 
-- Python 3.13.5，依赖真源为 `pyproject.toml` 和 `uv.lock`。本地与 CI 使用 `make verify`，隔离验证目录为 `.venv-verify`。生产仍使用 `.venv`，禁止对该环境同步依赖或直接运行默认指向它的裸 `uv sync` / `uv run`。具体分组、锁文件维护和真实资产校验见 README。
+- Python 3.13.5，依赖真源为 `pyproject.toml` 和 `uv.lock`。本地与 CI 使用 `make verify`，隔离验证目录为 `.venv-verify`。生产使用运行根 `releases/<sha>/.venv`。保留工作树 `.venv` 供本地命令及首版回退，禁止同步上述两个环境或直接运行裸 `uv sync` / `uv run`。具体分组、锁文件维护和真实资产校验见 README。
 
 - 不修改或输出 `.env` 凭证；长桥适配器仅行情接口，不交易。
 - 配置真源：主题/研究分组 `theme_registry.yaml`，固定观察资产注册 `selection_universe.yaml`，研究观察 `research_observations.yaml`，研究篮子 `research_baskets.yaml`。这些配置不授予交易准入或执行权。不重复维护资产清单；未注册主题按现有观察降级规则处理。
