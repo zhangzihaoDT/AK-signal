@@ -1,13 +1,33 @@
 # Changelog
 
-## Unreleased — 2026-12-18 · ashare-cycle independent data refresh and build
+## v2.0.0 — Financial Data Assets & Research Platform
+
+相对 v1.0.0（`794fa6d`），平台将行情资产、公共计算、研究产品和定时交付分开治理。正式发布日期以 GitHub Release 为准。发布检查与恢复步骤见[发布手册](docs/RELEASE.md)。
+
+### 使用与迁移
+
+- 统一 Market Facts 日报及其调度、Runner、Hub 入口退役。原用户从 `make products-list` 查找九个研究产品，使用 `make products-status` 区分真实新鲜度、待人工输入和固定快照。仅 75 万手 ETF 观察池定时交付。
+- 从 `make assets-list` 查询 24 项资产的定义、存储与直接消费者。ETF 自主复权资产支持历史覆盖检查、显式补齐、版本化发布及证据追溯。研究产品构建不得隐式切换正式行情版本。
+- 公共计算层登记 HPR 1.4.1 与 ETF Risk Profile 1.3.0。平台升版保留各算子、数据契约及 Schema 的独立版本，无需迁移历史资产。GridTrading 继续独立负责策略与交易。
+
+### 工程与运行
+
+- 以 Python 3.13.5、`pyproject.toml` 和 `uv.lock` 复建隔离环境。本地与 GitHub Actions 统一执行 `make verify`，涵盖依赖、运行时、Ruff、架构门禁及离线回归。
+- 沪深与香港交易日历覆盖至 2027 年末，增加官方来源复核、跨年检查和到期提醒。超出覆盖期时拒绝推断交易日。
+- 生产观察池使用独立部署目录、版本专属解释器和激活记录。正式写入核验受管身份与实际写入路径。首页校验覆盖观察池链接和命令表。历史工作树的旧代码不会因升版自动取得保护。
+
+### 早期变更记录
+
+下列日期与测试计数属于各次变更当时的验收记录。
+
+#### 2026-12-18 · ashare-cycle independent data refresh and build
 
 - 新增 `scripts/exploration/a_share_index_technical_analysis/pipeline.py` 及 `make ashare-cycle-refresh` / `ashare-cycle-build`；Data Refresh 只更新本专题的实际输入并写验收回执，Product Build 只读已验收数据离线重建 HTML/ZIP，二者不再互相调用。
 - 使用既有来源与 `--tencent-fallback` 将对 ashare-cycle 可见的 5 个中证官方指数、2 个新浪未复权 ETF overlay、9 行核心宽基卡片和双创50卡片刷新到 2026-12-17；`products-status` 从 `STALE_DATA_ASSET` 转为 `FRESH`。专属验收、构建回执与 `generate.py --manifest` 记录输入/输出摘要；隔离候选不切换 main 资产或产品。
 - 新增数据刷新/生成失败保留旧资产或旧产物、拒绝未接受 Manifest 等回归；`core_indices` 支持相对回执路径并消除隔离工作树的绝对路径。
 - 验证：全量 710 passed、17 subtests passed；`products-check` 通过；离线（socket blocked）Product Build 成功且 HTML 与上轮一致。
 
-## Unreleased — 2026-12-18 · ETF Risk Calculator independent update validation
+#### 2026-12-18 · ETF Risk Calculator independent update validation
 
 - 使用正式 `watchlist_daily_750k/latest` 的 `20261217-3a22a39869fe86f1`（317 只、trade_date 2026-12-17）离线重算 ETF 风险计算器候选产物；数据日由 2026-12-14 更新为 2026-12-17，`products-status` 由 `STALE_PRODUCT` 变为 `FRESH`。
 - 核验两只已验收全历史候选（159611、159545）：其 2026-12-14 日历不能覆盖当前 2026-12-17 目标日，`check_coverage` 判定不覆盖，未进入本次计算；317 只全部使用正式 latest。
@@ -15,7 +35,7 @@
 - 未改 Risk Profile V1.3/算子/计算口径，未联网刷新行情，未切换正式资产指针；候选产物只在隔离工作树中验证，等待正式发布确认。
 - 验证：隔离工作树全量 705 passed、17 subtests passed；`products-check` 通过，`etf-risk-calculator` 为 `FRESH`；九卡目录刷新，其他八产品及调度状态无变化。
 
-## Unreleased — 2026-12-18 · Research Product Registry V1.0
+#### 2026-12-18 · Research Product Registry V1.0
 
 - 新增 `config/research_products.yaml` 及最小 `research_products.schema.json`：登记九个活跃研究产品的稳定 ID、名称、状态、业务用途、看板展示、产物入口、生成方式/限制、数据依赖、算子依赖、更新策略和新鲜度策略；不保存实时数据日或质量状态。
 - 新增 `src/research/product_registry.py`：确定性 Registry 校验器、命名真实证据 probe、只读 `products-list` / `products-status` / `products-check` CLI；区分 `FRESH`、`FIXED_SNAPSHOT`、`MANUAL_INPUT_PENDING`、`STALE_PRODUCT`、`STALE_DATA_ASSET` 与 `UNKNOWN`。
@@ -23,7 +43,7 @@
 - 新增 `make products-list`、`products-status`、`products-check` 和 [Agent 产品发现指引](docs/RESEARCH_PRODUCTS.md)；不新增调度、服务或编排，不刷新行情、不切换资产/产品指针。
 - 验证：全量 702 passed、17 subtests passed；当前真数据证据下 `make products-check` 通过（FRESH=2、FIXED_SNAPSHOT=2、MANUAL_INPUT_PENDING=1、STALE_DATA_ASSET=2、STALE_PRODUCT=2），目录九链接有效且无 Market Facts 卡片。
 
-## Unreleased — 2026-12-18 · Market Facts Daily retirement
+#### 2026-12-18 · Market Facts Daily retirement
 
 - 统一 Market Facts 日报退役；从活跃看板目录移除 `market-facts-daily`，保留九个研究产品及现有产物。
 - 移除 `src/observation/**`、`src/daily_run.py`、`src/daily_scheduler.py`、`src/daily_schedule.py`、`src/daily_hub.py`、`src/hub/daily.py`、`src/market_snapshot.py`、`src/common/sleep_guard.py`、`src/common/warnings.py` 及对应 Makefile、路由、配置和测试。
