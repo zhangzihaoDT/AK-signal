@@ -77,7 +77,26 @@
     <p class="summary"><strong>09</strong> 个可用看板 <span class="summary-dot"></span> 按数据截止日降序 · 本机离线入口</p>
     <p class="hint">手动更新：重建对应报告后运行 <code>make dashboards-index</code>；各看板命令见 <a href="README.md">dashboards/README.md</a>。</p>
     <section class="grid" aria-label="看板列表">
-      <article class="dashboard-card" id="csi500-price-channel">
+      <article class="dashboard-card" id="etf-volume-watch">
+      <div class="preview preview-etf"><svg viewBox="0 0 640 260" role="img" aria-label="ETF 分类表格示意">
+          <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
+          <rect x="48" y="28" width="96" height="28" rx="6" fill="#7ECDEB"/>
+          <path d="M160 42h96m16 0h96m16 0h96m16 0h96" stroke="#DDEFF8" stroke-width="28"/>
+          <rect x="48" y="70" width="544" height="160" rx="8" fill="#FFF" stroke="#E4EDF2" stroke-width="2"/>
+          <path d="M48 110h544M48 150h544M48 190h544M230 70v160M412 70v160" stroke="#E4EDF2" stroke-width="2"/>
+          <path d="M70 90h96m88 0h64m114 0h108" stroke="#174A7C" stroke-width="7" stroke-linecap="round"/>
+          <path d="M432 130h126m-126 40h90m-90 40h54" stroke="#2D8BBF" stroke-width="7" stroke-linecap="round"/>
+        </svg></div>
+      <div class="card-body">
+        <div class="card-kicker"><span>专题研究</span><span class="status ready">可打开</span></div>
+        <h2>75万手 ETF 均线观察</h2>
+        <p class="subtitle">固定样本 · FAF 分类 · ashare-cycle 关注指数</p>
+        <p class="description">查看 2026-11-20 成交量至少 75 万手的固定 ETF 样本，按 FAF 功能类别浏览；ashare-cycle 核心观察对象以色块标注。目录指向每日发布的最新已验收版本。</p>
+        <div class="meta"><span>数据截至 <strong>2026-12-24</strong></span><span>页面生成 <strong>2026-12-24 21:10</strong></span></div>
+        <div class="card-actions"><a class="open-link" href="../data/sources/etf_adjusted/v1.1/watchlist_daily_750k/versions/20261224-24a2ff4b52fa87ae/etf_volume_watch.html">打开看板 <span aria-hidden="true">↗</span></a><span class="local-mark">本机文件</span></div>
+      </div>
+    </article>
+<article class="dashboard-card" id="csi500-price-channel">
       <div class="preview preview-channel"><svg viewBox="0 0 640 260" role="img" aria-label="指数价格轨道图预览">
           <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
           <path d="M48 50H594M48 105H594M48 160H594M48 215H594" stroke="#E4EDF2" stroke-width="2"/>
@@ -137,25 +156,6 @@
         <p class="description">查看持股数量、收盘市值、现金与仓内权重，并核对港股汇率折算。</p>
         <div class="meta"><span>数据截至 <strong>2026-12-17</strong></span><span>页面生成 <strong>2026-12-18 08:41</strong></span></div>
         <div class="card-actions"><a class="open-link" href="../data/audits/az_position_watch/20261217/az_position_watch.html">打开看板 <span aria-hidden="true">↗</span></a><span class="local-mark">本机文件</span></div>
-      </div>
-    </article>
-<article class="dashboard-card" id="etf-volume-watch">
-      <div class="preview preview-etf"><svg viewBox="0 0 640 260" role="img" aria-label="ETF 分类表格示意">
-          <rect width="640" height="260" rx="18" fill="#F7FBFD"/>
-          <rect x="48" y="28" width="96" height="28" rx="6" fill="#7ECDEB"/>
-          <path d="M160 42h96m16 0h96m16 0h96m16 0h96" stroke="#DDEFF8" stroke-width="28"/>
-          <rect x="48" y="70" width="544" height="160" rx="8" fill="#FFF" stroke="#E4EDF2" stroke-width="2"/>
-          <path d="M48 110h544M48 150h544M48 190h544M230 70v160M412 70v160" stroke="#E4EDF2" stroke-width="2"/>
-          <path d="M70 90h96m88 0h64m114 0h108" stroke="#174A7C" stroke-width="7" stroke-linecap="round"/>
-          <path d="M432 130h126m-126 40h90m-90 40h54" stroke="#2D8BBF" stroke-width="7" stroke-linecap="round"/>
-        </svg></div>
-      <div class="card-body">
-        <div class="card-kicker"><span>专题研究</span><span class="status ready">可打开</span></div>
-        <h2>75万手 ETF 均线观察</h2>
-        <p class="subtitle">固定样本 · FAF 分类 · ashare-cycle 关注指数</p>
-        <p class="description">查看 2026-11-20 成交量至少 75 万手的固定 ETF 样本，按 FAF 功能类别浏览；ashare-cycle 核心观察对象以色块标注。目录指向每日发布的最新已验收版本。</p>
-        <div class="meta"><span>数据截至 <strong>2026-12-17</strong></span><span>页面生成 <strong>2026-12-17 21:33</strong></span></div>
-        <div class="card-actions"><a class="open-link" href="../data/sources/etf_adjusted/v1.1/watchlist_daily_750k/versions/20261217-3a22a39869fe86f1/etf_volume_watch.html">打开看板 <span aria-hidden="true">↗</span></a><span class="local-mark">本机文件</span></div>
       </div>
     </article>
 <article class="dashboard-card" id="new-energy-industry-watch">
@@ -261,9 +261,9 @@
     <details class="manual">
       <summary>手动更新命令</summary>
       <p>静态页不执行 shell；在终端运行对应命令后，再执行 <code>make dashboards-index</code> 刷新本页。也可以直接告诉我更新哪个看板。</p>
-      <div class="table-wrap"><table><tbody><tr><td>ashare-cycle</td><td><code>make ashare-cycle-refresh ASHARE_AS_OF=YYYY-MM-DD &amp;&amp; make ashare-cycle-build</code></td></tr><tr><td>ETF 风险计算器</td><td><code>.venv/bin/python scripts/exploration/etf_risk_calculator_report.py &amp;&amp; make dashboards-index</code></td></tr><tr><td>AZ 仓位观察</td><td><code>.venv/bin/python scripts/exploration/az_position_watch.py --snapshot data/audits/az_position_watch/YYYYMMDD/snapshot.json</code></td></tr><tr><td>75万手 ETF 均线观察</td><td><code>make watchlist-daily WATCHLIST_FLAGS=&quot;--date YYYY-MM-DD --publish&quot;</code></td></tr><tr><td>新能源汽车产业观察</td><td><code>.venv/bin/python scripts/exploration/new_energy_industry_watch.py</code></td></tr><tr><td>Holdings Dashboard</td><td><code>重建 Data App 并导出 HTML 后执行 make dashboards-index</code></td></tr><tr><td>IC500 Full Trend</td><td><code>.venv/bin/python scripts/exploration/ic500_trend_full.py --inline --output data/audits/ic500_trend/ic500_trend_full.html</code></td></tr><tr><td>A-Shape V2</td><td><code>重跑 data/audits/a_shape_v2/official-*/scan.py 后：.venv/bin/python scripts/exploration/a_shape_v2_report.py</code></td></tr><tr><td>Basket Compare V2</td><td><code>make basket-refresh START=YYYY-MM-DD END=YYYY-MM-DD</code></td></tr></tbody></table></div>
+      <div class="table-wrap"><table><tbody><tr><td>75万手 ETF 均线观察</td><td><code>正式生成与发布由托管观察池调度执行。手工命令仅限隔离验证，禁止在交付树运行。见 docs/WATCHLIST_RUNTIME.md。</code></td></tr><tr><td>ashare-cycle</td><td><code>make ashare-cycle-refresh ASHARE_AS_OF=YYYY-MM-DD &amp;&amp; make ashare-cycle-build</code></td></tr><tr><td>ETF 风险计算器</td><td><code>.venv/bin/python scripts/exploration/etf_risk_calculator_report.py &amp;&amp; make dashboards-index</code></td></tr><tr><td>AZ 仓位观察</td><td><code>.venv/bin/python scripts/exploration/az_position_watch.py --snapshot data/audits/az_position_watch/YYYYMMDD/snapshot.json</code></td></tr><tr><td>新能源汽车产业观察</td><td><code>.venv/bin/python scripts/exploration/new_energy_industry_watch.py</code></td></tr><tr><td>Holdings Dashboard</td><td><code>重建 Data App 并导出 HTML 后执行 make dashboards-index</code></td></tr><tr><td>IC500 Full Trend</td><td><code>.venv/bin/python scripts/exploration/ic500_trend_full.py --inline --output data/audits/ic500_trend/ic500_trend_full.html</code></td></tr><tr><td>A-Shape V2</td><td><code>重跑 data/audits/a_shape_v2/official-*/scan.py 后：.venv/bin/python scripts/exploration/a_shape_v2_report.py</code></td></tr><tr><td>Basket Compare V2</td><td><code>make basket-refresh START=YYYY-MM-DD END=YYYY-MM-DD</code></td></tr></tbody></table></div>
     </details>
-    <footer><span>本地目录 · 不上传报告与行情快照</span><span>目录刷新 2026-12-18 15:18</span></footer>
+    <footer><span>本地目录 · 不上传报告与行情快照</span><span>目录刷新 2026-12-25 13:57</span></footer>
   </main>
 </body>
 </html>
