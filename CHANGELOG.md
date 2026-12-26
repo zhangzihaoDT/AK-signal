@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.0.1 — 2026-12-26
+
+ETF 观察池的每日触发从 macOS LaunchAgent 改由 DSH 自动化任务承担。
+
+- **定时触发**：DSH 自动化任务「AKsignal ETF 观察池每日更新」在 Asia/Shanghai 的周一至周五 20:30 投递到创建它的会话。只有交易日且按时（计划时刻后 10 分钟内）的投递才通过当前托管 runtime 运行一次 `etf_watchlist_scheduler` 单次 poll，再由同版本 `etf_watchlist_daily` 完成采集、验收、发布与首页同步。不再每 30 秒轮询，也不再唤醒后自动补跑。
+- **错过窗口**：合盖休眠等导致迟到的投递只提示未更新成功并列出当前 latest 与数据日，不采集、不发布、不重试；用户在本会话明确说「重跑 ETF 观察池」后才人工复跑一次。
+- **停用 LaunchAgent**：`com.aksignal.etf-watchlist-daily` 已 bootout + disable，plist 已删除，svc 清单的 `aksignal-etf` 条目已移除；托管 runtime 的激活版本与产品 latest 未变，历史调度回执保留。
+- **文档**：[运行手册](docs/WATCHLIST_RUNTIME.md)、[架构图](docs/ARCHITECTURE_MAP.md)、README、AGENTS 及 Registry 的 `update_policy` 说明同步为 DSH 调度口径。
+- **验证**：`make products-check` 通过；托管的单次 poll 命令以已交付状态复验（WAITING，无新尝试、状态未变）；按时、迟到、非交易日的判定分支已核对。
+
 ## v2.0.0 — Financial Data Assets & Research Platform
 
 相对 v1.0.0（`794fa6d`），平台将行情资产、公共计算、研究产品和定时交付分开治理。正式发布日期以 GitHub Release 为准。发布检查与恢复步骤见[发布手册](docs/RELEASE.md)。

@@ -1,6 +1,6 @@
 # AKsignal — 当前操作手册
 
-更新：2026-12-25 · v2.0.0 Financial Data Assets & Research Platform。Market Facts 统一日报已于 2026-12-18 退役；活跃产品定义以 `config/research_products.yaml` 为准，展示入口为 `dashboards/index.html`，退役范围见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。业务架构思考与调整记录在 `config/decisions/`；工程历史与迁移过程见 `docs/archive/`，不作为当前运行规范。能力总览真源为 `docs/ARCHITECTURE_MAP.md`，通用来源策略见 `config/observation_sources.yaml`，观察池复权链按资产契约和版本 Manifest 核验。
+更新：2026-12-26 · v2.0.1 Financial Data Assets & Research Platform。Market Facts 统一日报已于 2026-12-18 退役；活跃产品定义以 `config/research_products.yaml` 为准，展示入口为 `dashboards/index.html`，退役范围见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。业务架构思考与调整记录在 `config/decisions/`；工程历史与迁移过程见 `docs/archive/`，不作为当前运行规范。能力总览真源为 `docs/ARCHITECTURE_MAP.md`，通用来源策略见 `config/observation_sources.yaml`，观察池复权链按资产契约和版本 Manifest 核验。
 
 ## 定位与边界
 
