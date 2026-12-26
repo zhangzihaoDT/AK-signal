@@ -4,7 +4,7 @@
 
 ## 工程验证
 
-75 万手 ETF 观察池已于 2026-12-21 切换到[独立版本化部署](docs/WATCHLIST_RUNTIME.md)。查看实际运行版本时同时核对部署记录、LaunchAgent 和交付回执。
+75 万手 ETF 观察池已于 2026-12-21 切换到[独立版本化部署](docs/WATCHLIST_RUNTIME.md)。查看实际运行版本时同时核对部署记录、DSH 自动化任务和交付回执。
 
 交易日历用 `make calendar-check` 只读检查三份配置及到期提醒，分市场续期流程见[日历治理](docs/CALENDAR_GOVERNANCE.md)。
 
@@ -59,7 +59,7 @@ AKsignal 在公共行情事实之上建立 **Financial Operators V1.0.0**：面�
 
 ## 研究产品与运行
 
-Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。仍保留九个研究产品，入口见 [`dashboards/index.html`](dashboards/index.html)；其中只有 75 万手 ETF 观察池由托管 LaunchAgent 定时运行，其余按需生成。退役范围与共享资产保留清单见 [MARKET_FACTS_DAILY_RETIREMENT.md](docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
+Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。仍保留九个研究产品，入口见 [`dashboards/index.html`](dashboards/index.html)；其中只有 75 万手 ETF 观察池由 DSH 自动化任务在每个交易日 20:30 触发一次，其余按需生成。退役范围与共享资产保留清单见 [MARKET_FACTS_DAILY_RETIREMENT.md](docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 ```bash
 make products-list

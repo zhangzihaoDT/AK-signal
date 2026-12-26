@@ -108,7 +108,7 @@ products:
         version: 1.4.1
     update_policy:
       mode: scheduled_daily
-      note: 既有 20:30 观察池调度及其有界重试；本 Registry 不调整生产调度。
+      note: DSH 自动化任务每交易日 20:30 触发一次；按时才执行，休眠错过不自动复跑，需人工授权后重跑。本 Registry 不调整生产调度。
     freshness:
       mode: rolling
       data_probe: etf_volume_release_trade_date

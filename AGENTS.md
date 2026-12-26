@@ -38,7 +38,7 @@ AKsignal 的正式输出是带来源、交易日、价格口径、覆盖状态�
 
 ## 运行、发布与研究产品
 
-统一日报已于 2026-12-18 退役，不恢复其 Scheduler、Runner 或 Hub 入口。九产品中仅 ETF 观察池由 LaunchAgent 启动托管 Scheduler，再调用同版本 daily 模块。其余产品按需生成。Registry 的本地命令不授予生产权限。禁止从交付工作树直接发布或回滚观察池。调度变更、正式发布与首页更新须有相应授权，先读[运行手册](docs/WATCHLIST_RUNTIME.md)。
+统一日报已于 2026-12-18 退役，不恢复其 Scheduler、Runner 或 Hub 入口。九产品中仅 ETF 观察池有每日调度：DSH 自动化任务每交易日 20:30 触发一次托管 `etf_watchlist_scheduler`，按时才调用同版本 daily 模块。原 LaunchAgent 已停用移除，休眠错过不自动复跑，需授权后手动复跑。其余产品按需生成。Registry 的本地命令不授予生产权限。禁止从交付工作树直接发布或回滚观察池。调度变更、正式发布与首页更新须有相应授权，先读[运行手册](docs/WATCHLIST_RUNTIME.md)。
 
 保留的通用原子写、哈希、交易日历、质量门、来源隔离与数据源适配器继续服务九个研究产品及数据资产；不得因日报退役删除 Market Facts 公共能力或历史证据。退役范围、外部 Hub 依赖与共享资产保留清单见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。
 

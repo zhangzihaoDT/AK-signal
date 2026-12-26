@@ -44,7 +44,7 @@ GridTrading 独立承担策略开发、回测、交易信号、账本与自动�
 ## 运行模型
 
 - 数据资产按需刷新，各资产有自己的来源、Manifest 与版本指针；研究产品按需生成。**没有统一日报驱动**，产品不默认触发采集或修改数据资产。
-- 唯一定时链由 launchd 启动固定版本的 `etf_watchlist_scheduler`，20:30 起按交易日和重试规则调用同版本 `etf_watchlist_daily`。svc 管理服务状态。实际路径与权限见[运行手册](WATCHLIST_RUNTIME.md)。
+- 唯一定时链是 DSH 自动化任务：每交易日 20:30 触发一次固定版本的 `etf_watchlist_scheduler` 单次 poll，再调用同版本 `etf_watchlist_daily`。原 launchd LaunchAgent 已停用并移除；迟到或休眠错过的投递只提示未更新成功，不自动补跑。实际路径与权限见[运行手册](WATCHLIST_RUNTIME.md)。
 - 观察池数据版本与产品目前由 daily 共同编排，`point_latest` 仍在研究层。资产归属及过渡实现见[发布契约](ETF_ADJUSTED_PUBLISHING_CONTRACT.md)。
 - 其余产品：`ashare-cycle`、Basket Compare、ETF 风险计算器、新能源汽车观察、AZ、Holdings、IC500、A-Shape 均通过各自入口按需生成。
 - 不再使用 `outputs` 作为九产品总入口。`outputs` 只作为最后日报批次的只读历史证据；Basket Compare 等其他产品仍有自己的指针/版本路径。
@@ -64,7 +64,7 @@ GridTrading 独立承担策略开发、回测、交易信号、账本与自动�
 
 ## 外部关系
 
-- AKsignal 自有 macOS watchlist LaunchAgent 继续维护当前观察池；**原主日报 LaunchAgent 已退役且当前未加载**，不重新启用。
+- AKsignal watchlist 的每日触发由 DSH 自动化任务负责；原 watchlist LaunchAgent 与原主日报 LaunchAgent 均已停用移除，不重新启用。
 - `mashang-hub` 代码中仍有 `aksignal-daily` / `aksignal-scheduler` 注册，见退役文档的跨仓清单；本阶段未修改工作区外项目，也未创建兼容入口。后续需由 Hub 侧按退役状态撤下。
 - GridTrading 数据消费仍应走版本化 Data Serving Contract；当前现实是有限的研究脚本引用与文件路径耦合，不能据此新增产品级耦合。
 
