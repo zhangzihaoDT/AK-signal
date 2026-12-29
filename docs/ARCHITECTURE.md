@@ -26,7 +26,7 @@ Longbridge / EM / Sina / Tencent / SSE / CNINFO / CSIndex / CFFEX / TDX
 | Research Products | [产品登记](../config/research_products.yaml) | 定义产物、依赖、生成方式和新鲜度策略。首页是登记与实际证据的投影 |
 | Jobs | [运行手册](WATCHLIST_RUNTIME.md) | 编排任务与交付，记录运行身份和回执。上线代码版本与产品版本各自管理 |
 
-Market Facts 统一日报已于 2026-12-18 退役，不再有 `make run-day` 日常入口。九个研究产品的固定入口是 [`http://localhost:8765/`](LOCAL_WEB_SERVICE.md)（V2.1 只读本地 Web 服务，按请求实时投影 Registry）；`dashboards/index.html` 只作离线快照。保留的 75 万手 ETF 观察池仍有独立日程。当前行业正式来源为 TDX Research Industry；SW 历史行情和来源证据保留，但 SW RPS 更新、确认及报告链已退役。详见 [日报退役记录](MARKET_FACTS_DAILY_RETIREMENT.md)。
+Market Facts 统一日报已于 2026-12-18 退役，不再有 `make run-day` 日常入口。九个研究产品的固定入口是 [`http://localhost:8765/`](LOCAL_WEB_SERVICE.md)（V2.1 只读本地 Web 服务，按请求实时投影 Registry）。V2.1.1 起静态 `dashboards/` 目录已退役，daily 只写被 Git 忽略的 `data/` 状态。保留的 75 万手 ETF 观察池仍有独立日程。当前行业正式来源为 TDX Research Industry；SW 历史行情和来源证据保留，但 SW RPS 更新、确认及报告链已退役。详见 [日报退役记录](MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 正式事实不能被研究解释或下游策略改写。来源失败、目标日缺失、历史不足和价格口径未知必须显式保留，不能用旧数据冒充新数据，也不能把价格位置解释为交易建议。
 
@@ -39,8 +39,7 @@ Market Facts 统一日报已于 2026-12-18 退役，不再有 `make run-day` 日
 | `src/observation/` | 已随统一日报退役；由 Git 历史与归档证据保留 |
 | `src/research/baskets/` | 正式 Basket Compare V2 的 comparison/nav/report 链路 |
 | `src/hub/` | 只读已 hash-pin 的 Basket Compare 研究摘要；不抓行情、不执行策略。Daily Hub 已退役 |
-| `src/webapp/` | V2.1 只读本地 Web 服务（`http://localhost:8765/`）：Registry 实时投影、JSON API、产物读取；不采集、不写盘、不调度 |
-| `dashboards/` | 离线目录快照与刷新工具，不复制、不托管报告或数据 |
+| `src/webapp/` | V2.1 只读本地 Web 服务（`http://localhost:8765/`）：Registry 实时投影、JSON API、产物读取；不采集、不写盘、不调度。`dashboards/` 静态目录已退役 |
 
 正式入口、数据来源及当前覆盖范围以 [ARCHITECTURE_MAP](ARCHITECTURE_MAP.md)、[OBSERVATION_DATA_SOURCES](OBSERVATION_DATA_SOURCES.md) 和 [PROJECT_STRUCTURE](PROJECT_STRUCTURE.md) 为准。
 

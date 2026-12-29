@@ -132,7 +132,7 @@ products:
       path: data/audits/etf_risk_calculator/etf_risk_calculator.html
     generation:
       entrypoint: scripts/exploration/etf_risk_calculator_report.py
-      command: .venv/bin/python scripts/exploration/etf_risk_calculator_report.py && make dashboards-index
+      command: .venv/bin/python scripts/exploration/etf_risk_calculator_report.py
       standard: true
       limitation: null
     data_dependencies:
@@ -277,7 +277,7 @@ products:
       path: data/audits/holdings_dashboard/*/holdings_daily.html
     generation:
       entrypoint: null
-      command: 重建 Data App 并导出 HTML 后执行 make dashboards-index
+      command: 重建 Data App 并导出 HTML（Web 服务按请求读取最新产物）
       standard: false
       limitation: 快照构建脚本随日期产物保存在 data/audits/holdings_dashboard/<date>/build_snapshot.py；输入含 GridTrading 持仓与手工转录，无仓库级标准单命令。
     data_dependencies:

@@ -2,7 +2,7 @@
 
 日期：2026-12-18（Asia/Shanghai） · 基线：`7b19687dd3a9e72ead49db292139a2ac9a8d9b23` · 分支：`codex/p2.1-market-facts-retirement`
 
-**状态：已从活跃产品移除并退役。** 依用户确认，统一 Market Facts 日报不再恢复定时生产，也不再作为每日驱动模式。九个研究产品及其现有产物保留；当前入口见 [dashboards/index.html](../dashboards/index.html)。
+**状态：已从活跃产品移除并退役。** 依用户确认，统一 Market Facts 日报不再恢复定时生产，也不再作为每日驱动模式。九个研究产品及其现有产物保留；当前入口为 [http://localhost:8765/](http://localhost:8765/)（V2.1.1 起 `dashboards/` 静态首页已退役；本文列出的 `dashboards/` 路径是当时历史状态）。
 
 ## 退役范围
 

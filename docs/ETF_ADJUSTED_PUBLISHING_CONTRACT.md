@@ -9,7 +9,7 @@
 | 类型 | 回答的问题 | 唯一所有者 | 产出 | 不得做什么 |
 |---|---|---|---|---|
 | **Data Publishing（数据资产发布）** | 哪个经过验收的行情数据版本对下游可见、如何原子切换？ | `src/market_facts/etf_adjusted/`（发布实现目标路径 `publishing` / `lifecycle`） | 不可变资产版本、Manifest、证据摘要、候选验收回执、发布回执、正式 `latest` 指针 | 不渲染看板/报告、不计算产品指标、不允许研究代码修改数据内容 |
-| **Product Publishing（产品发布）** | 基于哪个数据版本生成了什么研究/展示产品？ | 上层研究层，如 `src/research/`、`dashboards/` | 研究输出、HPR/Risk Profile 结果、看板、产品版本与交付回执 | 不自行复权、不改写数据文件、不切换数据资产 `latest`、不能绕过资产校验 |
+| **Product Publishing（产品发布）** | 基于哪个数据版本生成了什么研究/展示产品？ | 上层研究层，如 `src/research/`、`src/webapp/` | 研究输出、HPR/Risk Profile 结果、看板、产品版本与交付回执 | 不自行复权、不改写数据文件、不切换数据资产 `latest`、不能绕过资产校验 |
 
 依赖方向固定为：
 
@@ -57,7 +57,7 @@ Product Publishing 消费数据资产时必须：
 | 资产读取/校验/覆盖/按需生产 | `src/market_facts/etf_adjusted/` | 同左 | 已归位 |
 | 隔离候选生成/验收 | `lifecycle/backfill.py`、`ensure_coverage` | 同左 | 已归位，不发布 |
 | 观察池版本构建与 `latest` 原子切换 | `src/research/etf_watchlist_daily.py` 中的 `finish_version / validate_release / point_latest` | `src/market_facts/etf_adjusted/` 发布模块 | 过渡保留，后续阶段迁移 |
-| 观察池指标/HPR/看板渲染与交付回执 | `src/research/etf_watchlist_daily.py`、`src/research/etf_watchlist_hpr.py`、`dashboards/` | Product Publishing（研究/观察层） | 已属产品层；与数据发布解耦待后续拆分 |
+| 观察池指标/HPR/看板渲染与交付回执 | `src/research/etf_watchlist_daily.py`、`src/research/etf_watchlist_hpr.py`、`src/webapp/` | Product Publishing（研究/观察层） | 已属产品层；与数据发布解耦待后续拆分 |
 
 因此当前 `src/research/etf_watchlist_daily.py` 仍同时包含 Data Publishing 与 Product Publishing 的过渡编排；后续拆分时只迁移数据版本/指针/回执部分，不把 HPR、均线、看板渲染等产品逻辑迁入 Market Facts。
 

@@ -46,7 +46,7 @@ price_basis_verified=false表示供应商复权算法未独立认证，不以跨
 
 `basket_compare`独立展示7个研究篮子 + 高现金流参照、63只股票，长桥收盘价与同源沪深300；组间/组内等权 + 季度再平衡为默认结构指数，买入持有为对照，报告同时给出RS、参与度、集中度和重叠诊断；不含汇率/费用，不视为真实组合或经验证总回报。见 [篮子报告](RESEARCH_BASKETS.md)。
 
-原 `make run-day` / `make run-day-offline` 已于 2026-12-18 退役。当前九个研究产品由 [dashboards/index.html](../dashboards/index.html) 给出入口；保留的定时观察池链仍由 `make watchlist-daily` 独立发布。退役范围与历史见 [MARKET_FACTS_DAILY_RETIREMENT.md](MARKET_FACTS_DAILY_RETIREMENT.md)。
+原 `make run-day` / `make run-day-offline` 已于 2026-12-18 退役。当前九个研究产品由 [http://localhost:8765/](http://localhost:8765/) 本地 Web 服务给出入口（V2.1.1 起静态 `dashboards/` 已退役）；保留的定时观察池链仍由 `make watchlist-daily` 独立发布。退役范围与历史见 [MARKET_FACTS_DAILY_RETIREMENT.md](MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 ## 验收与历史
 

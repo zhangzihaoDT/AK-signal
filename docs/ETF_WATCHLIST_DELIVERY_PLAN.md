@@ -1,5 +1,7 @@
 # 百万手 ETF 看板每日交付改造方案
 
+> **V2.1.1 更新（2026-12-29）**：`dashboards/` 静态首页与 catalog sync 已退役删除。ETF delivery 改由 `delivery.verify_published` 校验 `latest` → release → 报告摘要，回执只写被 Git 忽略的 `data/` 状态，每日生产零 Git 变更。本文关于首页/目录同步/交付验收的流程是历史设计记录，不再作为当前契约；当前规范见 [WATCHLIST_RUNTIME.md](WATCHLIST_RUNTIME.md) 与 [LOCAL_WEB_SERVICE.md](LOCAL_WEB_SERVICE.md)。
+
 **评审稿 · 2026-12-13**　实施入口沿用 `make watchlist-daily` 和现有 LaunchAgent。本文的时间目标、状态和验收用例均为拟议设计。
 
 ## 产品定位与生产原则

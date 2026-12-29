@@ -1188,7 +1188,7 @@ def execute(args, clock, state=STATE):
             }:
                 version = release_path(state)
                 if (version / "release.json").is_file():
-                    transport.progress("catalog", target=str(target))
+                    transport.progress("delivery", target=str(target))
                     try:
                         result.update(delivery.complete(state, version, switched))
                         if args.publish_version:
@@ -1201,7 +1201,7 @@ def execute(args, clock, state=STATE):
                             (state / "rollback.json").unlink(missing_ok=True)
                     except Exception as exc:
                         result.update(report_status=result["status"], status="FAILED",
-                                      failure_class="CATALOG_SYNC", error=str(exc))
+                                      failure_class="DELIVERY_VERIFY", error=str(exc))
             transport.session.close()
             transport.progress("finished", finished_at=delivery.timestamp(), outcome=result.get("status"), error=result.get("error"))
             result["attempt"] = transport.attempt

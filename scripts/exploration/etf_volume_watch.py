@@ -1088,16 +1088,15 @@ def main():
         tabs, panels, details, audit = render_faf(
             cohort, result, stage, formats, hpr_history=hpr_history,
         )
-        data_url = f'../data/audits/etf_volume_watch/{target:%Y%m%d}'
         report = render_dashboard_html(
             target, result, tabs, panels, details,
-            audit_url=f'{data_url}/audit.html',
+            audit_url='audit.html',
         )
         audit_report = render_audit_html(
             target, result, adjusted_manifest, audit,
             data_url='.',
             candidate_url=os.path.relpath(adjusted_manifest_path, start=batch),
-            dashboard_url='../../../../dashboards/etf_volume_watch.html',
+            dashboard_url='etf_volume_watch.html',
             hpr_output=hpr_output,
             hpr_trend_output=hpr_trend,
         )
@@ -1140,7 +1139,7 @@ def main():
             'hpr_formula_changes': False,
             'fallback_to_unadjusted_history': False,
         })
-        destination = ROOT / 'dashboards/etf_volume_watch.html'
+        destination = batch / 'etf_volume_watch.html'
         (stage / destination.name).write_text(report, encoding='utf-8')
         os.replace(stage / destination.name, destination)
     print(f'{target} rows={len(result)} current={current} ranked={ranked} {destination}')

@@ -1,6 +1,6 @@
 # AKsignal — 当前操作手册
 
-更新：2026-12-29 · v2.1.0 Local Web Service。Market Facts 统一日报已于 2026-12-18 退役；活跃产品定义以 `config/research_products.yaml` 为准，主入口为 `http://localhost:8765/` 本地只读 Web 服务（按请求由 Registry 实时投影），`dashboards/index.html` 仅作离线快照，退役范围见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。业务架构思考与调整记录在 `config/decisions/`；工程历史与迁移过程见 `docs/archive/`，不作为当前运行规范。能力总览真源为 `docs/ARCHITECTURE_MAP.md`，通用来源策略见 `config/observation_sources.yaml`，观察池复权链按资产契约和版本 Manifest 核验。
+更新：2026-12-29 · v2.1.1 每日生产零 Git 变更（本地 Web 服务）。Market Facts 统一日报已于 2026-12-18 退役；活跃产品定义以 `config/research_products.yaml` 为准，主入口为 `http://localhost:8765/` 本地只读 Web 服务（按请求由 Registry 实时投影），静态 `dashboards/` 首页已退役删除，退役范围见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。业务架构思考与调整记录在 `config/decisions/`；工程历史与迁移过程见 `docs/archive/`，不作为当前运行规范。能力总览真源为 `docs/ARCHITECTURE_MAP.md`，通用来源策略见 `config/observation_sources.yaml`，观察池复权链按资产契约和版本 Manifest 核验。
 
 ## 定位与边界
 
@@ -8,7 +8,7 @@ AKsignal = **Financial Data Assets & Research Platform（金融数据资产与�
 
 ## 研究产品发现（先读 Registry）
 
-不要为寻找研究产品而全仓扫描。唯一权威注册定义是 `config/research_products.yaml`：先运行 `make products-list`（固定定义）或 `make products-status`（从真实证据派生的只读新鲜度）；`make products-check` 校验定义、路径、算子版本和证据可核验性。`http://localhost:8765/` 是当前推荐入口：只读本地 Web 服务每次请求都从 Registry 与真实证据实时投影（`/api/products`、`/products/<id>/`），无需重建 index.html。生命周期归 svc（`svc up aksignal` / `svc restart aksignal` / `svc logs aksignal`），数据生产调度仍归 DSH；见 `docs/LOCAL_WEB_SERVICE.md`。Registry 只存稳定定义，不写实时数据日期或质量状态；详见 `docs/RESEARCH_PRODUCTS.md`。
+不要为寻找研究产品而全仓扫描。唯一权威注册定义是 `config/research_products.yaml`：先运行 `make products-list`（固定定义）或 `make products-status`（从真实证据派生的只读新鲜度）；`make products-check` 校验定义、路径、算子版本和证据可核验性。`http://localhost:8765/` 是当前推荐入口：只读本地 Web 服务每次请求都从 Registry 与真实证据实时投影（`/api/products`、`/products/<id>/`），无需静态首页。生命周期归 svc（`svc up aksignal` / `svc restart aksignal` / `svc logs aksignal`），数据生产调度仍归 DSH；见 `docs/LOCAL_WEB_SERVICE.md`。Registry 只存稳定定义，不写实时数据日期或质量状态；详见 `docs/RESEARCH_PRODUCTS.md`。
 
 GridTrading 独立承担策略开发、参数优化、策略回测、交易信号、交易账本和策略自动化。AKsignal **不新增或维护独立交易策略运行体系**，不将废弃的 ETF Rotation、SW 行业 RPS、Selection、账户映射或旧回测链重新包装成正式能力，也不把退役代码迁移到 GridTrading。
 
@@ -38,9 +38,9 @@ AKsignal 的正式输出是带来源、交易日、价格口径、覆盖状态�
 
 ## 运行、发布与研究产品
 
-统一日报已于 2026-12-18 退役，不恢复其 Scheduler、Runner 或 Hub 入口。九产品中仅 ETF 观察池有每日调度：DSH 自动化任务每交易日 20:30 触发一次托管 `etf_watchlist_scheduler`，按时才调用同版本 daily 模块。原 LaunchAgent 已停用移除，休眠错过不自动复跑，需授权后手动复跑。其余产品按需生成。Registry 的本地命令不授予生产权限。禁止从交付工作树直接发布或回滚观察池。调度变更、正式发布与首页更新须有相应授权，先读[运行手册](docs/WATCHLIST_RUNTIME.md)。
+统一日报已于 2026-12-18 退役，不恢复其 Scheduler、Runner 或 Hub 入口。九产品中仅 ETF 观察池有每日调度：DSH 自动化任务每交易日 20:30 触发一次托管 `etf_watchlist_scheduler`，按时才调用同版本 daily 模块。原 LaunchAgent 已停用移除，休眠错过不自动复跑，需授权后手动复跑。其余产品按需生成。Registry 的本地命令不授予生产权限。禁止从交付工作树直接发布或回滚观察池。调度变更与正式发布须有相应授权，先读[运行手册](docs/WATCHLIST_RUNTIME.md)。
 
-V2.1 的固定展示入口是 `http://localhost:8765/`：svc 管理的只读本地 Web 服务，与数据生产解耦。页面/API 不缓存、不写盘，DSH 发布切换 `latest` 后下一次请求即可见。`dashboards/index.html` 与 `make dashboards-index` 仍保留为离线快照和观察池交付回执联动对象，不再是首页；不要为浏览更新而重建它。
+V2.1.1 的固定展示入口是 `http://localhost:8765/`：svc 管理的只读本地 Web 服务，与数据生产解耦。页面/API 不缓存、不写盘，DSH 发布切换 `latest` 后下一次请求即可见。`dashboards/` 静态首页与 `make dashboards-index` 已退役删除；ETF delivery 用 `delivery.verify_published` 校验 `latest` / release / 报告摘要（`report_sha256`），只写被 Git 忽略的 `data/` 状态，因此每日生产零 Git 变更。
 
 保留的通用原子写、哈希、交易日历、质量门、来源隔离与数据源适配器继续服务九个研究产品及数据资产；不得因日报退役删除 Market Facts 公共能力或历史证据。退役范围、外部 Hub 依赖与共享资产保留清单见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。
 
@@ -61,4 +61,4 @@ V2.1 的固定展示入口是 `http://localhost:8765/`：svc 管理的只读本�
 
 ## 目录职责
 
-config是数据来源、资产身份、分类、观察契约及研究定义；docs是项目工程架构；data按来源与raw/processed/audits/state组织，存储说明见data/README.md。`src/market_facts/`维护可信行情事实，`src/common/indicators/`维护跨研究复用的 Financial Operators；算子不得依赖探索脚本、业务研究或 Agent Skill。探索/验收/审计脚本分列scripts/exploration、validation、audits。Hub通信集中src/hub，只保留正式 Basket Compare 摘要；Daily Hub 入口已退役。正式篮子链为src/research/baskets/{comparison,nav,report}；不保留 Basket legacy 实现。`src/webapp/` 是 V2.1 只读本地 Web 服务（`http://localhost:8765/`）。`dashboards/` 只含离线目录页与目录刷新工具，不复制报告或行情数据。完整布局见docs/PROJECT_STRUCTURE.md与docs/FINANCIAL_OPERATORS.md。
+config是数据来源、资产身份、分类、观察契约及研究定义；docs是项目工程架构；data按来源与raw/processed/audits/state组织，存储说明见data/README.md。`src/market_facts/`维护可信行情事实，`src/common/indicators/`维护跨研究复用的 Financial Operators；算子不得依赖探索脚本、业务研究或 Agent Skill。探索/验收/审计脚本分列scripts/exploration、validation、audits。Hub通信集中src/hub，只保留正式 Basket Compare 摘要；Daily Hub 入口已退役。正式篮子链为src/research/baskets/{comparison,nav,report}；不保留 Basket legacy 实现。`src/webapp/` 是 V2.1 只读本地 Web 服务（`http://localhost:8765/`）。`dashboards/` 静态目录已随 V2.1.1 退役删除。完整布局见docs/PROJECT_STRUCTURE.md与docs/FINANCIAL_OPERATORS.md。

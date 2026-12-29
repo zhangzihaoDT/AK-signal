@@ -13,7 +13,8 @@
 - 新增源码：`src/webapp/`、`tests/webapp/`、`scripts/maintenance/aksignal_web_service.py`。平台版本为 `2.1.0`。
 - 在隔离工作树执行 `make verify`；另起 `.venv/bin/python -m src.webapp --port <空闲端口>` 后核对 `/api/health`、`/api/products`、`/` 与 `/products/<id>/`（含附属文件与目录穿越 404）。
 - 主机接入由 `aksignal_web_service.py --apply` 写入 svc 清单与 LaunchAgent plist，再由 `svc enable aksignal` 启动；这些是本机运行配置，不属于 Git 发布物。升级 `src/webapp` 后需 `svc restart aksignal`。
-- Web 服务只读，不改变数据资产、`latest`、Registry 或 DSH 任务；发布候选不要求刷新任何产品数据。旧 `dashboards/index.html` 仍由既有 delivery 契约维护，不属于本次替换范围。
+- Web 服务只读，不改变数据资产、`latest`、Registry 或 DSH 任务；发布候选不要求刷新任何产品数据。
+- V2.1.1：`dashboards/` 静态目录与 `make dashboards-index` 已删除；delivery 用 `verify_published` 校验 `latest` / release / 报告摘要，回执只写被 Git 忽略的 `data/`。验收时可比较发布前后 `git status --porcelain` 应为空（除候选源码改动外）。
 - 固定地址 `http://localhost:8765/` 默认仅回环监听；不得以隧道、反向代理或 `--host 0.0.0.0` 对外暴露。
 
 ## V2.0 发布前实机验收

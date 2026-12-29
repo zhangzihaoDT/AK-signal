@@ -55,7 +55,7 @@ def directory(path):
 
 def validate_delivery(root):
     directory(root)
-    for relative in ("data", "dashboards", STATE_PATH, STATE_PATH / "scheduler"):
+    for relative in ("data", STATE_PATH, STATE_PATH / "scheduler"):
         directory(root / relative)
 
     state = root / STATE_PATH
@@ -64,7 +64,6 @@ def validate_delivery(root):
     for lock in (
         state / "run.lock",
         state / "scheduler/run.lock",
-        root / "dashboards/.catalog.lock",
     ):
         physical(lock)
     latest = state / "latest"

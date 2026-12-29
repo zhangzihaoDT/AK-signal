@@ -40,7 +40,7 @@ def test_retired_daily_modules_are_absent_and_not_imported():
         assert not path.exists(), f"retired module still present: {module}"
         package = ROOT / module.replace(".", "/")
         assert not any(package.rglob("*.py")), f"retired package source still present: {module}"
-    for scope in ("src", "scripts", "dashboards"):
+    for scope in ("src", "scripts"):
         for path in sorted((ROOT / scope).rglob("*.py")):
             for module in _imports(path):
                 assert not any(
@@ -66,11 +66,10 @@ def test_ashare_cycle_has_no_daily_output_dependency():
     assert "\"outputs\"" not in (root / "generate.py").read_text(encoding="utf-8")
 
 
-def test_dashboard_catalog_is_nine_products_without_daily():
-    html = (ROOT / "dashboards/index.html").read_text(encoding="utf-8")
-    assert html.count('<article class="dashboard-card"') == 9
-    assert 'id="market-facts-daily"' not in html
-    assert "../outputs/observation/" not in html
+def test_static_dashboard_catalog_is_retired():
+    assert not (ROOT / "dashboards").exists()
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "dashboards-index:" not in makefile
 
 
 def test_top_level_daily_commands_fail_closed():

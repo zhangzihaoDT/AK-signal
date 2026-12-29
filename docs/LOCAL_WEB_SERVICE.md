@@ -1,6 +1,6 @@
-# AKsignal V2.1 本地 Web 服务
+# AKsignal V2.1.1 本地 Web 服务
 
-状态：Active（2026-12-29 起）。固定地址：<http://localhost:8765/>
+状态：Active（2026-12-29 起，V2.1.1 每日生产零 Git 变更）。固定地址：<http://localhost:8765/>
 
 V2.1 把 AKsignal 的展示面从“每天重建 `dashboards/index.html`”改为常驻只读本地 Web 服务。三个系统各司其职，互不接管：
 
@@ -22,7 +22,7 @@ V2.1 把 AKsignal 的展示面从“每天重建 `dashboards/index.html`”改�
 ```
 
 没有缓存，也没有落盘：**每次请求**重新读取 Registry 与当前产物指针。DSH 发布把 `latest`
-切到新版本后，下一次刷新页面即可看到新数据日与新鲜度，不需要 `make dashboards-index`，
+切到新版本后，下一次刷新页面即可看到新数据日与新鲜度，不需要静态首页，
 不需要重启服务，也没有需要同步的首页文件。
 
 ## 路由
@@ -85,14 +85,29 @@ venv，runner 保证 `sys.prefix` 仍是交付根 `.venv`。工作目录为交�
 - 产物路径来自 Registry 解析结果；附属文件必须经 `Path.resolve()` 后仍位于该产物所在目录，
   目录穿越返回 404。产物路径解析/摘要校验规则仍由 `product_registry` 负责。
 - 全部响应 `Cache-Control: no-store`（页面与 API 必须反映最新的 `latest` 指针）。
-- Web 服务不依赖 `dashboards/index.html`，也不读取它。
+- V2.1.1 起没有任何静态 `dashboards/` 页面；Web 服务是唯一展示入口。
 
-## 与旧静态目录的关系
+## 每日生产零 Git 变更（V2.1.1）
 
-`dashboards/index.html` 与 `make dashboards-index` 仍保留，但只是**离线快照 / 交付回执联动**
-对象：观察池的 delivery 契约还会校验并（在必要时）刷新它。V2.1 不再把“每日更新
-index.html”当作浏览入口；新的首页是 `http://localhost:8765/`。在另行批准前不要改动
-`src/research/etf_watchlist_delivery.py` 的首页校验逻辑。
+`dashboards/` 整个目录（`index.html`、`update_catalog.py`、README、旧 `etf_volume_watch.html`）
+与 `make dashboards-index` 已删除。ETF daily 的交付验收不再读写或校验首页，而是由
+`src/research/etf_watchlist_delivery.py::verify_published(state, version)` 直接校验发布面：
+
+- `latest` 必须指向该版本；
+- 该版本 `release.json` 的 `status` 必须是 `ACCEPTED`；
+- `etf_volume_watch.html` 的 SHA-256 必须等于 `release.files` 中的登记值；
+- 报告 `<title>75万手 ETF 均线观察 · <trade_date></title>` 的日期必须与 release 一致。
+
+通过后返回 `report_sha256` / `release_sha256`，写入被 Git 忽略的 `data/.../watchlist_daily_750k/delivery/<版本>.json`
+（`delivery_verified`、`delivered_at` 等）。`delivery.complete` 不再获取 catalog 锁；
+`health` 的 `catalog_synced` 字段改为 `delivery_verified`，scheduler 的交付校验失败类由
+`CATALOG_SYNC` 改为 `DELIVERY_VERIFY`（仍 2 分钟重试）。
+
+因此每日 DSH 生产只改 `data/` 下被 `.gitignore` 忽略的状态（`versions/`、`delivery/`、`runs/`、
+`scheduler/`、`captures/`、`last_run.json` 等），**不产生 Git 变更**；需要提交的只剩人工的源码、
+配置与文档改动。`validate_delivery` 也不再要求 `dashboards/` 或 `.catalog.lock`。
+
+历史 V2.1.0 的静态快照只保留在 Git 历史中，不再存在或可打开。
 
 ## 已知限制
 

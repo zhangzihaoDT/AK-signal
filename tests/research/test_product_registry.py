@@ -178,12 +178,11 @@ def test_ashare_cycle_registers_separate_refresh_and_offline_build_entries():
     assert "ashare-cycle-build:" in makefile
 
 
-def test_catalog_is_a_registry_projection_without_a_second_product_list():
-    text = (ROOT / "dashboards/update_catalog.py").read_text(encoding="utf-8")
-    assert "build_catalog_entries" in text
+def test_web_catalog_is_a_registry_projection_without_a_second_product_list():
+    text = (ROOT / "src/webapp/catalog.py").read_text(encoding="utf-8")
+    assert "product_registry.load_registry" in text
+    assert "product_registry.evaluate_products" in text
+    assert not (ROOT / "dashboards").exists()
     for product in _yaml_registry()["products"]:
-        # The ETF publication guard names its own card ID; all other definitions
-        # and every per-product entry builder must live only in the Registry.
-        if product["id"] != "etf-volume-watch":
-            assert product["id"] not in text
-        assert f"def {product['id'].replace('-', '_')}_entry" not in text
+        assert product["id"] not in text
+        assert product["name"] not in text

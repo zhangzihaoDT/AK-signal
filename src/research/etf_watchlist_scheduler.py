@@ -17,7 +17,7 @@ from src.research import etf_watchlist_daily as daily
 from src.research import etf_watchlist_delivery as delivery
 
 LABEL = "com.aksignal.etf-watchlist-daily"
-RETRYABLE = {"SOURCE_NOT_READY", "TRANSIENT_NETWORK", "TEMPORARY_SOURCE", "INTERRUPTED", "CATALOG_SYNC"}
+RETRYABLE = {"SOURCE_NOT_READY", "TRANSIENT_NETWORK", "TEMPORARY_SOURCE", "INTERRUPTED", "DELIVERY_VERIFY"}
 
 
 def poll(at, state, run):
@@ -47,7 +47,7 @@ def poll(at, state, run):
             if (record.get("trade_date") == day and record.get("delivery_status") == "DELIVERED"
                     and version.name == record.get("version")):
                 try:
-                    delivery.update_catalog.verify_etf(version)
+                    delivery.verify_published(state, version)
                     return {"status": "WAITING", "target": day}
                 except (OSError, ValueError, KeyError):
                     pass
@@ -89,7 +89,7 @@ def poll(at, state, run):
                 atomic_json(alert, {"target": day, "overdue_at": deadline.isoformat(),
                                     "recovered_at": result["delivered_at"]})
         if result.get("failure_class") in RETRYABLE:
-            minutes = 2 if result["failure_class"] == "CATALOG_SYNC" else 30
+            minutes = 2 if result["failure_class"] == "DELIVERY_VERIFY" else 30
             result["next_retry_at"] = (local + timedelta(minutes=minutes)).isoformat()
         physical(directory)
         atomic_json(receipt, result)

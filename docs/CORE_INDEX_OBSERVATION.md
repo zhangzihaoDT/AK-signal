@@ -45,7 +45,7 @@ ashare-cycle 专题另有显式备份路径：操作者传入 `--tencent-fallbac
 
 ## 构建、验收与发布
 
-原 `make run-day` / `observation build` 已随统一日报退役；核心指数来源、质量门与快照数据能力保留。当前九产品由 [dashboards/index.html](../dashboards/index.html) 给出入口；ashare-cycle 使用自己的专题快照，不读取日报产物。详见 [日报退役记录](MARKET_FACTS_DAILY_RETIREMENT.md)。
+原 `make run-day` / `observation build` 已随统一日报退役；核心指数来源、质量门与快照数据能力保留。当前九产品由 [http://localhost:8765/](http://localhost:8765/) 本地 Web 服务给出入口；ashare-cycle 使用自己的专题快照，不读取日报产物。详见 [日报退役记录](MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 原始数据按供应商分别保存在 `data/sources/{longbridge,csindex}/raw/core_indices/runs/{trade_date}/{run_id}/`，包含逐指数不可变快照与manifest；`partitions/{trade_date}.json` 只指向该日取数批次。每份快照保留内容摘要，并以原始文件 SHA256 将抓取时间一起绑定至 manifest；manifest 绑定注册/来源/窗口签名。消费不依赖后续改变的分区指针。中证官方额外保存原始HTTP JSON及摘要；验收按字段名重新解析原始响应，确认与标准快照一致。成交量/金额单位未认证，保留原响应但不转换为已验证单位。AKShare是相同官方接口的适配器，不是第二个供应商；生产直连官方并按字段名解析，避免依赖JSON键顺序。
 

@@ -1,10 +1,14 @@
-"""Delivery evidence for the single active ETF observation date."""
+"""Delivery evidence for the single active ETF observation date.
+
+V2.1.1: delivery is verified against the published release and ``latest``
+pointer only. No static catalog is written or validated; the daily production
+path changes only ignored state under ``data/``.
+"""
 from datetime import date, datetime, time
 from hashlib import sha256
 import json
 from zoneinfo import ZoneInfo
 
-from dashboards import update_catalog
 from src.common.batch_release import atomic_json
 from src.common.watchlist_runtime import PATHS, STATE_PATH, physical
 
@@ -12,6 +16,7 @@ SHANGHAI = ZoneInfo("Asia/Shanghai")
 OPEN = time(20, 30)
 DUE = time(21, 45)
 ALERT = time(22, 30)
+REPORT = "etf_volume_watch.html"
 
 
 def timestamp():
@@ -35,37 +40,66 @@ def evidence(state, version):
     return state / "delivery" / f"{version.name}.json"
 
 
+def verify_published(state, version):
+    """Return delivery checks for the live, hash-verified ETF report.
+
+    This mirrors what the read-only Web surface resolves from ``latest``: the
+    accepted release receipt, the report digest and its dated title.
+    """
+    if version.parent != state / "versions":
+        raise ValueError("delivery version is outside state versions")
+    physical(version)
+    latest = state / "latest"
+    if not latest.is_symlink() or latest.resolve() != version.resolve():
+        raise ValueError("latest does not point at the delivered version")
+    receipt_path = version / "release.json"
+    receipt = read(receipt_path)
+    report = version / REPORT
+    expected = (receipt.get("files") or {}).get(REPORT)
+    if receipt.get("status") != "ACCEPTED" or not isinstance(expected, str):
+        raise ValueError("ETF release is not ACCEPTED")
+    if not report.is_file():
+        raise ValueError("ETF report is missing")
+    body = report.read_bytes()
+    if sha256(body).hexdigest() != expected:
+        raise ValueError("ETF report digest mismatch")
+    target = str(receipt.get("trade_date", ""))
+    if f"<title>75万手 ETF 均线观察 · {target}</title>" not in body.decode("utf-8"):
+        raise ValueError("ETF report date mismatch")
+    return {
+        "report_sha256": expected,
+        "release_sha256": sha256(receipt_path.read_bytes()).hexdigest(),
+    }
+
+
 def complete(state, version, switched=False):
     PATHS.check_writer(state)
-    physical(update_catalog.CATALOG.parent)
-    if (state != update_catalog.CATALOG.parent.parent / STATE_PATH
-            or version.parent != state / "versions"):
-        raise ValueError("watchlist delivery and catalog roots differ")
+    if state != PATHS.delivery / STATE_PATH:
+        raise ValueError("watchlist delivery state does not match the delivery root")
+    if version.parent != state / "versions":
+        raise ValueError("watchlist delivery version is outside state")
     physical(version)
-    with update_catalog.catalog_lock():
-        return _complete_locked(state, version, switched)
+    return _complete(state, version, switched)
 
 
-def _complete_locked(state, version, switched):
+def _complete(state, version, switched):
+    checks = verify_published(state, version)
     receipt = read(version / "release.json")
     target = receipt["trade_date"]
     deadline = datetime.combine(date.fromisoformat(target), DUE, SHANGHAI)
     path = evidence(state, version)
     record = read(path)
+    record.pop("catalog_sha256", None)
+    record.pop("catalog_synced_at", None)
     if switched:
         record.update(version=version.name, trade_date=target)
         record.setdefault("published_at", timestamp())
         record["published_late"] = datetime.fromisoformat(record["published_at"]) > deadline
         atomic_json(path, record)
-    try:
-        checks = update_catalog.verify_locked(version)
-    except (OSError, ValueError, KeyError):
-        checks = update_catalog.refresh_locked(version)
     record.update(checks, trade_date=target, version=version.name, verified_at=timestamp())
-    record.setdefault("catalog_synced_at", record["verified_at"])
     enabled = read(state / "scheduler/enabled.json").get("from")
     if enabled and target < enabled:
-        record.update(timing="UNKNOWN_BEFORE_ENABLEMENT", catalog_synced_at=None, delivered_at=None,
+        record.update(timing="UNKNOWN_BEFORE_ENABLEMENT", delivered_at=None,
                       delivered_late=None, late_seconds=None)
     elif not record.get("delivered_at"):
         record["delivered_at"] = record["verified_at"]
@@ -81,11 +115,11 @@ def health(state, version, calendar, clock):
     target = active_date(calendar, clock)
     record = read(evidence(state, version)) if version else {}
     audit = read(version / "price_basis_audit.json") if version else {}
-    synced = False
+    verified = False
     if version:
         try:
-            update_catalog.verify_etf(version)
-            synced = True
+            verify_published(state, version)
+            verified = True
         except (OSError, ValueError, KeyError):
             pass
     records = [read(path) for path in (state / "delivery").glob("*.json")]
@@ -93,7 +127,7 @@ def health(state, version, calendar, clock):
     enabled = read(state / "scheduler/enabled.json").get("from")
     missed = [str(day) for day in calendar.days if enabled and target and
               enabled <= str(day) < str(target) and str(day) not in delivered]
-    current = bool(target and synced and record.get("trade_date") == str(target)
+    current = bool(target and verified and record.get("trade_date") == str(target)
                    and record.get("delivery_status") == "DELIVERED")
     due = [str(day) for day in calendar.days if enabled and enabled <= str(day)
            and datetime.combine(day, DUE, SHANGHAI) <= clock]
@@ -102,7 +136,7 @@ def health(state, version, calendar, clock):
             "on_time_rate": len(on_time.intersection(due)) / len(due) if due else None,
             "open_price_reviews": [item["id"] for item in open_reviews(state)],
             "active_trade_date": str(target) if target else None,
-            "delivery": record, "catalog_synced": synced, "current_delivered": current,
+            "delivery": record, "delivery_verified": verified, "current_delivered": current,
             "overdue": bool(target and not current and clock > datetime.combine(target, DUE, SHANGHAI)),
             "quality": audit.get("status"), "anchor_matches": audit.get("anchor_matches"),
             "hpr_quality": audit.get("hpr_quality"), "missed_dates": missed,

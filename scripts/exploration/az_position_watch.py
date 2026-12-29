@@ -277,7 +277,7 @@ section + section {{ margin-top:28px; }}
 </style>
 </head>
 <body><main>
-<a href="../../../../dashboards/index.html">本地看板目录</a>
+<a href="http://localhost:8765/">本地看板目录</a>
 <h1>AZ 仓位观察</h1>
 <p class="meta">估值日 <time datetime="{trade_date}">{trade_date}</time> · {len(positions)} 只股票 · 人民币计价</p>
 <dl>

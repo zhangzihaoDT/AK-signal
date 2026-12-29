@@ -26,4 +26,3 @@ outputs
 .pytest_cache/
 .venv-verify/
 .ruff_cache/
-/dashboards/.catalog.lock

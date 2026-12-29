@@ -1,6 +1,8 @@
 # ETF 观察池运行与回退
 
-**当前调度（2026-12-26 起）**：每日触发是 DSH 自动化任务「AKsignal ETF 观察池每日更新」（`schedule-579bfcc0-56b1-4738-8654-9569aa523ebc`，投递到创建它的会话 `session-4a61c231-5d5d-4d4f-92a4-a6a93fab913f`）。规则为 Asia/Shanghai 的周一至周五 20:30。只有按时（计划时刻后 10 分钟内）到达且当天是交易日的投递才调用同一托管 runtime 的 `etf_watchlist_scheduler` 一次；该单次 poll 再调用同版本 `etf_watchlist_daily --date <目标日> --publish --scheduled`，完成采集、验收、发布和首页同步。非交易日跳过；迟到投递（例如合盖休眠到第二天）只提示“没有更新成功”，不采集、不发布、不重试。补跑由用户在本会话明确说「重跑 ETF 观察池」后人工执行一次。
+> **V2.1.1（2026-12-29）**：静态 `dashboards/` 目录已退役删除。每日交付不再写首页/校验首页，改由 `delivery.verify_published` 校验 `latest` → `release.json` → `etf_volume_watch.html` 摘要与日期；回执只写被 Git 忽略的 `data/` 状态，**每日生产零 Git 变更**。下文涉及“首页/目录同步/首页锁/catalog”的历史描述不再适用；当前交付字段为 `delivery_verified` 与 `report_sha256`/`release_sha256`（见 [LOCAL_WEB_SERVICE.md](LOCAL_WEB_SERVICE.md)）。
+
+**当前调度（2026-12-26 起）**：每日触发是 DSH 自动化任务「AKsignal ETF 观察池每日更新」（`schedule-579bfcc0-56b1-4738-8654-9569aa523ebc`，投递到创建它的会话 `session-4a61c231-5d5d-4d4f-92a4-a6a93fab913f`）。规则为 Asia/Shanghai 的周一至周五 20:30。只有按时（计划时刻后 10 分钟内）到达且当天是交易日的投递才调用同一托管 runtime 的 `etf_watchlist_scheduler` 一次；该单次 poll 再调用同版本 `etf_watchlist_daily --date <目标日> --publish --scheduled`，完成采集、验收、发布和交付校验（`delivery.verify_published`）。非交易日跳过；迟到投递（例如合盖休眠到第二天）只提示“没有更新成功”，不采集、不发布、不重试。补跑由用户在本会话明确说「重跑 ETF 观察池」后人工执行一次。
 
 原 `com.aksignal.etf-watchlist-daily` LaunchAgent 已 `bootout` 并 `disable`，plist 已删除，svc 清单的 `aksignal-etf` 条目已移除；没有 30 秒轮询，也没有唤醒后的自动补跑。下文涉及 launchd 的切换/回退步骤只作为 2026-12-21 至 2026-12-26 的历史，不再适用于当前调度。
 
@@ -11,8 +13,8 @@
 | 对象 | 位置或入口 | 职责 |
 |---|---|---|
 | 运行根 | `~/.local/share/aksignal/watchlist` | `current.json` 记录激活版本，`releases/<sha>/deployment.json` 固定源码、解释器环境及交付根 |
-| 交付根 | `~/Documents/github/AKsignal` | 保留资产、首页和历史证据。工作树 `.venv` 用于本地命令及首版应急回退 |
-| 观察池 | DSH 自动化任务「AKsignal ETF 观察池每日更新」 | Asia/Shanghai 每交易日 20:30 投递一次指令；按时才由托管 runtime 的 scheduler 单次 poll 调用同版本 daily，负责采集、验收、发布与首页同步。迟到或休眠错过只提示未成功，不自动重跑 |
+| 交付根 | `~/Documents/github/AKsignal` | 保留资产和历史证据。工作树 `.venv` 用于本地命令及首版应急回退 |
+| 观察池 | DSH 自动化任务「AKsignal ETF 观察池每日更新」 | Asia/Shanghai 每交易日 20:30 投递一次指令；按时才由托管 runtime 的 scheduler 单次 poll 调用同版本 daily，负责采集、验收、发布与交付校验。迟到或休眠错过只提示未成功，不自动重跑 |
 | 其余八个产品 | [产品登记](../config/research_products.yaml) | 按需、人工输入或固定快照。按各自入口更新，不接管观察池指针 |
 | 原统一日报 | `aksignal-daily` | 已禁用，保留历史记录，不恢复 |
 
@@ -34,20 +36,20 @@ DSH 自动化任务 `schedule-579bfcc0-56b1-4738-8654-9569aa523ebc` 可在 DSH �
 
 1. 核对 `current.json` 的 SHA、`manifest_sha256` 与 `releases/<sha>/deployment.json`。DSH 每次触发都从 `current.json` 取激活版本；激活新版本后不需要也不应再生成或加载 launchd plist。
 2. 对照 `scheduler/current.json`、`runs/<日期>/<attempt.id>.json` 的交易日、`scheduled` 标志、运行 SHA、Python 和环境摘要。区分最近一次任务和当前激活记录。
-3. 按回执版本核对 `delivery/<版本>.json`、`versions/<版本>/release.json`、文件摘要与当前指针。验收时比对固定观察池的 317 个唯一代码、日期、质量和价格锚点，以及首页、ETF 报告摘要及九个 Registry 链接。首次交付于 21:44:46 完成，次日 08:47 复验通过。
+3. 按回执版本核对 `delivery/<版本>.json`、`versions/<版本>/release.json`、文件摘要与当前指针。验收时比对固定观察池的 317 个唯一代码、日期、质量和价格锚点，以及 `report_sha256`、`delivery_verified` 与 Web 服务九产品目录。首次交付于 21:44:46 完成，次日 08:47 复验通过。
 
 ## 发布权限与回退
 
-工作树中的 `make watchlist-daily` 和 Registry 中 75 万手 ETF 观察池的本地发布命令仅用于隔离验证。禁止从交付树直接发布、切换或回滚观察池版本。首页只展示托管说明。其余八个产品遵循各自登记的生成方式和写入授权。首页刷新也会写入文件。
+工作树中的 `make watchlist-daily` 和 Registry 中 75 万手 ETF 观察池的本地发布命令仅用于隔离验证。禁止从交付树直接发布、切换或回滚观察池版本。其余八个产品遵循各自登记的生成方式和写入授权。
 
 ### 写入边界与授权维护
 
-本版保护运行账户下的固定交付目录及上述运行根 `current.json` 登记的交付目录。固定目录在激活记录缺失时仍受保护。开发测试使用物理隔离目录，禁止把状态目录或子目录链接到正式资产。只读入口为 `--status` 和 `--dry-run`，缺少首页锁时无法确认首页同步。
+本版保护运行账户下的固定交付目录及上述运行根 `current.json` 登记的交付目录。固定目录在激活记录缺失时仍受保护。开发测试使用物理隔离目录，禁止把状态目录或子目录链接到正式资产。只读入口为 `--status` 和 `--dry-run`。
 
 - 定时和人工写入共用身份检查。非托管进程不得在受保护目录运行写入型 daily 或轮询任务，包括影子构建、`--publish`、`--publish-version` 和 `--rollback`。`--scheduled` 和环境变量不能代替身份检查。
-- 人工维护须单独获授权，按下文检查空闲窗口，核实托管版本。使用 `scheduler_spec(runtime)` 返回的工作目录、环境及同一物理版本，通过 `src.common.watchlist_runtime.command(code, "src.research.etf_watchlist_daily", *args)` 构造隔离命令。仅传获批操作及已审核版本。结束后复核 latest、回执、首页及回滚暂停状态。身份失效时停止并恢复有效托管部署。
+- 人工维护须单独获授权，按下文检查空闲窗口，核实托管版本。使用 `scheduler_spec(runtime)` 返回的工作目录、环境及同一物理版本，通过 `src.common.watchlist_runtime.command(code, "src.research.etf_watchlist_daily", *args)` 构造隔离命令。仅传获批操作及已审核版本。结束后复核 latest、回执及回滚暂停状态。身份失效时停止并恢复有效托管部署。
 - DSH 定时提示同样只复用当前托管 runtime：读取 `current.json` 的 SHA，以 `-I -B`、cwd 为交付根、`AKSIGNAL_RELEASE=<sha>` 执行同版本 `etf_watchlist_scheduler` 一次。它不绕过上面的身份检查，也不授予其它写入能力。
-- 守卫仅作用于包含本次变更的入口，无法限制历史副本或操作系统文件写入。合并不会更新已部署版本、旧工作树或现有首页。
+- 守卫仅作用于包含本次变更的入口，无法限制历史副本或操作系统文件写入。合并不会更新已部署版本、旧工作树或现有产物。
 
 ### 空闲切换前检查
 
@@ -55,8 +57,8 @@ DSH 自动化任务 `schedule-579bfcc0-56b1-4738-8654-9569aa523ebc` 可在 DSH �
 
 1. 操作获授权；`scheduler/current.json` 不是 `RUNNING`，没有在途 poll 或 daily，所需锁均能取得。锁忙或配置漂移立即停止。
 2. 按上海时间、收盘及 20:30 开放条件核对 `active_date`。日历须在覆盖期内，最近应交付交易日须与正式回执一致。
-3. 核对该日 `DELIVERED` 回执、latest 目标、已验收版本及报告摘要一致，首页校验通过且 ETF 卡片指向同一版本。
-4. 检查未决复核、回滚暂停及首页同步状态。确认没有待补跑、待重试、待审核或待修复任务。
+3. 核对该日 `DELIVERED` 回执、latest 目标、已验收版本及报告摘要一致，`delivery_verified` 为真且 `report_sha256` 与 release 一致。
+4. 检查未决复核、回滚暂停及交付校验状态。确认没有待补跑、待重试、待审核或待修复任务。
 
 这些是人工前置检查，切换脚本不会代为确认全部条件。任一项不满足或无法核实，停止空闲切换，另行制定并授权故障恢复方案。
 
@@ -79,17 +81,17 @@ DSH 自动化任务 `schedule-579bfcc0-56b1-4738-8654-9569aa523ebc` 可在 DSH �
 
 1. 若 `scheduler/current.json` 是 `RUNNING`，等该次尝试结束，不要并发。
 2. 若 `next_retry_at` 未到（失败后的 30 分钟等待），等到该时刻后再执行一次；不要轮询或自动循环。
-3. 用与定时任务相同的托管 runtime 命令（读取 `current.json` 的 SHA，`-I -B`，cwd 为交付根，`AKSIGNAL_RELEASE=<sha>`）运行 `src.research.etf_watchlist_scheduler` 一次，并按输出和 `delivery/<版本>.json` 复核 latest、数据日与首页。
+3. 用与定时任务相同的托管 runtime 命令（读取 `current.json` 的 SHA，`-I -B`，cwd 为交付根，`AKSIGNAL_RELEASE=<sha>`）运行 `src.research.etf_watchlist_scheduler` 一次，并按输出和 `delivery/<版本>.json` 复核 latest、数据日与 `delivery_verified`。
 4. 结果是失败就如实报告；再次复跑仍需新的用户指令。
 
 ## 路径和所有权
 
 - 管理命令从工程工作树的 `.venv-verify` 执行，先运行 `make install`。项目根目录禁止裸跑 uv sync 或 uv run。
-- `RUNTIME_ROOT` 是独立、可信、仅部署用户可写的绝对物理路径，放在工程和交付目录之外。每个完整 Git SHA 对应 `releases/<sha>/`，含固定源码、配置、辅助脚本、FAF 规则、Makefile、锁文件和专属 .venv。不会复制开发树 .env、行情或首页。uv 按锁仅安装 runtime，底层 CPython 3.13.5 解释器须持续可用。部署目录不可移动或原地编辑。
-- `DELIVERY_ROOT` 是稳定的交付工作区，保留 `data/`、`dashboards/` 及 Basket 所需的 `.run_day/runs/` 相对布局。数据根为此目录下的 data。部署不迁移数据，也不会创建缺失的生产状态目录。首页生成按版本读取 Registry、算子、配置和已跟踪的专题来源定义，按交付根读取报告和回执。所有新版首页写入者在 `dashboards/.catalog.lock` 上互斥。切换前必须确认旧版写入者已退出。
+- `RUNTIME_ROOT` 是独立、可信、仅部署用户可写的绝对物理路径，放在工程和交付目录之外。每个完整 Git SHA 对应 `releases/<sha>/`，含固定源码、配置、辅助脚本、FAF 规则、Makefile、锁文件和专属 .venv。不会复制开发树 .env 或行情。uv 按锁仅安装 runtime，底层 CPython 3.13.5 解释器须持续可用。部署目录不可移动或原地编辑。
+- `DELIVERY_ROOT` 是稳定的交付工作区，保留 `data/` 及 Basket 所需的 `.run_day/runs/` 相对布局（V2.1.1 起 `dashboards/` 已删除）。数据根为此目录下的 data。部署不迁移数据，也不会创建缺失的生产状态目录。交付校验按交付根读取 `latest`、release 与报告；daily 只写 `data/` 下被 Git 忽略的状态，不再生成首页，也没有 `.catalog.lock`。
 - 交付根下的 `data/sources/etf_adjusted/v1.1/watchlist_daily_750k/` 继续管理产品版本、latest、状态和运行锁。资产根和调度状态目录不能通过符号链接重定向。先备好两个现有锁文件、可验证的产品版本及历史输入。不能把空目录当作有效生产环境。
 
-动态 sources.json 和报告统一读取交付根，定义、算子和日历取自版本目录。写入前检查状态目录及本次检查点路径，拒绝符号链接重定向。latest 只接受指向 versions 直接子目录的相对链接。Dashboard 校验、必要的刷新和交付回执共用 .catalog.lock。
+动态 sources.json 和报告统一读取交付根，定义、算子和日历取自版本目录。写入前检查状态目录及本次检查点路径，拒绝符号链接重定向。latest 只接受指向 versions 直接子目录的相对链接。交付回执只写 `data/.../watchlist_daily_750k/delivery/`，没有首页锁；交付校验为 `delivery.verify_published`。
 
 ## 临时环境操作
 

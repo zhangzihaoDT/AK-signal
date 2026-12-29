@@ -9,7 +9,7 @@ SRC_MAIN = src/main.py
 	assets-list assets-check products-list products-status products-check \
 	web-serve web-check web-svc-install \
 	ashare-cycle-refresh ashare-cycle-build \
-	basket basket-refresh dashboards-index test install clean
+	basket basket-refresh test install clean
 
 help: ## 显示帮助信息
 	@grep -E '^[-a-zA-Z_0-9]+:.*## ' $(MAKEFILE_LIST) | sort | \
@@ -63,11 +63,6 @@ basket: ## [Research] 长桥篮子离线重算（START/END/SNAPSHOT 必填）
 
 basket-refresh: ## [Research] 长桥获取+篮子重算（START/END 必填）
 	$(PYTHON) $(SRC_MAIN) research basket compare --start $(START) --end $(END) --allow-online-fetch --output $(BASKET_OUTPUT)
-
-# ── Local dashboard catalog ───────────────────────────────────
-
-dashboards-index: ## 刷新本地研究看板目录及报告入口
-	$(PYTHON) dashboards/update_catalog.py
 
 # ── ashare-cycle（独立数据刷新 / 离线产品构建） ──────────────────
 
@@ -125,7 +120,7 @@ install: ## 按锁文件复建独立验证环境（不修改生产 .venv）
 
 verify: install ## 隔离环境下运行 Ruff、架构门禁及离线回归
 	UV_PROJECT_ENVIRONMENT=.venv-verify PYTHONPATH="$(CURDIR)/scripts/offline" uv run --isolated --locked --only-group runtime --python 3.13.5 python -m scripts.maintenance.check_runtime
-	.venv-verify/bin/python -m ruff check src scripts tests dashboards
+	.venv-verify/bin/python -m ruff check src scripts tests
 	PYTHONPATH="$(CURDIR)/scripts/offline" .venv-verify/bin/python -m pytest -q tests
 
 clean: ## 清理 __pycache__ 和 .pyc

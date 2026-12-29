@@ -28,7 +28,6 @@ EXPORT = (
     "src",
     "scripts",
     "config",
-    "dashboards/update_catalog.py",
     ".agents/skills/etf-faf-classifier",
     "Makefile",
     "pyproject.toml",

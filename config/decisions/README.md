@@ -8,6 +8,7 @@
 - [2026-11-20 IC 历史回补](20261120-ic-history-backfill.md)：IC 历史范围延伸至上市日 2015-04-16；基差留 SPOT_UNAVAILABLE。
 - [2026-11-25 业务职责收敛](20261125-business-scope-retirement.md)：定位为金融数据资产与专题研究平台；ETF 策略链、SW RPS 运行链与 Basket legacy 退役，数据资产保留。
 - [2026-12-29 V2.1 本地 Web 服务化](20261229-aksignal-v2.1-local-web-service.md)：固定 `http://localhost:8765/` 只读入口；DSH 调度、svc 生命周期、AKsignal 产品/资产三分；静态首页降级为离线快照。
+- [2026-12-29 V2.1.1 每日生产零 Git 变更](20261229-aksignal-v2.1.1-zero-git-daily-production.md)：退役 `dashboards/` 静态目录与 catalog sync；delivery 改以 `verify_published` 校验 `latest` → release → 报告摘要；daily 只写被 Git 忽略的 `data/` 状态。
 - [原候选架构与可行性思考](archive/20261016_market_data_feasibility.md)：已被正式决策替代，不是运行规则。
 
 待实施评审的提案见 [ETF 数据底座 V2 计划](20261130-etf-data-foundation-v2.md)，涵盖市场名册、Longbridge 日常交叉验证及行情补采准入。

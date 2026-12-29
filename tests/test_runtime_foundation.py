@@ -1,13 +1,13 @@
 """Deployment mechanics only. No live sources, scheduler or production roots."""
 
 from datetime import date
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from dashboards import update_catalog
 from scripts.maintenance import runtime
 from src.common import watchlist_runtime as paths
 from src.research import etf_watchlist_scheduler as scheduler
@@ -24,7 +24,6 @@ def sandbox(tmp_path, monkeypatch):
     delivery = tmp_path / "delivery"
     state = delivery / paths.STATE_PATH
     root.mkdir()
-    (delivery / "dashboards").mkdir(parents=True)
     (state / "scheduler").mkdir(parents=True)
     (state / "scheduler/run.lock").touch()
     (state / "run.lock").touch()
@@ -172,25 +171,6 @@ def test_physical_interpreter_and_cwd(releases, monkeypatch):
         scheduler.run_production(date(2026, 12, 18))
 
 
-def test_registry_uses_versioned_config_and_shared_catalog(sandbox, monkeypatch):
-    _, delivery, state = sandbox
-    catalog = delivery / "dashboards/index.html"
-    monkeypatch.setattr(update_catalog, "CATALOG", catalog)
-    (delivery / "config").mkdir()
-    (delivery / "config/research_products.yaml").write_text("invalid")
-    report = delivery / "data/audits/etf_risk_calculator/etf_risk_calculator.html"
-    report.parent.mkdir(parents=True)
-    report.write_text("fixture")
-    entries = update_catalog.refresh()
-    assert len(entries) == 9
-    assert "../data/audits/etf_risk_calculator/" in catalog.read_text()
-    lock = catalog.parent / ".catalog.lock"
-    inode = lock.stat().st_ino
-    update_catalog.refresh()
-    assert lock.stat().st_ino == inode
-    assert (state / "latest").readlink() == Path("versions/sample")
-
-
 def test_rollback_rechecks_manifest_and_assets(releases, monkeypatch):
     root, delivery, _ = releases
     runtime.switch(root, delivery, A)
@@ -205,23 +185,6 @@ def test_rollback_rechecks_manifest_and_assets(releases, monkeypatch):
     with pytest.raises(ValueError, match="missing asset"):
         runtime.switch(root, delivery, rollback=True)
     assert runtime.status(root) == current
-
-
-def test_catalog_writers_share_lock(sandbox, monkeypatch):
-    _, delivery, _ = sandbox
-    catalog = delivery / "dashboards/index.html"
-    monkeypatch.setattr(update_catalog, "CATALOG", catalog)
-
-    def inspect_lock():
-        with pytest.raises(BlockingIOError):
-            with runtime.exclusive(catalog.parent / ".catalog.lock"):
-                pytest.fail("catalog writer did not hold shared lock")
-        raise RuntimeError("stop before render")
-
-    monkeypatch.setattr(update_catalog, "catalog_entries", inspect_lock)
-    with pytest.raises(RuntimeError, match="stop before render"):
-        update_catalog.refresh()
-    assert not catalog.exists()
 
 
 @pytest.mark.parametrize(
@@ -250,7 +213,7 @@ def test_redirected_version_is_not_publishable(sandbox, monkeypatch):
         paths.validate_delivery(delivery)
 
 
-def test_nested_checkpoint_and_lock_redirect(sandbox, monkeypatch):
+def test_nested_checkpoint_redirect(sandbox):
     root, delivery, state = sandbox
     checkpoint = state / "captures/20261218/20261217"
     checkpoint.mkdir(parents=True)
@@ -259,11 +222,6 @@ def test_nested_checkpoint_and_lock_redirect(sandbox, monkeypatch):
         paths.check_capture(state, checkpoint)
     with pytest.raises(ValueError, match="unsafe"):
         paths.check_capture(state, checkpoint / "raw/sub")
-    monkeypatch.setattr(update_catalog, "CATALOG", delivery / "dashboards/index.html")
-    (delivery / "dashboards/.catalog.lock").symlink_to(root / "absent")
-    with pytest.raises(ValueError, match="unsafe"):
-        update_catalog.refresh()
-    assert not (root / "absent").exists()
 
 
 def test_ashare_dynamic_evidence(sandbox, monkeypatch):
@@ -344,26 +302,6 @@ def test_managed_child_receipt(sandbox, monkeypatch, fault):
     assert result["status"] == ("PUBLISHED" if fault == "ok" else "FAILED")
 
 
-def test_catalog_receipt_under_lock(sandbox, monkeypatch):
-    from src.research import etf_watchlist_delivery as delivery
-
-    _, shared, state = sandbox
-    version = state / "versions/sample"
-    (version / "release.json").write_text('{"trade_date":"2026-12-18"}')
-    monkeypatch.setattr(update_catalog, "CATALOG", shared / "dashboards/index.html")
-    monkeypatch.setattr(update_catalog, "verify_locked", lambda v: {"catalog_sha256": "test"})
-    write = delivery.atomic_json
-
-    def assert_locked(path, record):
-        with pytest.raises(BlockingIOError):
-            with runtime.exclusive(shared / "dashboards/.catalog.lock"):
-                pytest.fail("unlocked receipt")
-        write(path, record)
-
-    monkeypatch.setattr(delivery, "atomic_json", assert_locked)
-    assert delivery.complete(state, version)["catalog_sha256"] == "test"
-
-
 @pytest.mark.parametrize(
     "broken",
     [
@@ -441,7 +379,6 @@ def bound(releases, monkeypatch):
     local = paths.Layout(delivery, delivery)
     for module in (scheduler, scheduler.daily, scheduler.delivery):
         monkeypatch.setattr(module, "PATHS", local)
-    monkeypatch.setattr(update_catalog, "CATALOG", delivery / "dashboards/index.html")
     monkeypatch.setenv("HOME", str(delivery))
     monkeypatch.setenv("AKSIGNAL_RELEASE", A)
     return releases
@@ -528,11 +465,15 @@ def test_bound_active_version_switch_and_product_rollback(bound, monkeypatch):
     for name, parent, day in [(previous, None, "2026-12-17"), (candidate, previous, "2026-12-18")]:
         version = state / "versions" / name
         version.mkdir()
-        (version / "release.json").write_text(json.dumps(dict(source_version=parent, trade_date=day)))
+        report = version / "etf_volume_watch.html"
+        report.write_text(f"<title>75万手 ETF 均线观察 · {day}</title>", encoding="utf-8")
+        (version / "release.json").write_text(json.dumps(dict(
+            source_version=parent, trade_date=day, status="ACCEPTED",
+            files={report.name: hashlib.sha256(report.read_bytes()).hexdigest()},
+        )))
     (state / "latest").symlink_to("versions/" + previous)
     monkeypatch.setattr(daily, "validate_release", lambda p: json.loads((p / "release.json").read_text()))
     monkeypatch.setattr(daily, "verify_source_captures", lambda *a: None)
-    monkeypatch.setattr(update_catalog, "verify_locked", lambda v: {"catalog_sha256": "fixture"})
     result = daily.execute(invocation(publish_version=candidate), clock(), state)
     assert result["status"] == "PUBLISHED"
     assert daily.release_path(state).name == candidate
@@ -545,13 +486,13 @@ def test_bound_active_version_switch_and_product_rollback(bound, monkeypatch):
     assert snapshot(delivery) == before
 
 
-def test_mixed_catalog_rejected_before_lock(bound):
+def test_foreign_state_rejected_before_lock(bound):
     root, delivery, _ = bound
     other = root / paths.STATE_PATH
     version = other / "versions/sample"
     version.mkdir(parents=True)
     before = snapshot(delivery)
-    with pytest.raises(ValueError, match="catalog roots differ"):
+    with pytest.raises(ValueError, match="delivery state"):
         scheduler.delivery.complete(other, version, True)
     assert snapshot(delivery) == before
 

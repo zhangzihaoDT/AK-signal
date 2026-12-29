@@ -11,7 +11,7 @@ V2.1 的主入口是 [`http://localhost:8765/`](http://localhost:8765/)：`src/w
 3. `make products-check`：验证 Schema/语义、ID 唯一性、路径存在性、算子版本和证据可核验性；失败返回非零。状态为 `STALE_*`、`MANUAL_INPUT_PENDING` 或 `FIXED_SNAPSHOT` 是合法状态，不代表 check 失败；`UNKNOWN` 表示无法核验，会使 check 失败。
 4. 只在需要生成/查看产物时，按 `artifact.path` 和 `generation.command` 定位；不要在代码里另存一份产品路径表。
 
-`dashboards/index.html` 是离线快照，仍由该 Registry 驱动：运行 `make dashboards-index` 可从定义与现有产物重建；`update_catalog.py` 不再维护逐产品定义。V2.1 主入口 Web 服务不读取它。`make products-check` 不会写文件、不会刷新行情、不会切换正式数据资产/产品指针。
+V2.1.1 起静态 `dashboards/` 目录与 `make dashboards-index` 已退役删除；唯一展示入口是每次请求实时投影的 Web 服务。`make products-check` 不会写文件、不会刷新行情、不会切换正式数据资产/产品指针。
 
 ## 稳定定义 vs 派生状态
 
@@ -36,7 +36,7 @@ V2.1 的主入口是 [`http://localhost:8765/`](http://localhost:8765/)：`src/w
 
 ## 更新与边界
 
-- 改变稳定定义（名称、产物 locator、依赖、生成方式）时改 YAML，并运行 `make products-check`、`make dashboards-index`。
+- 改变稳定定义（名称、产物 locator、依赖、生成方式）时改 YAML，并运行 `make products-check`；Web 目录按请求自动反映，无需重建静态首页。
 - `etf-risk-calculator` 的标准离线入口（`scripts/exploration/etf_risk_calculator_report.py`）在生成 HTML 的同目录写 `etf_risk_calculator_update_receipt.json`，记录输入资产版本/Manifest SHA、算法版本、三窗口覆盖计数、生成时间与 HTML SHA-256。入口只读本地已验收资产，不联网、不切换指针。
 - `ashare-cycle` 的 `data_refresh` / `product_build` 分别登记为 `make ashare-cycle-refresh ASHARE_AS_OF=YYYY-MM-DD` 与 `make ashare-cycle-build`。刷新只写本专题精选指数/ETF/核心卡片数据与 `ashare_cycle_data_refresh_receipt.json`；构建只读该验收 Manifest 与回执，离线重建 HTML/ZIP，写 `ashare_cycle_product_build_receipt.json`，不隐式联网或调用刷新入口。
 - 新增数据源证据时，更新 YAML 的 probe 引用并实现确定性 `PROBES` 适配；不要直接抓取数据或使用 mtime。

@@ -67,7 +67,7 @@ profile_listing = calculate_etf("510300", lookback_years=None)
 all_2y = calculate_etfs(None, lookback_years=2)
 ```
 
-离线页面对应入口：`dashboards/index.html` → 「ETF 风险计算器」，支持在浏览器中切换 **近1年 / 近2年（默认）/ 全部可用历史** 三个统计窗口。
+页面入口：`http://localhost:8765/products/etf-risk-calculator/` → 「ETF 风险计算器」，支持在浏览器中切换 **近1年 / 近2年（默认）/ 全部可用历史** 三个统计窗口。
 
 ## 5. 输出
 
