@@ -84,13 +84,24 @@
 - `tests/research/test_etf_watchlist_delivery.py::test_watchlist_production_has_no_static_dashboard_dependency`
   断言三个 watchlist 模块无 `dashboards` 字符串、Makefile 无 `dashboards-index`、目录不存在。
 
-## 运行注意
+## 托管 runtime 切换
 
-- 活动托管 runtime（`~/.local/share/aksignal/watchlist/current.json`）必须切换到包含
-  V2.1.1 的 release：旧 runtime 的 `update_catalog` 仍需要 delivery 根下的
-  `dashboards/.catalog.lock`，目录删除后会失败。部署与验证见下节。
-- Web 服务读取 Registry 与 latest 指针，本次不改 `src/webapp` 代码；重启不是必需，但已在
-  更新后 `svc restart aksignal` 复核 `/api/health`。
+旧活动 runtime `7dd9e64` 的 delivery 仍会取 `dashboards/.catalog.lock`，目录删除后会失败，
+因此必须把包含 V2.1.1 的 release 激活：
+
+| 项 | 结果 |
+|---|---|
+| 候选 build | `02f64b14011091bbc6326b4329de74ee4eaf43f7`（`make runtime-build`），manifest `6b3c1c9c…`，built_at `2026-12-29T01:15:38+00:00` |
+| `runtime-check` | 通过：`asset_version_at_check=20261228-b289a19aacd45817` |
+| 空闲检查 | `scheduler/current.json` 为 `PUBLISHED`（08:44:34 结束，非 `RUNNING`）；无 `rollback.json`、无 open issues；无在途任务 |
+| `runtime-activate` | 成功：activated_at `2026-12-29T01:15:58+00:00`，operation=activate，id `a323c4284d1543618ee119e331d502ee`；previous=`7dd9e64…`，保留回退档 |
+| `current.json` | sha = `02f64b14011091bbc6326b4329de74ee4eaf43f7`，delivery = `/Users/zihao_/Documents/github/AKsignal` |
+| 新 runtime 的只读 `--status` | `delivery_verified=true`, `current_delivered=true`, `overdue=false`, `latest_version=20261228-b289a19aacd45817` |
+| 产品 latest | 未变（`20261228-b289a19aacd45817`），未切换资产或产品指针 |
+
+- Web 服务读取 Registry 与 latest 指针，本次不改 `src/webapp` 代码；仍执行了
+  `svc restart aksignal`，`/api/health` 返回 200（version 2.1.1，9 products）。
+- 下一次 DSH 20:30 触发读取 `current.json`，会使用 `02f64b1` 的 `etf_watchlist_scheduler`。
 
 ## 复现
 
