@@ -1,6 +1,8 @@
 # 本地研究看板
 
-`index.html` 是本机看板入口页，不是 GitHub Pages 站点。它只链接本地已生成的报告，报告及其行情数据仍留在 `data/audits/` 或历史批次 `.run_day/runs/`，不复制到看板目录。卡片按报告的数据截止日降序排列；数据日相同再按页面生成时间排列。
+**V2.1 起主入口是 [`http://localhost:8765/`](../docs/LOCAL_WEB_SERVICE.md)，不是本目录的 `index.html`。** Web 服务每次请求都从 Research Product Registry 实时投影，不需要重建目录页。`index.html` 与 `make dashboards-index` 降级为离线快照和观察池 delivery 的首页校验对象，仅在无 Web 服务的环境下兜底。
+
+`index.html` 不是 GitHub Pages 站点。它只链接本地已生成的报告，报告及其行情数据仍留在 `data/audits/` 或历史批次 `.run_day/runs/`，不复制到看板目录。卡片按报告的数据截止日降序排列；数据日相同再按页面生成时间排列。
 
 Market Facts 统一日报已于 2026-12-18 退役，不再属于当前研究产品；历史证据见 [日报退役记录](../docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
 
@@ -8,7 +10,7 @@ Market Facts 统一日报已于 2026-12-18 退役，不再属于当前研究产�
 
 ## 打开
 
-在浏览器中打开 `dashboards/index.html`，然后点击看板卡片。目录页使用相对文件链接，无需启动本地服务器或联网。
+推荐：先确认 `svc status` 中 `aksignal` 为 running，然后在浏览器打开 <http://localhost:8765/>。离线兜底：直接打开 `dashboards/index.html`，它使用相对文件链接，无需本地服务器或联网，但数据日期须由 `make dashboards-index` 手动刷新。
 
 ## 当前入口
 

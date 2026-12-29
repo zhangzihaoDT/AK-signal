@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.1.0 — 2026-12-29 · 本地 Web 服务
+
+AKsignal 从“每日重建静态 index.html”升级为固定地址的只读本地 Web 服务。数据生产调度仍归 DSH，服务生命周期归 svc，AKsignal 负责研究产品与数据资产。
+
+- **固定入口**：<http://localhost:8765/>。`src/webapp/` 每次请求都从 `config/research_products.yaml` 读取稳定定义，并调用 `src.research.product_registry` 从真实证据派生新鲜度；DSH 切换 `latest` 后下一次刷新即可见，不需要 `make dashboards-index`，也不需要重启服务。
+- **只读 Web 层**：标准库 `ThreadingHTTPServer`。`/` 目录；`/api/health`、`/api/products`、`/api/products/<id>`；`/products/<id>/` 提供 Registry 当前解析到的产物，并允许读取该产物同目录的附属文件（`audit.html`、CSV、PNG 等）。默认只绑定 `127.0.0.1`，校验 `Host`，只接受 `GET`/`HEAD`，拒绝目录穿越，全部 `Cache-Control: no-store`。不采集、不写盘、不切换指针。
+- **服务生命周期归 svc**：新增 `scripts/maintenance/aksignal_web_service.py`，写入 `~/.config/svc/services.toml` 的 `[services.aksignal]`（agent，label `local.aksignal.web`，port 8765，health `/api/health`，groups `["work"]`）及 LaunchAgent plist；plist 经 `aksignal_web_runner.sh` 用交付根 `.venv` 解释器启动（避免 launchd 解析 symlink 丢失 venv）。已在本机 `svc enable aksignal` 并验证 `svc restart` / `down` / `up` 后 `/api/health` 返回 200。没有新增调度器。
+- **DSH 调度不变**：ETF 观察池仍由原 DSH 自动化任务每交易日 20:30 触发一次同版本 `etf_watchlist_scheduler`；采集、验收、发布及 `latest` 语义均未改。
+- **旧静态目录保留**：`dashboards/index.html` 与 `make dashboards-index` 仍是离线快照和观察池 delivery 的首页校验对象；Web 首页不读取它，不再是浏览最新状态的必经步骤。
+- **文档**：新增 [本地 Web 服务](docs/LOCAL_WEB_SERVICE.md) 与[决策记录](config/decisions/20261229-aksignal-v2.1-local-web-service.md)；README、AGENTS、ARCHITECTURE、ARCHITECTURE_MAP、PROJECT_STRUCTURE、RESEARCH_PRODUCTS、dashboards/README 同步入口表述。平台版本 `2.1.0`（`VERSION` / `pyproject.toml` / `uv.lock`）。
+- **验证**：`tests/webapp/test_webapp.py` 覆盖 Registry 投影、产物变化后无需重启即可见、产物与附属文件、Host/方法/目录穿越门禁、健康检查与 HTML 转义；`svc` 托管下 `/api/health`=200、`/` 与 `/products/etf-volume-watch/` 返回 200。
+
 ## v2.0.1 — 2026-12-26
 
 ETF 观察池的每日触发从 macOS LaunchAgent 改由 DSH 自动化任务承担。

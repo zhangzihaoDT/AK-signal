@@ -2,6 +2,8 @@
 
 **先读这里，不要为了找研究产品而全仓扫描。** 九个活跃研究产品的唯一权威注册定义是 [`config/research_products.yaml`](../config/research_products.yaml)；最小 Schema 是 [`config/research_products.schema.json`](../config/research_products.schema.json)。
 
+V2.1 的主入口是 [`http://localhost:8765/`](http://localhost:8765/)：`src/webapp/` 只读服务在每次请求时调用本 Registry 的 `list`/`status` 逻辑并投影为页面与 `/api/products`。它不写 Registry，也不需要重建静态目录；运行方式见 [LOCAL_WEB_SERVICE.md](LOCAL_WEB_SERVICE.md)。
+
 ## Agent 的最短路径
 
 1. `make products-list`：只看产品 ID、名称、状态、入口、更新/新鲜度模式；也可 `--json`。
@@ -9,7 +11,7 @@
 3. `make products-check`：验证 Schema/语义、ID 唯一性、路径存在性、算子版本和证据可核验性；失败返回非零。状态为 `STALE_*`、`MANUAL_INPUT_PENDING` 或 `FIXED_SNAPSHOT` 是合法状态，不代表 check 失败；`UNKNOWN` 表示无法核验，会使 check 失败。
 4. 只在需要生成/查看产物时，按 `artifact.path` 和 `generation.command` 定位；不要在代码里另存一份产品路径表。
 
-`dashboards/index.html` 现在由该 Registry 驱动，运行 `make dashboards-index` 可从定义与现有产物重建；`update_catalog.py` 不再维护逐产品定义。`make products-check` 不会写文件、不会刷新行情、不会切换正式数据资产/产品指针。
+`dashboards/index.html` 是离线快照，仍由该 Registry 驱动：运行 `make dashboards-index` 可从定义与现有产物重建；`update_catalog.py` 不再维护逐产品定义。V2.1 主入口 Web 服务不读取它。`make products-check` 不会写文件、不会刷新行情、不会切换正式数据资产/产品指针。
 
 ## 稳定定义 vs 派生状态
 

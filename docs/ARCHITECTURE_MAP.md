@@ -1,6 +1,6 @@
 # AKsignal Canonical Architecture Map
 
-更新：2026-12-22 · **Market Facts 统一日报已退役，研究产品为中心。**
+更新：2026-12-29 · **V2.1 本地 Web 服务：Market Facts 统一日报已退役，研究产品为中心。**
 
 ## 定位与边界
 
@@ -10,9 +10,9 @@ AKsignal = **Financial Data Assets & Research Platform**：Collection → Data A
 
 `AZ 仓位观察`、`75万手 ETF 均线观察`、`ETF 风险计算器`、`新能源汽车产业观察`、`ashare-cycle`、`Holdings Dashboard`、`IC500 Full Trend`、`A-Shape V2`、`Basket Compare V2`。
 
-本地入口为 [`dashboards/index.html`](../dashboards/index.html)。退役范围、共享资产与历史归档见 [MARKET_FACTS_DAILY_RETIREMENT.md](MARKET_FACTS_DAILY_RETIREMENT.md)。
+固定本地入口为 [`http://localhost:8765/`](http://localhost:8765/)：svc 管理的只读 Web 服务，按请求实时投影 Registry 与当前产物。`dashboards/index.html` 保留为离线快照（非主入口）。退役范围、共享资产与历史归档见 [MARKET_FACTS_DAILY_RETIREMENT.md](MARKET_FACTS_DAILY_RETIREMENT.md)。
 
-九个活跃产品的稳定定义唯一归 [`config/research_products.yaml`](../config/research_products.yaml)；`src/research/product_registry.py` 只读校验并派生新鲜度，`dashboards/index.html` 由该 Registry 驱动。实时数据日期和质量结果不写入 YAML，产品发现先读 [Research Product Registry](RESEARCH_PRODUCTS.md)，不要全仓扫描。
+九个活跃产品的稳定定义唯一归 [`config/research_products.yaml`](../config/research_products.yaml)；`src/research/product_registry.py` 只读校验并派生新鲜度。`src/webapp/` 的 Web 首页与 JSON API 在每次请求时由该 Registry 实时投影（`/`、`/api/products`、`/products/<id>/`）；`dashboards/index.html` 只是离线快照。实时数据日期和质量结果不写入 YAML，产品发现先读 [Research Product Registry](RESEARCH_PRODUCTS.md)，不要全仓扫描。
 
 GridTrading 独立承担策略开发、回测、交易信号、账本与自动化；AKsignal 不生成交易动作，不将 GridTrading 策略运行体系重新引入。
 
@@ -44,10 +44,12 @@ GridTrading 独立承担策略开发、回测、交易信号、账本与自动�
 ## 运行模型
 
 - 数据资产按需刷新，各资产有自己的来源、Manifest 与版本指针；研究产品按需生成。**没有统一日报驱动**，产品不默认触发采集或修改数据资产。
+- **V2.1 三方职责**：DSH 负责数据生产调度，svc 负责服务生命周期（`svc up/restart/logs aksignal`），AKsignal Web（`src/webapp/`）只读展示研究产品与数据资产。固定地址 `http://localhost:8765/`；服务每次请求重读 Registry，不写盘、不缓存、不采集、不切指针。见 [LOCAL_WEB_SERVICE.md](LOCAL_WEB_SERVICE.md)。
 - 唯一定时链是 DSH 自动化任务：每交易日 20:30 触发一次固定版本的 `etf_watchlist_scheduler` 单次 poll，再调用同版本 `etf_watchlist_daily`。原 launchd LaunchAgent 已停用并移除；迟到或休眠错过的投递只提示未更新成功，不自动补跑。实际路径与权限见[运行手册](WATCHLIST_RUNTIME.md)。
 - 观察池数据版本与产品目前由 daily 共同编排，`point_latest` 仍在研究层。资产归属及过渡实现见[发布契约](ETF_ADJUSTED_PUBLISHING_CONTRACT.md)。
 - 其余产品：`ashare-cycle`、Basket Compare、ETF 风险计算器、新能源汽车观察、AZ、Holdings、IC500、A-Shape 均通过各自入口按需生成。
 - 不再使用 `outputs` 作为九产品总入口。`outputs` 只作为最后日报批次的只读历史证据；Basket Compare 等其他产品仍有自己的指针/版本路径。
+- `dashboards/index.html` 与 `make dashboards-index` 是离线快照和观察池 delivery 的回执校验对象；Web 首页不读它，浏览最新状态不需要重建它。
 - 原日报的 `.run_day/runs/**` 不得整体归档：其中包含 Basket Compare 等研究资产；日报归档清单已显式排除这些目录。
 
 ## 当前位置
@@ -58,6 +60,7 @@ GridTrading 独立承担策略开发、回测、交易信号、账本与自动�
 | `src/common/indicators/` | 保留 |
 | `src/etf_signal/` 数据源适配、主表、分类输入、历史回补 | 保留（具体旧行情口径不变） |
 | `src/research/baskets/`、`src/research/etf_watchlist*`、`src/hub/baskets.py` | 保留 |
+| `src/webapp/`（V2.1 只读本地 Web 服务）、`scripts/maintenance/aksignal_web_service.py`（svc 登记） | 新增 |
 | `src/research/etf_bottom/`、`src/trend_engine/`、`src/selection/`、`src/etf_signal/indicators.py`、`src/market_facts/{stock_daily,group_activity,industry_observation,etf_observation}.py` | 保留代码/数据，是否有后续研究消费待确认；不再因日报自动刷新 |
 | `src/observation/`、`src/daily_run.py`、`src/daily_scheduler.py`、`src/daily_schedule.py`、`src/daily_hub.py`、`src/hub/daily.py`、`src/market_snapshot.py`、`src/common/sleep_guard.py`、`src/common/warnings.py` | 已随日报退役；由归档清单和 Git 历史保留证据 |
 | `dashboards/index.html` Market Facts 卡片 | 已移除；九产品保留 |

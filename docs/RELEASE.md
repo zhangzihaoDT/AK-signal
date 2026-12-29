@@ -8,6 +8,14 @@
 2. 在隔离工作树执行 `make verify`。确认 PR 最新提交的 Engineering baseline 成功，记录 SHA、Run URL、测试计数与复核结论。版本 PR 不切换生产。
 3. 使用候选配置核对三份日历、资产目录和九产品登记。交付根与代码根分离时，用 `make assets-check PYTHON=.venv-verify/bin/python ASSET_DELIVERY_ROOT="$DELIVERY_ROOT"` 检查交付路径。产品定义来自候选，证据从正式交付根读取。按各自更新策略检查，不能为发布强制刷新按需产品。
 
+## V2.1 候选检查（本地 Web 服务）
+
+- 新增源码：`src/webapp/`、`tests/webapp/`、`scripts/maintenance/aksignal_web_service.py`。平台版本为 `2.1.0`。
+- 在隔离工作树执行 `make verify`；另起 `.venv/bin/python -m src.webapp --port <空闲端口>` 后核对 `/api/health`、`/api/products`、`/` 与 `/products/<id>/`（含附属文件与目录穿越 404）。
+- 主机接入由 `aksignal_web_service.py --apply` 写入 svc 清单与 LaunchAgent plist，再由 `svc enable aksignal` 启动；这些是本机运行配置，不属于 Git 发布物。升级 `src/webapp` 后需 `svc restart aksignal`。
+- Web 服务只读，不改变数据资产、`latest`、Registry 或 DSH 任务；发布候选不要求刷新任何产品数据。旧 `dashboards/index.html` 仍由既有 delivery 契约维护，不属于本次替换范围。
+- 固定地址 `http://localhost:8765/` 默认仅回环监听；不得以隧道、反向代理或 `--host 0.0.0.0` 对外暴露。
+
 ## V2.0 发布前实机验收
 
 - [ ] 核验 `958d576` 首次完整自然定时交付。首个目标为 2026-12-25，上海时间 20:30 开放，21:45 截止，建议 21:50 核验，22:30 为告警点。上午对 12 月 24 日的 `ALREADY_PUBLISHED` 只证明已有交付复验。

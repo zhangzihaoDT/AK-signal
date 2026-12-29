@@ -7,6 +7,7 @@ SRC_MAIN = src/main.py
 	etf-bootstrap etf-bootstrap-core etf-update etf-calculate etf-retry-uncovered \
 	etf-preflight etf-backfill \
 	assets-list assets-check products-list products-status products-check \
+	web-serve web-check web-svc-install \
 	ashare-cycle-refresh ashare-cycle-build \
 	basket basket-refresh dashboards-index test install clean
 
@@ -97,6 +98,17 @@ products-status: ## 按真实证据查询产品新鲜度（只读；可传 PRODU
 
 products-check: ## 校验 Registry 定义、路径和可核验证据（只读）
 	$(PYTHON) -m src.research.product_registry check
+
+# ── 本地 Web 服务（V2.1，固定 http://localhost:8765/） ─────────
+
+web-serve: ## 前台启动只读本地 Web 服务（默认 127.0.0.1:8765）
+	$(PYTHON) -m src.webapp --host 127.0.0.1 --port 8765
+
+web-check: ## 请求本地 Web 服务的 /api/health 并输出 JSON
+	$(PYTHON) -m src.webapp --check http://localhost:8765
+
+web-svc-install: ## 写入 svc manifest 块与 LaunchAgent plist（随后 svc enable aksignal）
+	$(PYTHON) scripts/maintenance/aksignal_web_service.py install --apply
 
 # ── 开发维护 ──────────────────────────────────────────────────
 

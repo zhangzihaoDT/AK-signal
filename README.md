@@ -2,6 +2,8 @@
 
 当前版本标记仍为 `VERSION`（变更记录见 [CHANGELOG.md](CHANGELOG.md)）。AKsignal 的职责是采集、治理并沉淀可追溯的金融数据资产，向下游项目提供稳定、可复现的数据文件，并基于这些资产开展市场观察与专题研究。
 
+**V2.1 固定入口：[http://localhost:8765/](http://localhost:8765/)** — 由 svc 管理的只读本地 Web 服务，按请求从 Research Product Registry 实时投影产品与新鲜度。DSH 负责数据生产调度，svc 负责服务生命周期，AKsignal 负责研究产品与数据资产；操作见[本地 Web 服务](docs/LOCAL_WEB_SERVICE.md)。
+
 ## 工程验证
 
 75 万手 ETF 观察池已于 2026-12-21 切换到[独立版本化部署](docs/WATCHLIST_RUNTIME.md)。查看实际运行版本时同时核对部署记录、DSH 自动化任务和交付回执。
@@ -59,7 +61,7 @@ AKsignal 在公共行情事实之上建立 **Financial Operators V1.0.0**：面�
 
 ## 研究产品与运行
 
-Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。仍保留九个研究产品，入口见 [`dashboards/index.html`](dashboards/index.html)；其中只有 75 万手 ETF 观察池由 DSH 自动化任务在每个交易日 20:30 触发一次，其余按需生成。退役范围与共享资产保留清单见 [MARKET_FACTS_DAILY_RETIREMENT.md](docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
+Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。仍保留九个研究产品，主入口是 [`http://localhost:8765/`](http://localhost:8765/)；`dashboards/index.html` 保留为离线快照，不再是推荐入口。其中只有 75 万手 ETF 观察池由 DSH 自动化任务在每个交易日 20:30 触发一次，其余按需生成。退役范围与共享资产保留清单见 [MARKET_FACTS_DAILY_RETIREMENT.md](docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 ```bash
 make products-list
@@ -71,6 +73,18 @@ make products-check
 
 `products-list`、`products-status` 和 `products-check` 均为只读查询。Registry 中的观察池生成命令描述本地调用方式，禁止从交付工作树直接执行正式发布。授权维护与回退见[运行手册](docs/WATCHLIST_RUNTIME.md)。
 
+## 本地 Web 服务（V2.1）
+
+```bash
+svc status                    # aksignal: agent / running / 8765 / 200
+svc restart aksignal          # 代码变更后重启
+svc logs aksignal -f          # 访问日志
+make web-check                # 请求 /api/health 并返回 JSON
+make web-serve                # 前台调试（先停托管实例）
+```
+
+`src/webapp/` 是标准库 HTTP server 的只读服务：`/` 目录、`/api/health`、`/api/products`、`/api/products/<id>`、`/products/<id>/`（以及产物同目录附属文件）。每次请求都重新读取 Registry 并派生新鲜度，没有缓存也不写盘；DSH 切换 `latest` 后刷新页面即可见，无需重新生成首页。默认只绑定 `127.0.0.1` 并校验 `Host`，只接受 `GET`/`HEAD`。服务登记使用 `scripts/maintenance/aksignal_web_service.py`（svc agent `local.aksignal.web`）。详见[本地 Web 服务](docs/LOCAL_WEB_SERVICE.md)。
+
 ## 项目结构
 
 - `config/`：数据来源、资产身份、分类、市场观察和研究配置。
@@ -80,8 +94,9 @@ make products-check
 - `src/observation/`：已随统一日报退役；仅保留 Git 历史与归档证据。
 - `src/research/baskets/`：正式 Basket Compare V2。
 - `src/research/product_registry.py`：Registry 校验、证据 probe、只读产品状态与目录投影。
+- `src/webapp/`：V2.1 只读本地 Web 服务（Registry 实时投影、JSON API、产物读取、安全路径校验）。
 - `scripts/`：数据维护、审计、验证与独立专题研究工具。
 - `data/`：raw / processed / audits / snapshots / state 等金融数据资产；受 `.gitignore` 保护，不进行未分类清理。
-- `dashboards/`：本地 HTML 入口页及目录更新工具。
+- `dashboards/`：离线 HTML 快照及目录更新工具（非 V2.1 主入口）。
 
 详细结构见 [PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md)，当前能力状态见 [ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md)，跨项目数据供给边界见 [DATA_SERVING_CONTRACT.md](docs/DATA_SERVING_CONTRACT.md)。本次职责收敛与退役记录见 [RETIREMENT_20261125.md](docs/validation/RETIREMENT_20261125.md)。
