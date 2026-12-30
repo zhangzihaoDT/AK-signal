@@ -1,0 +1,105 @@
+# AKsignal V2.2.0 合并前验收报告（P0 + P1 发布候选）
+
+2026-12-30 · 候选分支 `v2.2.0-rc` · **只做合并前验收，不合并 main，不激活生产**
+
+## 1. 范围与边界
+
+本候选只包含 V2.2 P0、P1：新浪诊断/6 只抽样探测，DSH 条件补跑与只读进度。
+P2 锚定收盘影子校验、第二校验源与双版本影子看板保留在独立
+`v2.2/p2-anchor-close-shadow` 分支，**不进入 V2.2.0**，不迁移正式来源，不新增
+付费数据源。
+
+候选不改动：
+
+- `main` 分支指针；
+- 生产 `data/sources/.../watchlist_daily_750k/latest`、已发布版本、交付回执；
+- 托管 runtime / `current.json`；
+- DSH 自动化任务及其投递时点。
+
+平台版本元数据 `VERSION`、`pyproject.toml`、`uv.lock` 一致为 `2.2.0`；
+CHANGELOG 的 v2.2.0 条目只列 P0/P1 与上线前修正。
+
+## 2. 上线前缺陷修正
+
+### 2.1 P0：命中样本后遇到 HTTP 429 仍进入全量采集
+
+- `probe_sina_ready` 在有任一 `TARGET_PRESENT` 时仍记录 `ready`，但遇到 `HTTP_429`
+  时状态为 `THROTTLED`，标签“新浪抽查 n/6 · 限流等待”，并保留已写合格检查点。
+- `run_version` 的唯一放行条件是 `probe.status == "PROCEED"`；`WAIT`/`THROTTLED`
+  都抛 `ProbeWait`，不会进入 `collect_spot`、腾讯或公告。
+- `retry_after_seconds` 仍回传 scheduler，下一次允许检查时间由槽位冷却与
+  `Retry-After` 的较大者决定。
+- 回归：`test_probe_429_after_a_hit_keeps_checkpoint_but_never_proceeds`、
+  `test_run_version_throttled_probe_skips_full_collection`。
+
+### 2.2 P1：手动补跑受固定调度窗口限制
+
+- 新增显式授权入口 `etf_watchlist_scheduler --manual --date YYYY-MM-DD`
+  （只有 `--manual` 或只有 `--date` 都被 argparse 拒绝）；`--date` 必须是日历内、
+  不晚于今天的交易日。
+- 手动 poll 使用 `slot="manual"`，不受固定窗口、`pending.target`、首轮历史、
+  冷却或重试上限限制，仍走同一 `daily.lock_state` 运行锁、`PATHS.check_writer`
+  托管写身份检查、回滚暂停、人工复核与最新交付校验。
+- `run_production(..., manual=True)` 给 daily 传 `--manual`；daily 的 `--manual`
+  只解除“scheduled target superseded”的活跃日检查，`--scheduled` 的回滚保护、
+  `--publish` 的版本/复核/摘要验收与成功时不清 `rollback.json` 均保留。
+- 手动失败回执记录 `manual=true`、`slot=manual`，不自动产生轮询；不覆盖其它目标
+  的 `pending`。
+- 回归：`test_manual_poll_uses_explicit_target_outside_scheduled_window`、
+  `test_manual_poll_rejects_invalid_target_and_keeps_publish_protections`、
+  `test_manual_poll_still_refuses_open_price_review`；原有运行锁/路径守卫测试仍通过。
+
+### 2.3 P1：21:05 / 21:35 槽位被 30 分钟冷却与秒级偏差跳过
+
+- 普通冷却从 `slot.scheduled_at`（槽位预定时刻）起算，不从实际迟到的
+  `local` 秒数起算。21:05 失败后 `next_retry_at=21:35:00`，21:35 槽位可执行；
+  20:30 迟到 9.8 秒也不会把 21:00 门槛推到 21:00:09.8。
+- 长 `Retry-After` 仍以 `local + seconds` 延长，避免无视限流。
+- 回归：`test_scheduler_cooldown_is_anchored_to_slot_time_not_late_seconds`、
+  `test_scheduler_retry_after_still_extends_the_slot_cooldown`。
+
+### 2.4 P2 独立分支（不进入本候选）
+
+已合并 P0/P1 修复到 `v2.2/p2-anchor-close-shadow`，并修正统计：
+
+- 同日状态用阻塞优先的单一 `status`（`CONFLICT` > `INCOMPLETE` >
+  `NOT_COMPARABLE` > `PASS`），`pass_days` 与 `conflict_days` 互斥，不再同日双计；
+- `by_provider` 按供应商独立统计；混合供应商时顶层不提供汇总 `dates`/`totals`，
+  `revised`/摘要/请求数不跨供应商合并；
+- 新增 `calendar`、`required_sessions` 连续交易日覆盖校验，缺交易日、非交易日、
+  重复日期、无完整记录日全部显式列出；无日历则覆盖未验证（`complete=false`）。
+- 回归：`test_study_summary_keeps_providers_separate_and_never_double_counts`、
+  `test_study_summary_requires_a_contiguous_calendar_window`。
+- P2 仍是影子、未实测 20 日（TuShare token 无 `fund_daily` 权限 40203，
+  无合规本地 TDX ETF 包），不迁移来源；重跑真实证据需新授权/新权限。
+
+## 3. 验证结果
+
+| 检查 | 结果 |
+|---|---|
+| `ruff check src scripts tests` | 通过 |
+| `PYTHONPATH=scripts/offline .venv-verify/bin/python -m pytest -q tests` | **866 passed, 17 subtests passed** |
+| `python -m scripts.maintenance.check_runtime` | Runtime imports and Parquet round trip OK |
+| 版本一致性（`tests/test_release_version.py`） | 通过（VERSION / pyproject / uv.lock = 2.2.0） |
+| 远端 GitHub Actions（PR to main） | 待网络/认证恢复后补填实际 run 结果 |
+
+完整离线命令（未联网、未触达生产）：
+
+```bash
+.venv-verify/bin/python -m ruff check src scripts tests
+PYTHONPATH="$PWD/scripts/offline" .venv-verify/bin/python -m pytest -q tests
+```
+
+## 4. 发布与激活边界
+
+- 当前只提交/推送候选分支并开 PR，**不合并 main**；
+- 合并后仍需按 `docs/WATCHLIST_RUNTIME.md` 另行授权：激活本版本托管 runtime，
+  并把 DSH 投递时点扩为 `20:30、21:05、21:35、22:30`（周一至周五）、
+  `08:40`（周二至周六）。在这之前，定时 DSH 仍只有 20:30 单次投递；
+- 手动补跑仅在用户明确说「重跑 ETF 观察池」后执行一次，并必须显式传
+  `--manual --date <目标日>`；不改变生产 `latest`、runtime 或 DSH 任务。
+
+## 5. 合并前结论
+
+**本地候选验证通过，建议进入回归评审/远端 CI；暂无阻塞项。**
+远端 CI 结果出来后，本报告须更新为对应 run 的通过事实后再请求合并。
