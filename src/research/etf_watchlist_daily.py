@@ -860,14 +860,20 @@ def probe_sina_ready(out, spot, codes, target, transport, interval, attempt_id):
             break
         if index < len(panel) - 1:
             time.sleep(max(0, interval))
+    if stopped == "HTTP_429":
+        status = "THROTTLED"
+        label = f"新浪抽查 {ready}/{len(panel)} · 限流等待"
+    else:
+        status = "PROCEED" if ready else "WAIT"
+        label = f"新浪抽查 {ready}/{len(panel)}" + ("" if ready else " · 等待")
     summary = {
         "contract": "sina_probe/v1", "target": target, "attempt_id": attempt_id,
         "observed_at": now(), "wait_streak": streak, "panel": panel,
         "sample_size": len(panel), "requested": requested, "ready": ready,
-        "status": "PROCEED" if ready else "WAIT",
+        "status": status,
         "stopped_reason": stopped, "results": results,
         "retry_after_seconds": retry_after_seconds,
-        "label": f"新浪抽查 {ready}/{len(panel)}" + ("" if ready else " · 等待"),
+        "label": label,
     }
     atomic_json(out / "probe" / f"{attempt_id}.json", summary)
     return summary
@@ -1177,7 +1183,7 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
             (getattr(transport, "attempt", None) or {}).get("id") or uuid4().hex,
         )
         transport.progress("sina_probe", probe=probe, requests=transport.used)
-        if probe["ready"] == 0:
+        if probe.get("status") != "PROCEED":
             raise ProbeWait(probe)
     failures = []
     diagnostics = []
