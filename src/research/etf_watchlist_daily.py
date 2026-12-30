@@ -842,6 +842,7 @@ def probe_sina_ready(out, spot, codes, target, transport, interval, attempt_id):
     ready = 0
     requested = 0
     stopped = None
+    retry_after_seconds = 0
     for index, code in enumerate(panel):
         outcome = request_sina_once(spot, code, target, transport)
         requested += 1
@@ -855,6 +856,7 @@ def probe_sina_ready(out, spot, codes, target, transport, interval, attempt_id):
         results.append(entry)
         if outcome.reason == "HTTP_429":
             stopped = outcome.reason
+            retry_after_seconds = outcome.retry_after
             break
         if index < len(panel) - 1:
             time.sleep(max(0, interval))
@@ -864,6 +866,7 @@ def probe_sina_ready(out, spot, codes, target, transport, interval, attempt_id):
         "sample_size": len(panel), "requested": requested, "ready": ready,
         "status": "PROCEED" if ready else "WAIT",
         "stopped_reason": stopped, "results": results,
+        "retry_after_seconds": retry_after_seconds,
         "label": f"新浪抽查 {ready}/{len(panel)}" + ("" if ready else " · 等待"),
     }
     atomic_json(out / "probe" / f"{attempt_id}.json", summary)
@@ -1464,6 +1467,7 @@ def execute(args, clock, state=STATE):
                 result["diagnostics"] = exc.diagnostics
             if isinstance(exc, ProbeWait):
                 result["probe"] = exc.probe
+                result["retry_after_seconds"] = exc.probe.get("retry_after_seconds", 0)
             return result
         finally:
             if (args.publish or args.publish_version or args.rollback) and result.get("status") in {

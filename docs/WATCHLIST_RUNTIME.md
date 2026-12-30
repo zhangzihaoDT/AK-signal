@@ -2,9 +2,47 @@
 
 > **V2.1.1（2026-12-29）**：静态 `dashboards/` 目录已退役删除。每日交付不再写首页/校验首页，改由 `delivery.verify_published` 校验 `latest` → `release.json` → `etf_volume_watch.html` 摘要与日期；回执只写被 Git 忽略的 `data/` 状态，**每日生产零 Git 变更**。下文涉及“首页/目录同步/首页锁/catalog”的历史描述不再适用；当前交付字段为 `delivery_verified` 与 `report_sha256`/`release_sha256`（见 [LOCAL_WEB_SERVICE.md](LOCAL_WEB_SERVICE.md)）。
 
+> **V2.2 P1 代码就绪（2026-12-30，尚未激活）**：`etf_watchlist_scheduler` 已加入确定性多时点门控与目标绑定：20:30 首轮、21:05 / 21:35 / 22:30 补拉、次自然日 08:40 末次（周五失败也检查周六），每次投递只 poll 一次。只有原目标首轮已开始、未交付、允许重试、冷却已过且 `pending` 目标一致时才继续；重复投递、目标切换、回滚暂停、人工复核、非可重试失败和重试上限均退出。**合并 PR 不等于激活**：当前生产仍是下面描述的周一至周五 20:30 单次 DSH 投递；激活 P1 托管版本和新增 DSH 唤醒时点须另行授权。只读进度投影见 `/api/products/etf-volume-watch/progress` 与 Web 目录卡片。
+
 **当前调度（2026-12-26 起）**：每日触发是 DSH 自动化任务「AKsignal ETF 观察池每日更新」（`schedule-579bfcc0-56b1-4738-8654-9569aa523ebc`，投递到创建它的会话 `session-4a61c231-5d5d-4d4f-92a4-a6a93fab913f`）。规则为 Asia/Shanghai 的周一至周五 20:30。只有按时（计划时刻后 10 分钟内）到达且当天是交易日的投递才调用同一托管 runtime 的 `etf_watchlist_scheduler` 一次；该单次 poll 再调用同版本 `etf_watchlist_daily --date <目标日> --publish --scheduled`，完成采集、验收、发布和交付校验（`delivery.verify_published`）。非交易日跳过；迟到投递（例如合盖休眠到第二天）只提示“没有更新成功”，不采集、不发布、不重试。补跑由用户在本会话明确说「重跑 ETF 观察池」后人工执行一次。
 
 原 `com.aksignal.etf-watchlist-daily` LaunchAgent 已 `bootout` 并 `disable`，plist 已删除，svc 清单的 `aksignal-etf` 条目已移除；没有 30 秒轮询，也没有唤醒后的自动补跑。下文涉及 launchd 的切换/回退步骤只作为 2026-12-21 至 2026-12-26 的历史，不再适用于当前调度。
+
+## V2.2 P1 条件补跑（代码就绪，待授权激活）
+
+每个候选时点都仍须有真正的 DSH 投递；`etf_watchlist_scheduler` 只做一次确定性 poll，
+不 sleep、不注册新服务。预定窗口为计划时刻起 10 分钟，窗口之外只读退出。
+
+| 上海时间 | 槽位 | 只处理的目标与条件 |
+|---|---|---|
+| 工作日 20:30 | `2030`（首轮） | 当日交易日目标；抽样后决定是否生产 |
+| 工作日 21:05 | `2105` | 已开始、未交付、允许重试、冷却已过的同一目标 |
+| 工作日 21:35 | `2135` | 同上；目标始终来自 `pending`，与推算目标不一致即退出 |
+| 工作日 22:30 | `2230` | 沿用警戒线，先记录一次逾期告警，再执行符合条件的补拉 |
+| 周二至周六 08:40 | `0840` | 对前一自然日已开始的同一目标做最后一次补齐；周五失败也检查周六 |
+
+门控顺序：本地时钟/迟到窗口 → 目标日 → 回滚暂停 → 最新交付校验 → 人工复核 →
+已尝试槽位去重 → 原首轮是否已开始 → `pending` 原目标 → 重试上限 → 上次回执与冷却。
+成功交付后的后续投递只读退出，行情请求为零。休眠错过整次首轮时不自动补跑，保留
+人工策略；重试槽位返回 `NO_INITIAL_ATTEMPT`，不会再启动新一天或顶替旧目标。
+
+`scheduler/pending.json` 记录当前待补目标的 `target`、已尝试槽位、最早允许重试
+`next_retry_at` 和下一次已安排检查 `next_check_at`。没有后续 DSH 投递时，回执与
+只读进度明确显示 `manual_required` / “待人工处理”。运行回执的 `slot` 保留
+`2030`/`2105`/`2135`/`2230`/`0840`，`scheduled_at` 是本次预定时刻。
+
+**激活顺序（另行授权）**：1) 先在隔离环境验证本 PR；2) 激活包含 P0+P1 的托管版本；
+3) 把 DSH 自动化任务的投递时点扩为 `20:30、21:05、21:35、22:30`（周一至周五）和
+`08:40`（周二至周六），仍复用同一会话的“只运行一次 scheduler poll”提示词与命令；
+4) 核对第一次 20:30 回执、`pending`、21:05 的 `slot=2105` 回执与 Web 进度。
+在完成第 3 步前，生产行为仍等同于单次 20:30 投递。
+
+只读进度由 `etf_watchlist_progress.project` 从已有 `last_run.json`、`progress.json`、
+`scheduler/<目标>/*.json`、`pending.json` 与 `latest/release.json` 投影，不采集、不写盘、
+不切换版本；Web 目录卡片显示一行摘要，`GET /api/products/etf-volume-watch/progress`
+返回 `phase`、`probe`、`earliest_retry_at`、`next_check_at`、`manual_required` 与
+`data_trade_date`。例如“正式数据 12/28 · 目标 12/29 · 新浪抽查 0/6 · 等待 ·
+腾讯及公告尚未检查 · 下次检查 12-29 21:05”。
 
 ## 正式运行与只读检查
 

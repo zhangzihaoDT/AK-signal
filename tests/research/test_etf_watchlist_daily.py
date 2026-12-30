@@ -241,14 +241,13 @@ def test_launcher_retries_only_transient_failures_for_active_date(tmp_path):
 
     assert scheduler.poll(at(20, 29), tmp_path, transient)["target"] == "2026-12-01"
     assert scheduler.poll(at(20, 30), tmp_path, transient)["slot"] == "2030"
-    assert scheduler.poll(at(20, 30), tmp_path, transient)["status"] == "WAITING"
-    assert scheduler.poll(at(21, 0), tmp_path, blocked)["slot"] == "2100"
-    assert scheduler.poll(at(21, 30), tmp_path, transient)["status"] == "RETRY_SKIPPED"
-
-    retry = tmp_path / "all-retries"
-    for hour, minute in ((20, 30), (21, 0), (21, 30)):
-        assert scheduler.poll(at(hour, minute), retry, transient)["status"] == "FAILED"
-    assert len(list((retry / "scheduler/2026-12-02").glob("*.json"))) == 3
+    assert scheduler.poll(at(20, 30), tmp_path, transient)["status"] == "ALREADY_ATTEMPTED"
+    assert scheduler.poll(at(21, 0), tmp_path, blocked)["status"] == "WAITING"
+    assert scheduler.poll(at(21, 5), tmp_path, transient)["slot"] == "2105"
+    assert scheduler.poll(at(21, 5), tmp_path, transient)["status"] == "ALREADY_ATTEMPTED"
+    assert scheduler.poll(at(21, 35), tmp_path, transient)["slot"] == "2135"
+    assert scheduler.poll(at(22, 30), tmp_path, transient)["slot"] == "2230"
+    assert scheduler.poll(at(8, 40), tmp_path, transient)["status"] == "NO_INITIAL_ATTEMPT"
 
 
 def test_spot_checkpoint_missing_verified_file_is_terminal(tmp_path):
@@ -276,12 +275,9 @@ def test_latest_only_after_sleep_and_weekend(tmp_path):
         seen.append(str(target))
         return {"status": "FAILED", "failure_class": "SOURCE_NOT_READY"}
 
-    for day, hour in [(7, 21), (11, 21), (13, 9)]:
-        scheduler.poll(datetime(2026, 12, day, hour, 47, tzinfo=daily.SHANGHAI), tmp_path, run)
-    assert seen == ["2026-12-07", "2026-12-11", "2026-12-11"]
-    status = daily.delivery.health(tmp_path, None, daily.SessionCalendar.load(daily.CALENDAR),
-                                   datetime(2026, 12, 13, 10, tzinfo=daily.SHANGHAI))
-    assert status["missed_dates"] == [f"2026-12-{day:02}" for day in range(7, 11)]
+    for day, hour, minute in [(7, 21, 47), (11, 21, 47), (13, 9, 47)]:
+        scheduler.poll(datetime(2026, 12, day, hour, minute, tzinfo=daily.SHANGHAI), tmp_path, run)
+    assert seen == []
     assert not (tmp_path / "scheduler/2026-12-08").exists()
 
 
