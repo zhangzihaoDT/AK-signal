@@ -130,6 +130,18 @@ class RequestHandler(BaseHTTPRequestHandler):
             else:
                 self._json(HTTPStatus.OK, progress)
             return
+        shadow_api = f"/api/products/{etf_watchlist_progress.PRODUCT_ID}/anchor-close"
+        if path == shadow_api:
+            summary = self.server.root / etf_watchlist_progress.ANCHOR_SHADOW_JSON
+            if not summary.is_file():
+                self._json(HTTPStatus.NOT_FOUND, {"error": "anchor_close_report_unavailable"})
+            else:
+                try:
+                    self._json(HTTPStatus.OK, json.loads(summary.read_text(encoding="utf-8")))
+                except (OSError, ValueError):
+                    self._json(HTTPStatus.INTERNAL_SERVER_ERROR,
+                               {"error": "anchor_close_report_invalid"})
+            return
         if path.startswith("/api/products/"):
             product_id = path[len("/api/products/"):].strip("/")
             detail = catalog.build_product_detail(self.server.root, product_id)
@@ -169,6 +181,10 @@ class RequestHandler(BaseHTTPRequestHandler):
         if item is None:
             self._html(HTTPStatus.NOT_FOUND, "产品不存在", f"Registry 中没有产品 {product_id}。")
             return
+        if (product_id == etf_watchlist_progress.PRODUCT_ID
+                and (relative == "anchor-close" or relative.startswith("anchor-close/"))):
+            self._serve_anchor_shadow(relative)
+            return
         if not item.get("artifact"):
             detail = item.get("artifact_error") or "该产品当前没有已验收的产物。"
             self._html(HTTPStatus.NOT_FOUND, "产物不可用", detail)
@@ -189,6 +205,28 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
         if not candidate.is_file():
             self._html(HTTPStatus.NOT_FOUND, "文件不存在", "该文件不在已登记产物的目录内。")
+            return
+        self._serve_file(candidate)
+
+    def _serve_anchor_shadow(self, relative: str) -> None:
+        name = relative[len("anchor-close"):].lstrip("/")
+        if name in {"", "index.html"}:
+            name = "validation.html"
+        if name not in {"validation.html", "validation.json"}:
+            self._html(HTTPStatus.NOT_FOUND, "文件不存在", "影子校验看板没有该文件。")
+            return
+        base = (self.server.root / etf_watchlist_progress.ANCHOR_SHADOW_DIR).resolve()
+        candidate = (base / name).resolve()
+        try:
+            candidate.relative_to(base)
+        except ValueError:
+            self._html(HTTPStatus.NOT_FOUND, "文件不存在", "影子校验看板路径无效。")
+            return
+        if not candidate.is_file():
+            self._html(
+                HTTPStatus.NOT_FOUND, "影子校验看板尚未生成",
+                "先运行影子入库与比对；该看板不参与正式发布。",
+            )
             return
         self._serve_file(candidate)
 

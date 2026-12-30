@@ -108,6 +108,12 @@ def build_snapshot(root: Path = product_registry.ROOT, *, now: datetime | None =
         if definition["id"] == etf_watchlist_progress.PRODUCT_ID and watchlist_progress:
             item["watchlist_progress"] = watchlist_progress
             item["progress_label"] = etf_watchlist_progress.label(watchlist_progress)
+        if definition["id"] == etf_watchlist_progress.PRODUCT_ID:
+            item["anchor_close_available"] = (
+                root / etf_watchlist_progress.ANCHOR_SHADOW_HTML
+            ).is_file()
+            if item["anchor_close_available"]:
+                item["anchor_close_url"] = f"/products/{definition['id']}/anchor-close/"
         products.append(item)
     products.sort(key=_display_key, reverse=True)
     return {

@@ -30,6 +30,15 @@
   最终发布候选由 `V2.2.0` 发布候选分支的 PR 触发完整远端 CI，验收见
   `docs/validation/AKSIGNAL_V2_2_0_PRERELEASE_ACCEPTANCE_20261230.md`。
 
+## Unreleased · P2 锚定收盘影子校验（独立分支，未纳入 V2.2.0）
+
+- 新增 `anchor_close/v1` 影子契约、TuShare `fund_daily` / 通达信盘后 `.day` / 东财
+  预览适配器、与已验收新浪未复权锚点的精确比对及独立影子看板；只写
+  `anchor_close/`，不改 `latest`、正式新鲜度或 GridTrading。
+- 当前 token 无 `fund_daily` 权限（40203），本机无合规 TDX ETF 包；真实 20 日
+  并行比对尚未完成，不迁移正式来源。详见 `docs/ETF_WATCHLIST_ANCHOR_CLOSE.md`。
+- 正式合入暂缓；本条目在独立 P2 分支维护，待研究统计与 20 日实测完成后再评审。
+
 ## v2.1.1 — 2026-12-29 · 每日生产零 Git 变更
 
 V2.1.1 退役静态 `dashboards/` 目录，并解除 ETF delivery 对首页的校验依赖：每日数据生产只写被 Git 忽略的 `data/` 状态，不再产生 Git 变更。

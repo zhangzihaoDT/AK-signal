@@ -304,3 +304,28 @@ def test_watchlist_progress_is_visible_in_catalog_and_progress_api(delivery_root
     assert status == 200
     payload = json.loads(body)
     assert payload["probe"]["ready"] == 0
+
+
+def test_anchor_close_shadow_board_has_a_separate_read_only_route(delivery_root, running):
+    from src.common.watchlist_runtime import STATE_PATH
+
+    root = delivery_root
+    shadow = root / STATE_PATH / "anchor_close"
+    shadow.mkdir(parents=True)
+    (shadow / "validation.html").write_text(
+        "<!doctype html><title>ETFs shadow anchor validation</title>",
+        encoding="utf-8",
+    )
+    (shadow / "validation.json").write_text(json.dumps({
+        "summary": {"totals": {"sessions": 0}}, "comparisons": [],
+    }), encoding="utf-8")
+    snapshot = catalog.build_snapshot(root, now=datetime(2026, 12, 29, 20, 36, tzinfo=SHANGHAI))
+    watch = next(item for item in snapshot["products"] if item["id"] == "etf-volume-watch")
+    assert watch["anchor_close_available"] is True
+    assert watch["anchor_close_url"] == "/products/etf-volume-watch/anchor-close/"
+    assert "锚定校验看板" in render.render_catalog(snapshot)
+    server = running(root)
+    status, _, body = _request(server, "/products/etf-volume-watch/anchor-close/")
+    assert status == 200 and b"shadow anchor validation" in body
+    status, _, body = _request(server, "/api/products/etf-volume-watch/anchor-close")
+    assert status == 200 and json.loads(body)["summary"]["totals"]["sessions"] == 0

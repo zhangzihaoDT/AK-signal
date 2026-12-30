@@ -1,0 +1,10 @@
+{
+  "checked_at": "2026-12-30T08:55:06.978204+08:00",
+  "url": "https://api.tushare.pro",
+  "api_name": "fund_daily",
+  "trade_date": "20261229",
+  "token_present": true,
+  "http_status": 200,
+  "code": 40203,
+  "msg": "抱歉，您没有接口(fund_daily)访问权限，权限的具体详情访问：https://tushare.pro/document/1?doc_id=108。"
+}
