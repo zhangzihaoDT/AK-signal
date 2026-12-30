@@ -207,6 +207,35 @@ def test_probe_any_hit_keeps_checkpoint_and_proceeds(tmp_path):
     assert not (tmp_path / "spot/588000.parquet").exists()
 
 
+def test_probe_429_after_a_hit_keeps_checkpoint_but_never_proceeds(tmp_path, monkeypatch):
+    calls = []
+
+    def sample(out, code, target, transport):
+        calls.append(code)
+        if len(calls) == 1:
+            valid = pd.DataFrame([{
+                "fund_code": code, "date": TARGET, "close": "4.200",
+                "price_provider": "sina", "price_endpoint": "fund_etf_hist_sina",
+                "series_price_basis": "unadjusted",
+            }])
+            return daily.SinaOutcome(code, "TARGET_PRESENT", frame=valid, capture={"file": "x"})
+        return daily.SinaOutcome(code, "HTTP_429", http_status=429, temporary=True,
+                                 retry_after=12)
+
+    monkeypatch.setattr(daily, "request_sina_once", sample)
+    monkeypatch.setattr(daily.time, "sleep", lambda _: None)
+    summary = daily.probe_sina_ready(
+        tmp_path / "out", tmp_path / "spot", daily.cohort_codes(), TARGET,
+        None, 0, "attempt-1",
+    )
+    assert summary["status"] == "THROTTLED"
+    assert summary["ready"] == 1 and summary["requested"] == 2
+    assert summary["stopped_reason"] == "HTTP_429"
+    assert summary["label"] == "新浪抽查 1/6 · 限流等待"
+    assert len(calls) == 2
+    assert daily.has_ready_spot_checkpoint(tmp_path / "spot", [calls[0]], TARGET)
+
+
 def test_valid_checkpoint_skips_probe_and_stale_checkpoint_does_not(tmp_path):
     valid = pd.DataFrame([{
         "fund_code": "510300", "date": TARGET, "close": "4.200", "price_provider": "sina",
@@ -270,3 +299,36 @@ def test_run_version_probe_wait_skips_tencent_and_official(tmp_path, monkeypatch
     assert raised.value.probe == summary
     assert transport.used == 0
     assert (tmp_path / "captures/20261130/20261127/probe").exists() is False
+
+
+def test_run_version_throttled_probe_skips_full_collection(tmp_path, monkeypatch):
+    from datetime import date
+
+    calendar = daily.SessionCalendar.load(daily.CALENDAR)
+    previous, target = date(2026, 11, 27), date(2026, 11, 30)
+    (tmp_path / "captures").mkdir()
+    args = SimpleNamespace(
+        review_from=None, interval=0, reuse_capture=None, spot_capture=None,
+        price_review=None, event_resolutions=None,
+    )
+    manifest = {"instruments": [
+        {"provider_symbol": "510300.SH", "source_window_start": "2026-11-20"},
+    ]}
+    monkeypatch.setattr(daily, "read_parent", lambda _: (previous, manifest, {}, {}))
+    monkeypatch.setattr(daily, "base_evidence", lambda: (
+        [{"code": "510300", "provider_symbol": "510300.SH"}], {},
+    ))
+    summary = {"status": "THROTTLED", "ready": 1, "label": "新浪抽查 1/6 · 限流等待",
+               "panel": ["510300"], "stopped_reason": "HTTP_429"}
+    monkeypatch.setattr(daily, "probe_sina_ready", lambda *a: summary)
+    monkeypatch.setattr(daily, "collect_spot",
+                        lambda *a: pytest.fail("a 429 probe must not unlock full collection"))
+    monkeypatch.setattr(daily, "capture_prices",
+                        lambda *a: pytest.fail("Tencent must not run after throttled probe"))
+    monkeypatch.setattr(daily, "capture_official",
+                        lambda *a: pytest.fail("official sources must not run after throttled probe"))
+    transport = daily.RequestBudget(None, None, False)
+    with pytest.raises(daily.ProbeWait) as raised:
+        daily.run_version(tmp_path, target, tmp_path, calendar, args, transport)
+    assert raised.value.probe == summary
+    assert transport.used == 0
