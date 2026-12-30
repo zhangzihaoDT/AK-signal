@@ -1,5 +1,40 @@
 # Changelog
 
+## v2.2.0 — 2026-12-30 · 发布候选（P0 + P1）
+
+本候选只包含 P0 与 P1，不含 P2 影子锚定校验/数据源迁移（P2 在独立分支，另行评审）。
+本版合并代码不激活生产运行：`latest`、托管 runtime 与 DSH 任务未改动。
+
+- **P0 原始响应诊断与 6 只抽样探测**：只读复查 12-28、12-29 两晚：首轮新浪 317 次
+  HTTP 200 全部 `OLDER_THAN_TARGET`（最大日期分别 12-25、12-28）；次晨 317 次全部
+  命中目标日。12-28 首轮 741 请求、12-29 首轮 952 请求。新增
+  `classify_sina_response`（旧日期/目标缺口/空行/重复/身份/结构/收盘/HTTP/网络
+  分类）、逐次回执响应头与日期诊断，以及 6 只（510300、588000、513330、159915、
+  159530、159941）冷启动探测；0/6 只旧日期等待、不启动其余 311 只/腾讯/公告；
+  有命中/已有合格检查点按缺口续采；连续等待轮换样本。**上线前修正**：探测中即使
+  已有样本命中，只要遇到 HTTP 429 也记 `THROTTLED`、保留检查点并等待，只有
+  `PROCEED` 才进入全量采集。
+- **P1 DSH 有条件补跑**：`etf_watchlist_schedule` 固定 20:30、21:05、21:35、22:30、
+  次自然日 08:40 槽位（10 分钟迟到窗口，周五→周六末次）；scheduler 以
+  `pending.target`、首轮已开始、上次回执、槽位去重、冷却/`Retry-After`、重试上限、
+  人工复核、回滚暂停与最新交付校验门控每次投递。**上线前修正**：30 分钟冷却锚定槽位
+  `scheduled_at`，消除 21:05/21:35 的秒级跳过；新增显式授权
+  `etf_watchlist_scheduler --manual --date <目标日>`，手动补跑不受固定窗口/冷却限制，
+  仍保留目标日、运行锁、托管身份、回滚/复核与发布保护。
+- **只读进度**：新增 `etf_watchlist_progress`，Web 目录摘要与
+  `/api/products/etf-volume-watch/progress` 展示正式数据日、目标、抽查、下次检查/
+  待人工处理；不采集、不写盘、不切版本。
+- **PR #16 复核回归修正**：Web 进度用解析后的真实版本路径调用
+  `delivery.verify_published`（保留摘要/标题校验）；跨日手动补跑后用该目标自己的
+  回执恢复自动重试上下文；`_initial_started` 排除 `attempt.manual`，手动任务不能
+  充当 20:30 自动首轮证据。将三个附件回归测试纳入正式测试集
+  `tests/research/test_watchlist_rc16_regressions.py`（修正前 3 failed、修正后 3 passed）。
+- **P2 不在本候选**：锚定收盘影子校验、TuShare/TDX/东财预览及双版本影子看板保留在
+  独立分支，不随 V2.2.0 发布，也不进行数据源迁移。
+- **验证**：`ruff check src scripts tests` 通过；离线全量 869 passed, 17 subtests passed。
+  最终发布候选由 `V2.2.0` 发布候选分支的 PR 触发完整远端 CI，验收见
+  `docs/validation/AKSIGNAL_V2_2_0_PRERELEASE_ACCEPTANCE_20261230.md`。
+
 ## v2.1.1 — 2026-12-29 · 每日生产零 Git 变更
 
 V2.1.1 退役静态 `dashboards/` 目录，并解除 ETF delivery 对首页的校验依赖：每日数据生产只写被 Git 忽略的 `data/` 状态，不再产生 Git 变更。

@@ -265,3 +265,42 @@ def test_plist_runs_the_read_only_web_module_on_the_fixed_address():
     assert plist["WorkingDirectory"] == str(ROOT)
     assert plist["RunAtLoad"] is True
     assert plist["Label"] == "local.aksignal.web"
+
+
+def test_watchlist_progress_is_visible_in_catalog_and_progress_api(delivery_root, running):
+    from src.common.watchlist_runtime import STATE_PATH
+
+    root = delivery_root
+    calendar_dir = root / "config/market_calendars"
+    calendar_dir.mkdir(parents=True)
+    shutil.copyfile(ROOT / "config/market_calendars/XSHG.json", calendar_dir / "XSHG.json")
+    state = root / STATE_PATH
+    (state / "scheduler/2026-12-29").mkdir(parents=True)
+    (state / "scheduler/2026-12-29/20261229-203000.json").write_text(json.dumps({
+        "slot": "2030", "target": "2026-12-29",
+    }), encoding="utf-8")
+    (state / "scheduler/pending.json").write_text(json.dumps({
+        "target": "2026-12-29", "attempted_slots": ["2030"],
+        "next_check_at": "2026-12-29T21:05:00+08:00", "manual_required": False,
+    }), encoding="utf-8")
+    (state / "last_run.json").write_text(json.dumps({
+        "target": "2026-12-29", "status": "FAILED", "failure_class": "SOURCE_NOT_READY",
+        "failure_reason": "SINA_PROBE_WAIT",
+        "probe": {"status": "WAIT", "ready": 0, "sample_size": 6,
+                  "label": "新浪抽查 0/6 · 等待"},
+        "attempt": {"stages": [
+            {"stage": "start"}, {"stage": "sina_probe"}, {"stage": "finished"},
+        ]},
+    }), encoding="utf-8")
+    now = datetime(2026, 12, 29, 20, 36, tzinfo=SHANGHAI)
+    snapshot = catalog.build_snapshot(root, now=now)
+    watch = next(item for item in snapshot["products"] if item["id"] == "etf-volume-watch")
+    assert watch["watchlist_progress"]["phase"] == "WAITING_SOURCE"
+    assert "正式数据 12/28" in watch["progress_label"]
+    assert "新浪抽查 0/6" in watch["progress_label"]
+    assert "新浪抽查 0/6" in render.render_catalog(snapshot)
+    server = running(root)
+    status, _, body = _request(server, "/api/products/etf-volume-watch/progress")
+    assert status == 200
+    payload = json.loads(body)
+    assert payload["probe"]["ready"] == 0
