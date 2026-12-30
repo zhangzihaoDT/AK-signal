@@ -228,12 +228,98 @@ def test_study_summary_records_readiness_revision_and_conflicts():
     first = summary["dates"][0]
     assert first["ready_before_deadline"] is True and first["revised"] is True
     assert first["next_day_revised"] is True and first["conflict"] is True
+    assert first["status"] == "CONFLICT" and first["pass"] is False
     assert first["corporate_action_conflict"] is True
     assert summary["dates"][1]["ready_before_deadline"] is False
     assert summary["dates"][1]["complete"] is False
+    assert summary["dates"][1]["status"] == "INCOMPLETE"
     assert summary["totals"]["request_count"] == 3
     assert summary["totals"]["conflict_days"] == 1
+    # The same day had an earlier PASS batch and a later CONFLICT: blocking
+    # status wins, so this day is never counted in both totals.
+    assert summary["totals"]["pass_days"] == 0
     assert summary["first_complete_window"][0] == "2026-12-29T21:30:00+08:00"
+
+
+def test_study_summary_keeps_providers_separate_and_never_double_counts():
+    def batch(trade_day, observed, closes, provider):
+        return anchor.build_anchor_batch(
+            provider=provider, endpoint="fund_daily" if provider == "tushare" else "vipdoc_lday_day",
+            trade_date=trade_day, observed_at=observed, raw_sha256="c" * 64, closes=closes,
+            extra={"complete": True, "request_count": 1},
+        )
+
+    records = [
+        (batch("2026-12-29", "2026-12-29T21:30:00+08:00",
+               {"510300": "4.123", "159915": "1.234"}, "tushare"), {"status": "PASS"}),
+        (batch("2026-12-29", "2026-12-29T21:31:00+08:00",
+               {"510300": "4.999", "159915": "1.234"}, "tdx"), {"status": "CONFLICT"}),
+    ]
+    mixed = anchor.study_summary(records=records, dates=["2026-12-29"])
+    assert mixed["mixed_providers"] is True
+    assert mixed["providers"] == ["tdx", "tushare"]
+    assert "totals" not in mixed and "dates" not in mixed
+    tushare = mixed["by_provider"]["tushare"]
+    tdx = mixed["by_provider"]["tdx"]
+    assert tushare["totals"]["pass_days"] == 1
+    assert tushare["totals"]["conflict_days"] == 0
+    assert tdx["totals"]["pass_days"] == 0
+    assert tdx["totals"]["conflict_days"] == 1
+    # A cross-provider digest difference is not a "revision" of either source.
+    assert tushare["dates"][0]["revised"] is False
+    assert tdx["dates"][0]["revised"] is False
+    only_tdx = anchor.study_summary(
+        records=records, dates=["2026-12-29"], provider="tdx",
+    )
+    assert only_tdx["provider"] == "tdx" and only_tdx["mixed_providers"] is False
+    assert only_tdx["totals"]["conflict_days"] == 1
+    assert list(only_tdx["by_provider"]) == ["tdx"]
+    html = anchor.render_validation_html(mixed, [])
+    assert "tushare" in html and "tdx" in html and "coverage complete" in html
+
+
+def test_study_summary_requires_a_contiguous_calendar_window():
+    from src.market_facts.calendar import SessionCalendar
+
+    calendar = SessionCalendar.load(
+        Path(__file__).resolve().parents[2] / "config/market_calendars/XSHG.json"
+    )
+    sessions = sorted(day.isoformat() for day in calendar.days if day.isoformat() <= DAY)[-20:]
+
+    def batch(trade_day):
+        return anchor.build_anchor_batch(
+            provider="tushare", endpoint="fund_daily", trade_date=trade_day,
+            observed_at=f"{trade_day}T21:30:00+08:00", raw_sha256="c" * 64,
+            closes={"510300": "4.123", "159915": "1.234"},
+            extra={"complete": True, "request_count": 1},
+        )
+
+    full = anchor.study_summary(
+        records=[(batch(day), {"status": "PASS"}) for day in sessions],
+        calendar=calendar, required_sessions=20,
+    )
+    assert len(full["dates"]) == 20
+    assert full["coverage"]["window_sessions"] == 20
+    assert full["coverage"]["contiguous_sessions"] is True
+    assert full["coverage"]["missing_observation_dates"] == []
+    assert full["coverage"]["complete"] is True
+    assert full["totals"]["pass_days"] == 20
+
+    one_day = anchor.study_summary(records=[(batch(sessions[0]), {"status": "PASS"})],
+                                   calendar=calendar, required_sessions=20)
+    assert len(one_day["dates"]) == 20
+    assert one_day["coverage"]["complete"] is False
+    assert len(one_day["coverage"]["missing_observation_dates"]) == 19
+    assert one_day["totals"]["pass_days"] == 1
+
+    gapped_dates = [day for position, day in enumerate(sessions) if position != 5]
+    gapped = anchor.study_summary(
+        records=[(batch(day), {"status": "PASS"}) for day in gapped_dates],
+        dates=gapped_dates, calendar=calendar, required_sessions=20,
+    )
+    assert gapped["coverage"]["contiguous_sessions"] is False
+    assert gapped["coverage"]["missing_session_dates"] == [sessions[5]]
+    assert gapped["coverage"]["complete"] is False
 
 
 def test_preview_is_never_written_as_a_release(tmp_path):

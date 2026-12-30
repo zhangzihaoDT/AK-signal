@@ -17,6 +17,13 @@ from src.research import etf_watchlist_anchor as anchor
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_STATE = ROOT / "data/sources/etf_adjusted/v1.1/watchlist_daily_750k"
 COHORT = ROOT / "config/etf_volume_750k_lots_20261120.csv"
+CALENDAR = ROOT / "config/market_calendars/XSHG.json"
+
+
+def trading_calendar():
+    from src.market_facts.calendar import SessionCalendar
+
+    return SessionCalendar.load(CALENDAR)
 
 
 def cohort_codes():
@@ -69,7 +76,9 @@ def _record(args, batch, raw_bytes=None):
         result.update(comparison=comparison["status"], diff_count=comparison["diff_count"],
                       publish_blocked=comparison["publish_blocked"],
                       differences=comparison["differences"][:20])
-    paths = anchor.write_validation_report(state, action_dates=action_dates(state))
+    paths = anchor.write_validation_report(
+        state, action_dates=action_dates(state), calendar=trading_calendar(),
+    )
     result.update(html=paths["html"].as_posix(), summary=paths["summary"].as_posix())
     return result
 
@@ -102,7 +111,9 @@ def main():
 
     args = parser.parse_args()
     if args.command == "report":
-        paths = anchor.write_validation_report(args.state, action_dates=action_dates(args.state))
+        paths = anchor.write_validation_report(
+            args.state, action_dates=action_dates(args.state), calendar=trading_calendar(),
+        )
         print(json.dumps({key: path.as_posix() for key, path in paths.items()}))
         return
     if args.command == "tushare-online":

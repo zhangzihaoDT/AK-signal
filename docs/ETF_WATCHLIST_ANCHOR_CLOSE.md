@@ -95,13 +95,25 @@ Web 入口：`/products/etf-volume-watch/anchor-close/` 与
 
 ## 20 个交易日并行研究
 
-`study_summary` 汇总 `dates` 内：`first_complete_at`、`ready_before_deadline`
-（生成时间 ≤ 当日 21:45）、`request_count`、`closes_digests`/`revised`/
-`next_day_revised`、`conflict`、`corporate_action_date`/
-`corporate_action_conflict`、`comparison_statuses`，以及 totals 与
-`first_complete_window`。没有观测的交易日只记 `observed=false`，绝不算通过。
-`action_dates` 可由已接受 release 的 `state.json` 事件生效日提供，用于标记
-分红/拆分日差异。
+`study_summary` 按 `provider` 独立汇总，**不混合供应商**：`by_provider` 每个供应
+商一份；`mixed_providers=true` 时不提供顶层 `dates`/`totals`，须读取
+`by_provider[provider]` 或显式传 `provider=`。每天只有一个互斥的 `status`
+（`CONFLICT` > `INCOMPLETE` > `NOT_COMPARABLE` > `PASS` > `NO_COMPARISON`），
+所以同一天先 PASS 后 CONFLICT 只计 `conflict_days`，不会同时计入 `pass_days`；
+`comparison_statuses` 仅保留明细。`revised`/`closes_digests`/`request_count`
+也都按供应商独立计算。
+
+每个供应商的明细包含 `first_complete_at`、`ready_before_deadline`（≤ 当日 21:45）、
+`request_count`、`revised`/`next_day_revised`、`status`、`corporate_action_date`/
+`corporate_action_conflict`，以及 `totals` 与 `first_complete_window`。
+`action_dates` 可由已接受 release 的 `state.json` 事件生效日提供。
+
+连续交易日覆盖必须用 `calendar=` 验证：`coverage` 给出 `window_sessions`、
+`contiguous_sessions`、`missing_session_dates`、`missing_observation_dates`、
+`missing_complete_dates`、`duplicate_dates`、`non_session_dates` 与 `complete`。
+`dates=None` 且有 `calendar` 时窗口固定为最新观测日往前 20 个连续交易日，不会
+把“实际出现的几天”当成完整研究；没有 `calendar` 时 `contiguous_sessions=null`、
+`complete=false`（未验证，不算通过）。CLI `report` 传入本机 XSHG 日历。
 
 达到 20 个交易日后，只有在完整同口径样本上通过逐只零差异检查、确认首次齐套时间
 确有改善、并完成人工审核，才可讨论新的正式来源。本 PR 不提供迁移开关，也不改变

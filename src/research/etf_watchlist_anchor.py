@@ -482,30 +482,66 @@ def shadow_records(state):
         yield batch, comparison
 
 
-def study_summary(state=None, *, records=None, dates=None, action_dates=()):
-    """Aggregate the 20-session shadow study from immutable comparisons.
+def _calendar_days(calendar):
+    """Return sorted ISO trading days for a SessionCalendar-like object."""
+    if calendar is None:
+        return None
+    values = calendar.days if hasattr(calendar, "days") else calendar
+    result = []
+    for value in values:
+        if isinstance(value, datetime):
+            value = value.date()
+        result.append(value.isoformat() if hasattr(value, "isoformat") else str(value))
+    return sorted(set(result))
 
-    ``records`` may be supplied for offline tests. It defaults to reading the
-    shadow tree. Returns only observations actually present; missing days are
-    counted as not observed, never as pass.
-    """
-    records = list(records if records is not None else shadow_records(state))
+
+def _aggregate_comparison_status(statuses):
+    """One mutually exclusive day status: blocking outcomes dominate PASS."""
+    statuses = set(statuses)
+    for status in ("CONFLICT", "INCOMPLETE", "NOT_COMPARABLE"):
+        if status in statuses:
+            return status
+    if statuses and statuses == {"PASS"}:
+        return "PASS"
+    return "NO_COMPARISON" if not statuses else "UNKNOWN"
+
+
+def _study_for_provider(provider, records, dates, action, calendar_days, required_sessions):
     by_date = defaultdict(list)
     for batch, comparison in records:
-        by_date[batch["trade_date"]].append((batch, comparison))
+        if batch.get("provider") == provider:
+            by_date[batch["trade_date"]].append((batch, comparison))
     if dates is None:
-        dates = sorted(by_date)
+        observed = sorted(by_date)
+        if calendar_days is not None and observed:
+            window = [day for day in calendar_days if day <= observed[-1]][-required_sessions:]
+        else:
+            window = observed
     else:
-        dates = [str(day) for day in dates]
-    action = {str(day) for day in action_dates}
+        window = [str(day) for day in dates]
+    duplicates = sorted({day for day in window if window.count(day) > 1})
+    window = sorted(set(window))
+    calendar_set = set(calendar_days) if calendar_days is not None else None
+    non_session_dates = sorted(set(window) - calendar_set) if calendar_set is not None else []
+    if calendar_days is not None and window and not non_session_dates:
+        missing_session_dates = [
+            day for day in calendar_days
+            if window[0] <= day <= window[-1] and day not in window
+        ]
+        contiguous = not missing_session_dates
+    else:
+        missing_session_dates = []
+        contiguous = False if calendar_days is not None else None
+    observed_dates = [day for day in window if by_date.get(day)]
+    missing_observation_dates = [day for day in window if not by_date.get(day)]
     days = []
-    for day in dates:
+    for day in window:
         candidates = by_date.get(day, [])
         complete = [batch for batch, _ in candidates if batch.get("complete")]
         complete_times = [datetime.fromisoformat(batch["observed_at"]) for batch in complete]
         first = min(complete_times) if complete_times else None
         ordered_complete = sorted(complete, key=lambda batch: batch["observed_at"])
-        first_digest = (ordered_complete[0]["closes_sha256"] if ordered_complete else None)
+        first_digest = ordered_complete[0]["closes_sha256"] if ordered_complete else None
         next_day_revised = any(
             batch["closes_sha256"] != first_digest
             and datetime.fromisoformat(batch["observed_at"]).date() > date.fromisoformat(day)
@@ -513,6 +549,8 @@ def study_summary(state=None, *, records=None, dates=None, action_dates=()):
         )
         deadline = datetime.combine(date.fromisoformat(day), CLOSE_DEADLINE, SHANGHAI)
         comparisons = [cmp for _, cmp in candidates if cmp]
+        statuses = sorted({str(cmp.get("status")) for cmp in comparisons})
+        status = _aggregate_comparison_status(statuses)
         days.append({
             "trade_date": day,
             "observed": bool(candidates),
@@ -522,34 +560,90 @@ def study_summary(state=None, *, records=None, dates=None, action_dates=()):
             "closes_digests": sorted({batch["closes_sha256"] for batch in complete}),
             "revised": len({batch["closes_sha256"] for batch in complete}) > 1,
             "next_day_revised": next_day_revised,
-            "comparison_statuses": sorted({cmp["status"] for cmp in comparisons}),
-            "conflict": any(cmp["status"] == "CONFLICT" for cmp in comparisons),
+            "comparison_statuses": statuses,
+            "status": status,
+            "pass": status == "PASS",
+            "conflict": status == "CONFLICT",
             "corporate_action_date": day in action,
-            "corporate_action_conflict": day in action and any(
-                cmp["status"] == "CONFLICT" for cmp in comparisons
-            ),
+            "corporate_action_conflict": day in action and status == "CONFLICT",
             "request_count": sum(int(batch.get("request_count", 0)) for batch, _ in candidates),
         })
+    missing_complete_dates = [day["trade_date"] for day in days if not day["complete"]]
+    coverage = {
+        "required_sessions": required_sessions,
+        "window_sessions": len(window),
+        "calendar_verified": calendar_days is not None,
+        "contiguous_sessions": contiguous,
+        "missing_session_dates": missing_session_dates,
+        "non_session_dates": non_session_dates,
+        "missing_observation_dates": missing_observation_dates,
+        "missing_complete_dates": missing_complete_dates,
+        "duplicate_dates": duplicates,
+        "complete": bool(
+            contiguous is True and len(window) >= required_sessions
+            and not missing_observation_dates and not missing_complete_dates
+        ),
+    }
     first_times = [day["first_complete_at"] for day in days if day["first_complete_at"]]
     return {
         "contract": STUDY_CONTRACT,
+        "provider": provider,
         "dates": days,
         "first_complete_window": [min(first_times), max(first_times)] if first_times else None,
+        "coverage": coverage,
         "totals": {
-            "sessions": len(dates),
-            "observed_days": sum(day["observed"] for day in days),
+            "sessions": len(window),
+            "observed_days": len(observed_dates),
             "complete_days": sum(day["complete"] for day in days),
             "ready_before_deadline_days": sum(day["ready_before_deadline"] for day in days),
             "revised_days": sum(day["revised"] for day in days),
             "next_day_revised_days": sum(day["next_day_revised"] for day in days),
             "conflict_days": sum(day["conflict"] for day in days),
+            "pass_days": sum(day["pass"] for day in days),
+            "incomplete_days": sum(day["status"] == "INCOMPLETE" for day in days),
             "corporate_action_conflict_days": sum(
                 day["corporate_action_conflict"] for day in days
             ),
-            "pass_days": sum("PASS" in day["comparison_statuses"] for day in days),
             "request_count": sum(day["request_count"] for day in days),
         },
     }
+
+
+def study_summary(state=None, *, records=None, dates=None, action_dates=(),
+                  provider=None, calendar=None, required_sessions=20):
+    """Aggregate the 20-session shadow study from immutable comparisons.
+
+    Providers are never pooled. ``by_provider`` always contains one independent
+    summary per provider; a single provider also exposes its fields at top
+    level for convenience. A day has exactly one blocking-first ``status`` so
+    PASS and CONFLICT cannot be counted twice. Pass ``calendar`` to verify
+    consecutive trading-session coverage and missing dates; without a calendar
+    coverage is explicitly left unverified.
+    """
+    records = list(records if records is not None else shadow_records(state))
+    available = sorted({batch.get("provider") for batch, _ in records})
+    if provider is not None:
+        providers = [provider]
+    else:
+        providers = available
+    calendars = _calendar_days(calendar)
+    action = {str(day) for day in action_dates}
+    by_provider = {
+        name: _study_for_provider(
+            name, records, dates, action, calendars, required_sessions,
+        )
+        for name in providers
+    }
+    result = {
+        "contract": STUDY_CONTRACT,
+        "provider_filter": provider,
+        "providers": providers,
+        "mixed_providers": len(providers) > 1,
+        "by_provider": by_provider,
+    }
+    if len(providers) == 1:
+        result.update(by_provider[providers[0]])
+    return result
 
 
 def render_validation_html(summary, comparisons):
@@ -585,7 +679,25 @@ def render_validation_html(summary, comparisons):
                 differences=differences,
             )
         )
-    totals = summary.get("totals", {})
+    if summary.get("mixed_providers"):
+        headline = "".join(
+            f"<p><strong>{escape(str(name))}</strong> · sessions "
+            f"{escape(str(part.get('totals', {}).get('sessions', 0)))} · pass "
+            f"{escape(str(part.get('totals', {}).get('pass_days', 0)))} · conflicts "
+            f"{escape(str(part.get('totals', {}).get('conflict_days', 0)))} · "
+            f"coverage complete {escape(str(part.get('coverage', {}).get('complete', False)))}</p>"
+            for name, part in summary.get("by_provider", {}).items()
+        )
+    else:
+        totals = summary.get("totals", {})
+        headline = (
+            f"<p>sessions {escape(str(totals.get('sessions', 0)))} · complete "
+            f"{escape(str(totals.get('complete_days', 0)))} · ready before 21:45 "
+            f"{escape(str(totals.get('ready_before_deadline_days', 0)))} · conflicts "
+            f"{escape(str(totals.get('conflict_days', 0)))} · pass "
+            f"{escape(str(totals.get('pass_days', 0)))} · coverage complete "
+            f"{escape(str(summary.get('coverage', {}).get('complete', False)))}</p>"
+        )
     return (
         "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
         "<title>ETF 观察池 · 锚定收盘校验（影子）</title>"
@@ -597,18 +709,19 @@ def render_validation_html(summary, comparisons):
         "<h1>ETF 观察池 · 锚定收盘校验（影子看板）</h1>"
         "<p>此页只读影子数据：不进入 latest，不标记正式新鲜，不触发 GridTrading，"
         "也不改旧版新浪锚定看板。<a href=\"../\">返回正式看板（新浪锚定）</a></p>"
-        f"<p>sessions {escape(str(totals.get('sessions', 0)))} · complete "
-        f"{escape(str(totals.get('complete_days', 0)))} · ready before 21:45 "
-        f"{escape(str(totals.get('ready_before_deadline_days', 0)))} · conflicts "
-        f"{escape(str(totals.get('conflict_days', 0)))}</p>"
+        + headline
         + "".join(rows) + "</body></html>"
     )
 
 
-def write_validation_report(state, *, dates=None, action_dates=()):
+def write_validation_report(state, *, dates=None, action_dates=(), calendar=None,
+                            required_sessions=20):
     """Write the separate shadow report tree; callers never publish it."""
     records = list(shadow_records(state))
-    summary = study_summary(records=records, dates=dates, action_dates=action_dates)
+    summary = study_summary(
+        records=records, dates=dates, action_dates=action_dates,
+        calendar=calendar, required_sessions=required_sessions,
+    )
     comparisons = [comparison for _, comparison in records if comparison]
     directory = Path(state) / SHADOW_DIRECTORY
     directory.mkdir(parents=True, exist_ok=True)

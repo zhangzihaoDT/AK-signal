@@ -58,6 +58,22 @@
 
 `tests/webapp/test_webapp.py` 覆盖影子看板与 API 的独立只读路由及目录链接。
 
+## 上线前统计修正（P2 独立分支）
+
+- **同日互斥归类**：每日只给一个 `status`，按 `CONFLICT` > `INCOMPLETE` >
+  `NOT_COMPARABLE` > `PASS` 归并；同日先 PASS 后 CONFLICT 只计冲突日，
+  `pass_days` 与 `conflict_days` 不再重叠。原始 `comparison_statuses` 明细保留。
+- **供应商隔离**：`study_summary` 以 `by_provider` 分组；混合供应商时顶层不提供
+  汇总 `dates`/`totals`，必须按 provider 读取或显式传 `provider=`。`revised`、
+  收盘摘要、请求数等也不会跨供应商合并。
+- **连续交易日覆盖**：新增 `calendar` 与 `required_sessions` 参数；提供日历后，
+  20 日窗口固定为最新观测日往前 20 个连续交易日，缺日、非交易日、重复日期、
+  无完整记录日都列在 `coverage` 中；无日历则明确 `contiguous_sessions=null`、
+  `complete=false`。`report` 已接入本机 XSHG 日历。
+- 回归新增 `test_study_summary_keeps_providers_separate_and_never_double_counts`
+  与 `test_study_summary_requires_a_contiguous_calendar_window`。
+- 本分支合并了 P0+P1 的 RC 修复，但**不随 V2.2.0 发布候选合入**，也未新增付费数据源。
+
 ## 后续（未在本 PR）
 
 以有 `fund_daily` 权限的账户或合规 TDX ETF 包补齐真实 20 个交易日样本 →
