@@ -30,6 +30,18 @@
 `next_retry_at` 和下一次已安排检查 `next_check_at`。没有后续 DSH 投递时，回执与
 只读进度明确显示 `manual_required` / “待人工处理”。运行回执的 `slot` 保留
 `2030`/`2105`/`2135`/`2230`/`0840`，`scheduled_at` 是本次预定时刻。
+`next_retry_at` 的 30 分钟（`DELIVERY_VERIFY` 为 2 分钟）从本槽位的预定时刻起算，
+不是从迟到的实际 poll 秒数起算，因此 21:05/21:35 的槽位不会因几秒偏差被跳过；
+更长的 `Retry-After` 仍可延后下一次检查。
+
+**手动补跑（显式授权）**：用户在本会话明确说「重跑 ETF 观察池」后，使用同版本
+托管 runtime 的 scheduler 命令附加 `--manual --date <目标交易日>` 只执行一次。
+它不要求命中固定槽位，也不受首轮历史、`pending`、冷却或重试上限限制；但目标日必须
+显式给出且为日历内、未到未来的交易日，仍持有同一把 scheduler 运行锁，继续检查
+托管身份、回滚暂停、未决人工复核、最新交付校验，并走同一 daily
+`--publish --scheduled --manual` 发布与验收链（`--manual` 只解除“目标已被新日替代”
+的槽位检查，不解除回滚/复核/发布许可/摘要校验等发布保护）。手动失败也如实报告，再次
+复跑仍需新的用户指令；不会自动进入轮询循环。
 
 **激活顺序（另行授权）**：1) 先在隔离环境验证本 PR；2) 激活包含 P0+P1 的托管版本；
 3) 把 DSH 自动化任务的投递时点扩为 `20:30、21:05、21:35、22:30`（周一至周五）和
@@ -118,9 +130,11 @@ DSH 自动化任务 `schedule-579bfcc0-56b1-4738-8654-9569aa523ebc` 可在 DSH �
 只有用户在本会话明确说「重跑 ETF 观察池」才执行，且只执行一次：
 
 1. 若 `scheduler/current.json` 是 `RUNNING`，等该次尝试结束，不要并发。
-2. 若 `next_retry_at` 未到（失败后的 30 分钟等待），等到该时刻后再执行一次；不要轮询或自动循环。
-3. 用与定时任务相同的托管 runtime 命令（读取 `current.json` 的 SHA，`-I -B`，cwd 为交付根，`AKSIGNAL_RELEASE=<sha>`）运行 `src.research.etf_watchlist_scheduler` 一次，并按输出和 `delivery/<版本>.json` 复核 latest、数据日与 `delivery_verified`。
-4. 结果是失败就如实报告；再次复跑仍需新的用户指令。
+2. 用与定时任务相同的托管 runtime 命令（读取 `current.json` 的 SHA，`-I -B`，cwd 为交付根，`AKSIGNAL_RELEASE=<sha>`）运行 `src.research.etf_watchlist_scheduler --manual --date <目标交易日>` 一次，并按输出和 `delivery/<版本>.json` 复核 latest、数据日与 `delivery_verified`。
+3. 必须显式传 `--manual --date`（只有 `--date` 或只有 `--manual` 都会被拒绝）。
+   它仍会检查运行锁、托管写身份、回滚暂停、未决人工复核、最新交付校验；目标日显式
+   传入，不会推成当前活跃日期。手动路径解除的是固定槽位/冷却限制，不解除发布保护。
+4. 结果是失败就如实报告；再次复跑仍需新的用户指令，不要轮询或自动循环。
 
 ## 路径和所有权
 
