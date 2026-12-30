@@ -16,6 +16,9 @@ from src.research import etf_watchlist_schedule as schedule
 
 SHANGHAI = delivery.SHANGHAI
 PRODUCT_ID = "etf-volume-watch"
+ANCHOR_SHADOW_DIR = STATE_PATH / "anchor_close"
+ANCHOR_SHADOW_HTML = ANCHOR_SHADOW_DIR / "validation.html"
+ANCHOR_SHADOW_JSON = ANCHOR_SHADOW_DIR / "validation.json"
 RETRYABLE = {"SOURCE_NOT_READY", "TRANSIENT_NETWORK", "TEMPORARY_SOURCE",
              "INTERRUPTED", "DELIVERY_VERIFY"}
 

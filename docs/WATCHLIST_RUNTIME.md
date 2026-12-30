@@ -4,6 +4,8 @@
 
 > **V2.2 P1 代码就绪（2026-12-30，尚未激活）**：`etf_watchlist_scheduler` 已加入确定性多时点门控与目标绑定：20:30 首轮、21:05 / 21:35 / 22:30 补拉、次自然日 08:40 末次（周五失败也检查周六），每次投递只 poll 一次。只有原目标首轮已开始、未交付、允许重试、冷却已过且 `pending` 目标一致时才继续；重复投递、目标切换、回滚暂停、人工复核、非可重试失败和重试上限均退出。**合并 PR 不等于激活**：当前生产仍是下面描述的周一至周五 20:30 单次 DSH 投递；激活 P1 托管版本和新增 DSH 唤醒时点须另行授权。只读进度投影见 `/api/products/etf-volume-watch/progress` 与 Web 目录卡片。
 
+> **V2.2 P2 影子校验（2026-12-30，未迁移来源）**：新增 `anchor_close/v1` 影子契约与按日批量候选（TuShare / 通达信 / 东财预览）比对，写 `data/.../watchlist_daily_750k/anchor_close/`，不写 `latest`/`versions`/`delivery`，不改正式新浪锚定链。影子看板 `/products/etf-volume-watch/anchor-close/`；当前 TuShare token 无 `fund_daily` 权限、没有合规本机 TDX ETF 包，因此 20 日实测比对尚未完成。详见 [ETF_WATCHLIST_ANCHOR_CLOSE.md](ETF_WATCHLIST_ANCHOR_CLOSE.md)。
+
 **当前调度（2026-12-26 起）**：每日触发是 DSH 自动化任务「AKsignal ETF 观察池每日更新」（`schedule-579bfcc0-56b1-4738-8654-9569aa523ebc`，投递到创建它的会话 `session-4a61c231-5d5d-4d4f-92a4-a6a93fab913f`）。规则为 Asia/Shanghai 的周一至周五 20:30。只有按时（计划时刻后 10 分钟内）到达且当天是交易日的投递才调用同一托管 runtime 的 `etf_watchlist_scheduler` 一次；该单次 poll 再调用同版本 `etf_watchlist_daily --date <目标日> --publish --scheduled`，完成采集、验收、发布和交付校验（`delivery.verify_published`）。非交易日跳过；迟到投递（例如合盖休眠到第二天）只提示“没有更新成功”，不采集、不发布、不重试。补跑由用户在本会话明确说「重跑 ETF 观察池」后人工执行一次。
 
 原 `com.aksignal.etf-watchlist-daily` LaunchAgent 已 `bootout` 并 `disable`，plist 已删除，svc 清单的 `aksignal-etf` 条目已移除；没有 30 秒轮询，也没有唤醒后的自动补跑。下文涉及 launchd 的切换/回退步骤只作为 2026-12-21 至 2026-12-26 的历史，不再适用于当前调度。

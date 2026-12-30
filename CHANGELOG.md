@@ -1,5 +1,37 @@
 # Changelog
 
+## v2.2.0 — 2026-12-30 · 数据采集与刷新机制升级
+
+分 3 个堆叠 PR 实施；本版合并代码、不激活托管版本或 DSH 任务。
+
+- **P0 原始响应诊断与 6 只抽样探测**：只读复查 12-28、12-29 两晚：首轮新浪 317 次
+  HTTP 200 全部 `OLDER_THAN_TARGET`（最大日期分别 12-25、12-28），次晨 317 次全部
+  命中；12-28 首轮 741 请求、12-29 首轮 952 请求。新增
+  `classify_sina_response`（旧日期/目标缺口/空行/重复/身份/结构/收盘/HTTP/网络
+  分类）、逐次回执响应头与日期诊断，以及 6 只（510300、588000、513330、159915、
+  159530、159941）冷启动探测；0/6 只旧日期等待、不启动其余 311 只/腾讯/公告；
+  有命中/已有合格检查点按缺口续采；连续等待轮换样本。只读审计脚本固化到
+  `scripts/audits/etf_watchlist_sina_audit.py`，证据见
+  `docs/validation/AKSIGNAL_V2_2_P0_SINA_DIAGNOSTICS_20261230.md`。
+- **P1 DSH 有条件补跑**：`etf_watchlist_schedule` 固定 20:30、21:05、21:35、22:30、
+  次自然日 08:40 槽位（10 分钟迟到窗口，周五→周六末次）；scheduler 以
+  `pending.target`、首轮已开始、上次回执、槽位去重、冷却/`Retry-After`、重试上限、
+  人工复核、回滚暂停与最新交付校验门控每次投递。只在授权激活新托管版本并扩展
+  DSH 投递时点后生效；当前生产仍是 20:30 单次。新增只读进度投影
+  `etf_watchlist_progress`、Web 目录进度与
+  `/api/products/etf-volume-watch/progress`（正式数据日、目标、抽查、下次检查/
+  待人工处理）。证据见 `docs/validation/AKSIGNAL_V2_2_P1_CONDITIONAL_RETRY_20261230.md`。
+- **P2 按日批量与第二校验源（影子）**：新增 `anchor_close/v1` 契约与
+  TuShare `fund_daily` / 通达信盘后 `.day` / 东财预览适配器；按交易日批量 317 只
+  未复权收盘与已验收新浪锚点逐只 Decimal 精确比较，缺失/额外/口径不同/任一差异
+  阻断（`publish_blocked`），不投票不拼价。影子数据只写 `anchor_close/`，
+  旧看板/`latest`/正式新鲜度不变；新增独立影子看板路由与目录链接。当前 token
+  无 `fund_daily` 权限（40203）、本机无合规 TDX ETF 包，真实 20 日并行比对尚未
+  完成，不宣称迁移来源或提升时效。见 `docs/ETF_WATCHLIST_ANCHOR_CLOSE.md` 与
+  `docs/validation/AKSIGNAL_V2_2_P2_ANCHOR_CLOSE_20261230.md`。
+- **验证**：`ruff check src scripts tests` 通过；离线全量 `870 passed, 17 subtests passed`
+  （新增 P0/P1/P2 测试，更新槽位语义）。平台版本 `2.2.0`。
+
 ## v2.1.1 — 2026-12-29 · 每日生产零 Git 变更
 
 V2.1.1 退役静态 `dashboards/` 目录，并解除 ETF delivery 对首页的校验依赖：每日数据生产只写被 Git 忽略的 `data/` 状态，不再产生 Git 变更。

@@ -159,6 +159,11 @@ def _card(item: dict[str, Any]) -> str:
         reason = f'<p class="reason">{_e(detail)}</p>'
     progress = item.get("progress_label")
     progress_html = f'<p class="progress">{_e(progress)}</p>' if progress else ""
+    anchor_url = item.get("anchor_close_url")
+    anchor_link = (
+        f'<a class="secondary" href="{_e(anchor_url)}">锚定校验看板</a>'
+        if anchor_url else ""
+    )
     note = item.get("limitation") or ""
     note_html = f'<p class="note">{_e(note)}</p>' if note else ""
     return (
@@ -177,7 +182,7 @@ def _card(item: dict[str, Any]) -> str:
         f"{reason}"
         f"{progress_html}"
         f'<div class="actions">{action}'
-        f'<a class="secondary" href="{api}">JSON</a></div>'
+        f'<a class="secondary" href="{api}">JSON</a>{anchor_link}</div>'
         f"{note_html}</article>"
     )
 
