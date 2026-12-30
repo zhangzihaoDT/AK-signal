@@ -81,7 +81,7 @@ CHANGELOG 的 v2.2.0 条目只列 P0/P1 与上线前修正。
 | `PYTHONPATH=scripts/offline .venv-verify/bin/python -m pytest -q tests` | **866 passed, 17 subtests passed** |
 | `python -m scripts.maintenance.check_runtime` | Runtime imports and Parquet round trip OK |
 | 版本一致性（`tests/test_release_version.py`） | 通过（VERSION / pyproject / uv.lock = 2.2.0） |
-| 远端 GitHub Actions（PR to main） | 待网络/认证恢复后补填实际 run 结果 |
+| 远端 GitHub Actions（PR #16 to main） | `Engineering baseline` 完整通过（最终以 PR #16 最新 run 为准） |
 
 完整离线命令（未联网、未触达生产）：
 
@@ -101,5 +101,7 @@ PYTHONPATH="$PWD/scripts/offline" .venv-verify/bin/python -m pytest -q tests
 
 ## 5. 合并前结论
 
-**本地候选验证通过，建议进入回归评审/远端 CI；暂无阻塞项。**
-远端 CI 结果出来后，本报告须更新为对应 run 的通过事实后再请求合并。
+**本地候选验证通过，远端完整 CI 通过，暂无阻塞项；建议进入评审。**
+2026-12-30 已在 PR #16 的 GitHub Actions `Engineering baseline` 完成全量验证：
+run `52685277411`（commit `d34560d`）为 success。本报告随后更新时，同一 PR 的
+后续 run 会再次执行相同 workflow 检查最终提交；最终结果以 PR #16 最新 checks 为准。
