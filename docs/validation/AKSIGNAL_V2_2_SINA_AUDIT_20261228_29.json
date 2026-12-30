@@ -1,0 +1,200 @@
+{
+  "decoder": "akshare 1.18.62, pandas 3.0.3",
+  "scope": "Sina HTTP receipts only. No request or cached row is inferred.",
+  "dates": [
+    {
+      "target": "2026-12-28",
+      "runs": [
+        {
+          "attempt": "9159a90b9db14c48915d90637c978657",
+          "started_sh": "2026-12-28T20:30:07.653052+08:00",
+          "finished_sh": "2026-12-28T20:35:44.237520+08:00",
+          "status": "FAILED",
+          "failure": "SOURCE_NOT_READY",
+          "runtime_sha": "7dd9e64c7fa8c0e848cc7914c06bcd07483128c6",
+          "stages": [
+            "start",
+            "sina",
+            "tencent",
+            "official",
+            "finished"
+          ],
+          "total_requests_all_sources": 741,
+          "official_159530_temporary": true,
+          "sina_http_records": 317,
+          "sina_unique_codes_with_http": 317,
+          "all_http_statuses": {
+            "200": 317
+          },
+          "last_response_per_code": {
+            "OLDER_THAN_TARGET": 317
+          },
+          "max_decoded_dates": {
+            "2026-12-25": 317
+          },
+          "panel": {
+            "510300": [
+              "OLDER_THAN_TARGET",
+              "2026-12-25"
+            ],
+            "588000": [
+              "OLDER_THAN_TARGET",
+              "2026-12-25"
+            ],
+            "513330": [
+              "OLDER_THAN_TARGET",
+              "2026-12-25"
+            ],
+            "159915": [
+              "OLDER_THAN_TARGET",
+              "2026-12-25"
+            ],
+            "159530": [
+              "OLDER_THAN_TARGET",
+              "2026-12-25"
+            ],
+            "159941": [
+              "OLDER_THAN_TARGET",
+              "2026-12-25"
+            ]
+          },
+          "compared_with_previous_run": {
+            "comparable_codes": 0,
+            "changed_body": 0,
+            "old_to_target": 0
+          }
+        },
+        {
+          "attempt": "29f4e247eaa4424f9c4121dcbdece0c0",
+          "started_sh": "2026-12-29T08:39:35.093918+08:00",
+          "finished_sh": "2026-12-29T08:44:33.895913+08:00",
+          "status": "PUBLISHED",
+          "failure": null,
+          "runtime_sha": "7dd9e64c7fa8c0e848cc7914c06bcd07483128c6",
+          "stages": [
+            "start",
+            "sina",
+            "tencent",
+            "official",
+            "quality",
+            "build",
+            "publish",
+            "published",
+            "catalog",
+            "finished"
+          ],
+          "total_requests_all_sources": 547,
+          "official_159530_temporary": false,
+          "sina_http_records": 317,
+          "sina_unique_codes_with_http": 317,
+          "all_http_statuses": {
+            "200": 317
+          },
+          "last_response_per_code": {
+            "TARGET_PRESENT": 317
+          },
+          "max_decoded_dates": {
+            "2026-12-28": 317
+          },
+          "panel": {
+            "510300": [
+              "TARGET_PRESENT",
+              "2026-12-28"
+            ],
+            "588000": [
+              "TARGET_PRESENT",
+              "2026-12-28"
+            ],
+            "513330": [
+              "TARGET_PRESENT",
+              "2026-12-28"
+            ],
+            "159915": [
+              "TARGET_PRESENT",
+              "2026-12-28"
+            ],
+            "159530": [
+              "TARGET_PRESENT",
+              "2026-12-28"
+            ],
+            "159941": [
+              "TARGET_PRESENT",
+              "2026-12-28"
+            ]
+          },
+          "compared_with_previous_run": {
+            "comparable_codes": 317,
+            "changed_body": 317,
+            "old_to_target": 317
+          }
+        }
+      ],
+      "warnings": {}
+    },
+    {
+      "target": "2026-12-29",
+      "runs": [
+        {
+          "attempt": "7426903d10b143cebf94c0c3b0c3648b",
+          "started_sh": "2026-12-29T20:30:09.631998+08:00",
+          "finished_sh": "2026-12-29T20:35:52.142184+08:00",
+          "status": "FAILED",
+          "failure": "SOURCE_NOT_READY",
+          "runtime_sha": "02f64b14011091bbc6326b4329de74ee4eaf43f7",
+          "stages": [
+            "start",
+            "sina",
+            "tencent",
+            "official",
+            "finished"
+          ],
+          "total_requests_all_sources": 952,
+          "official_159530_temporary": false,
+          "sina_http_records": 317,
+          "sina_unique_codes_with_http": 317,
+          "all_http_statuses": {
+            "200": 317
+          },
+          "last_response_per_code": {
+            "OLDER_THAN_TARGET": 317
+          },
+          "max_decoded_dates": {
+            "2026-12-28": 317
+          },
+          "panel": {
+            "510300": [
+              "OLDER_THAN_TARGET",
+              "2026-12-28"
+            ],
+            "588000": [
+              "OLDER_THAN_TARGET",
+              "2026-12-28"
+            ],
+            "513330": [
+              "OLDER_THAN_TARGET",
+              "2026-12-28"
+            ],
+            "159915": [
+              "OLDER_THAN_TARGET",
+              "2026-12-28"
+            ],
+            "159530": [
+              "OLDER_THAN_TARGET",
+              "2026-12-28"
+            ],
+            "159941": [
+              "OLDER_THAN_TARGET",
+              "2026-12-28"
+            ]
+          },
+          "compared_with_previous_run": {
+            "comparable_codes": 0,
+            "changed_body": 0,
+            "old_to_target": 0
+          }
+        }
+      ],
+      "warnings": {}
+    }
+  ]
+}

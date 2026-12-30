@@ -62,6 +62,11 @@ CALENDAR = ROOT / "config/market_calendars/XSHG.json"
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 CORRECTION = re.compile(r"(?:更正|取消|撤销|终止).*(?:分红|收益分配|折算|拆分|合并)|"
                         r"(?:分红|收益分配|折算|拆分|合并).*(?:更正|取消|撤销|终止)")
+SINA_PROBE_FIXED = ("510300", "588000", "159915", "159530")
+SINA_PROBE_PRIORITY_SH = ("513330",)
+SINA_PROBE_PRIORITY_SZ = ("159941",)
+SINA_PROBE_SIZE = 6
+SINA_HEADER_FIELDS = ("etag", "age", "last-modified", "retry-after", "cache-control", "date")
 
 
 def cohort_codes():
@@ -551,6 +556,204 @@ class SourceNotReady(ValueError):
     """The source did not provide an eligible target session."""
 
 
+class CollectionNotReady(SourceNotReady):
+    """All attempted sources failed; carries one classified diagnostic per source."""
+
+    def __init__(self, message, diagnostics):
+        super().__init__(message)
+        self.diagnostics = diagnostics
+
+
+class ProbeWait(SourceNotReady):
+    """Cold-start probe saw no target-day row yet; the full source cycle was skipped."""
+
+    def __init__(self, probe):
+        super().__init__(probe["label"])
+        self.probe = probe
+        self.reason = "SINA_PROBE_WAIT"
+
+
+class SinaOutcome:
+    """One Sina HTTP request and its classified, archived response."""
+
+    __slots__ = (
+        "code", "reason", "message", "frame", "capture", "last_date",
+        "http_status", "temporary", "retry_after",
+    )
+
+    def __init__(self, code, reason, *, message="", frame=None, capture=None,
+                 last_date=None, http_status=None, temporary=False, retry_after=0):
+        self.code = code
+        self.reason = reason
+        self.message = message
+        self.frame = frame
+        self.capture = capture
+        self.last_date = last_date
+        self.http_status = http_status
+        self.temporary = temporary
+        self.retry_after = retry_after
+
+
+def sina_probe_panel(codes, streak=0):
+    """Six-code cold-start panel: fixed samples plus one rotating code per market."""
+    universe = sorted(set(codes))
+    fixed = [code for code in SINA_PROBE_FIXED if code in universe]
+    sh = [code for code in universe if code not in fixed and code.startswith(("5", "6"))]
+    sz = [code for code in universe if code not in fixed and not code.startswith(("5", "6"))]
+    for pool, priority in ((sh, SINA_PROBE_PRIORITY_SH), (sz, SINA_PROBE_PRIORITY_SZ)):
+        head = [code for code in priority if code in pool]
+        pool[:] = head + [code for code in pool if code not in head]
+    panel = list(fixed)
+    if sh:
+        panel.append(sh[streak % len(sh)])
+    if sz:
+        panel.append(sz[streak % len(sz)])
+    for code in universe:
+        if len(panel) >= min(SINA_PROBE_SIZE, len(universe)):
+            break
+        if code not in panel:
+            panel.append(code)
+    return panel[:max(SINA_PROBE_SIZE, len(fixed))]
+
+
+def _sina_headers(response):
+    headers = getattr(response, "headers", None) or {}
+    lowered = {str(name).lower(): value for name, value in headers.items()}
+    return {name: str(lowered[name]) for name in SINA_HEADER_FIELDS if name in lowered}
+
+
+def _retry_after(response):
+    value = _sina_headers(response).get("retry-after", "").strip()
+    try:
+        return max(0, int(value))
+    except ValueError:
+        return 0
+
+
+def decode_sina_rows(code, symbol, payload):
+    """Decode one captured payload with the same installed decoder as production."""
+    from akshare.fund.fund_etf_sina import hk_js_decode, py_mini_racer
+
+    decoder = py_mini_racer.MiniRacer()
+    decoder.eval(hk_js_decode)
+    rows = pd.DataFrame(decoder.call("d", payload))
+    if rows.empty:
+        return rows
+    if "date" not in rows.columns or "close" not in rows.columns:
+        raise ValueError("Sina K-line rows missing date or close")
+    rows = rows.copy()
+    rows["date"] = pd.to_datetime(rows["date"], errors="raise").dt.date
+    return rows
+
+
+def classify_sina_response(text, code, symbol, target, decode_rows=None):
+    """Return (reason, frame, last_date, message) for one Sina K-line body."""
+    envelope = re.match(r'\s*(?:var\s+)?KLC_K(?:L|2)_([a-z0-9]+)\s*=\s*"([^"]*)"', text)
+    if envelope is None or envelope[1] != symbol:
+        return "ENVELOPE_MISMATCH", None, None, f"{code}: Sina response identity or schema mismatch"
+    try:
+        rows = (decode_rows or decode_sina_rows)(code, symbol, envelope[2])
+    except Exception as exc:  # decoder or payload schema failure
+        return f"DECODE_OR_SCHEMA_{type(exc).__name__}", None, None, str(exc)[:300]
+    if rows is None or rows.empty:
+        return "EMPTY_ROWS", None, None, f"{code}: Sina response has no rows"
+    if "date" not in rows.columns or "close" not in rows.columns:
+        return "SCHEMA_MISMATCH", None, None, f"{code}: Sina rows missing date or close"
+    try:
+        days = pd.to_datetime(rows["date"], errors="raise").dt.date
+    except Exception as exc:
+        return f"DECODE_OR_SCHEMA_{type(exc).__name__}", None, None, str(exc)[:300]
+    if days.isna().any():
+        return "INVALID_DATE", None, None, f"{code}: Sina rows contain an invalid date"
+    last = max(days)
+    target_day = date.fromisoformat(target)
+    hits = rows.loc[days.eq(target_day)]
+    if len(hits) > 1:
+        return "DUPLICATE_TARGET", None, last.isoformat(), f"{code}: duplicate target-day Sina rows"
+    if hits.empty:
+        reason = "OLDER_THAN_TARGET" if last < target_day else "TARGET_GAP"
+        return reason, None, last.isoformat(), f"{code}: Sina has no {target} row (last {last})"
+    frame = hits.assign(fund_code=code, price_provider="sina",
+                        price_endpoint="fund_etf_hist_sina", series_price_basis="unadjusted")
+    try:
+        frame = validate_spot(frame, code, target)
+    except SourceNotReady as exc:
+        return "SOURCE_NOT_READY", None, last.isoformat(), str(exc)
+    except ValueError as exc:
+        reason = "INVALID_CLOSE" if "close" in str(exc).lower() else "INVALID_ROW"
+        return reason, None, last.isoformat(), str(exc)
+    return "TARGET_PRESENT", frame, last.isoformat(), ""
+
+
+def request_sina_once(out, code, target, transport, decode_rows=None):
+    """Make exactly one Sina HTTP request, archive it and classify the result."""
+    from src.etf_signal.data_source import sina_symbol
+
+    symbol = sina_symbol(code)
+    url = f"https://finance.sina.com.cn/realstock/company/{symbol}/hisdata_klc2/klc_kl.js"
+    try:
+        response = transport.get(url, timeout=(5, 20), headers=store.HEADERS)
+    except requests.Timeout as exc:
+        return SinaOutcome(code, "NETWORK_TIMEOUT", message=type(exc).__name__, temporary=True)
+    except requests.ConnectionError as exc:
+        return SinaOutcome(code, "NETWORK_CONNECTION", message=type(exc).__name__, temporary=True)
+    except requests.RequestException as exc:
+        return SinaOutcome(code, "NETWORK_ERROR", message=type(exc).__name__, temporary=True)
+
+    fetched = now()
+    digest = sha256(response.content).hexdigest()
+    relative = f"raw/{code}-{digest}.js"
+    raw = out / relative
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    if not raw.exists():
+        with raw.open("xb") as stream:
+            stream.write(response.content)
+    checked_archive(out, relative, digest)
+
+    status = response.status_code
+    frame = None
+    last = None
+    message = ""
+    if status == 200:
+        text = getattr(response, "text", None)
+        if text is None:
+            text = response.content.decode("utf-8", errors="replace")
+        reason, frame, last, message = classify_sina_response(
+            text, code, symbol, target, decode_rows=decode_rows,
+        )
+    else:
+        reason = f"HTTP_{status}"
+        message = f"{code}: Sina HTTP {status}"
+    temporary = status == 429 or 500 <= status < 600
+    retry_after = _retry_after(response) if temporary else 0
+    capture = {
+        "file": relative, "sha256": digest, "url": url, "fetched_at": fetched,
+        "http_status": status, "provider_symbol": symbol,
+        "outcome": reason, "last_decoded_date": last,
+        "target_rows": 1 if frame is not None else 0,
+        "response_bytes": len(response.content),
+        "http_headers": _sina_headers(response),
+        "retry_after_seconds": retry_after,
+    }
+    atomic_json(out / "raw" / f"{code}-{uuid4().hex}.json", capture)
+    return SinaOutcome(code, reason, message=message, frame=frame, capture=capture,
+                       last_date=last, http_status=status, temporary=temporary,
+                       retry_after=retry_after)
+
+
+def _raise_sina_outcome(outcome):
+    if outcome.temporary:
+        error = TemporarySource(f"{outcome.code}: temporary Sina {outcome.reason}")
+    elif outcome.reason in {"OLDER_THAN_TARGET", "TARGET_GAP", "EMPTY_ROWS", "SOURCE_NOT_READY"}:
+        error = SourceNotReady(f"{outcome.code}: {outcome.reason}")
+    else:
+        error = ValueError(outcome.message or f"{outcome.code}: {outcome.reason}")
+    error.reason = outcome.reason
+    error.last_date = outcome.last_date
+    error.http_status = outcome.http_status
+    raise error
+
+
 def validate_spot(frame, code, target):
     required = {"fund_code", "date", "close", "price_provider", "price_endpoint", "series_price_basis"}
     if not required.issubset(frame.columns):
@@ -575,52 +778,96 @@ def validate_spot(frame, code, target):
 
 
 def fetch_sina(out, code, target, transport, interval):
-    from akshare.fund.fund_etf_sina import hk_js_decode, py_mini_racer
-    from src.etf_signal.data_source import sina_symbol
-
-    symbol = sina_symbol(code)
-    url = f"https://finance.sina.com.cn/realstock/company/{symbol}/hisdata_klc2/klc_kl.js"
     for attempt in range(2):
-        try:
-            response = transport.get(url, timeout=(5, 20), headers=store.HEADERS)
-        except (requests.Timeout, requests.ConnectionError):
-            if attempt:
-                raise
-            time.sleep(max(1, interval))
+        outcome = request_sina_once(out, code, target, transport)
+        if outcome.reason == "TARGET_PRESENT":
+            return outcome.frame, outcome.capture
+        if outcome.temporary and not attempt:
+            time.sleep(max(1, interval, outcome.retry_after))
             continue
-        fetched = now()
-        digest = sha256(response.content).hexdigest()
-        relative = f"raw/{code}-{digest}.js"
-        raw = out / relative
-        raw.parent.mkdir(parents=True, exist_ok=True)
-        if not raw.exists():
-            with raw.open("xb") as stream:
-                stream.write(response.content)
-        checked_archive(out, relative, digest)
-        capture = {"file": relative, "sha256": digest, "url": url, "fetched_at": fetched,
-                   "http_status": response.status_code, "provider_symbol": symbol}
-        atomic_json(out / "raw" / f"{code}-{uuid4().hex}.json", capture)
-        if response.status_code in {429, 500, 502, 503, 504}:
-            if attempt:
-                raise SourceNotReady(f"{code}: temporary Sina HTTP {response.status_code}")
-            time.sleep(max(1, interval))
-            continue
-        response.raise_for_status()
-        envelope = re.match(r'\s*(?:var\s+)?KLC_K(?:L|2)_([a-z0-9]+)\s*=\s*"([^"]*)"', response.text)
-        if envelope is None or envelope[1] != symbol:
-            raise ValueError(f"{code}: Sina response identity or schema mismatch")
-        decoder = py_mini_racer.MiniRacer()
-        decoder.eval(hk_js_decode)
-        rows = pd.DataFrame(decoder.call("d", envelope[2]))
-        if rows.empty:
-            raise SourceNotReady(f"{code}: Sina response has no rows")
-        rows["date"] = pd.to_datetime(rows["date"], errors="raise").dt.date
-        frame = rows.loc[rows["date"].astype(str).eq(target)].assign(
-            fund_code=code, price_provider="sina", price_endpoint="fund_etf_hist_sina",
-            series_price_basis="unadjusted",
-        )
-        return validate_spot(frame, code, target), capture
+        _raise_sina_outcome(outcome)
     raise AssertionError("Sina retry loop exhausted")
+
+
+def write_spot_checkpoint(out, code, frame, original, target):
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"{code}.parquet"
+    temporary = path.with_suffix(".tmp")
+    frame.to_parquet(temporary, index=False)
+    os.replace(temporary, path)
+    atomic_json(out / f"{code}.json", {
+        "code": code, "trade_date": target, "sha256": fingerprint(path),
+        "source": "sina:fund_etf_hist_sina", "price_basis": "unadjusted",
+        "validated_at": now(), "raw_response": original,
+        "archive_scope": "RAW_RESPONSE" if original else "LEGACY_NORMALIZED",
+    })
+
+
+def has_ready_spot_checkpoint(out, codes, target):
+    """A valid target-day checkpoint means resume by gap; do not probe again."""
+    for code in codes:
+        path, receipt = out / f"{code}.parquet", out / f"{code}.json"
+        if not path.is_file() or not receipt.is_file():
+            continue
+        try:
+            archived = store.read_json(receipt)
+            if (archived.get("code"), archived.get("sha256"), archived.get("source"),
+                    archived.get("trade_date")) != (
+                    code, fingerprint(path), "sina:fund_etf_hist_sina", str(target)):
+                continue
+            validate_spot(pd.read_parquet(path), code, str(target))
+            return True
+        except Exception:  # an invalid checkpoint is not evidence of readiness
+            continue
+    return False
+
+
+def _probe_wait_streak(out):
+    streak = 0
+    for path in sorted((out / "probe").glob("*.json")):
+        try:
+            if store.read_json(path).get("status") == "WAIT":
+                streak += 1
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+    return streak
+
+
+def probe_sina_ready(out, spot, codes, target, transport, interval, attempt_id):
+    """Probe at most six samples; only a real target-day hit unlocks the full cycle."""
+    out, attempt_id = Path(out), str(attempt_id)
+    streak = _probe_wait_streak(out)
+    panel = sina_probe_panel(codes, streak)
+    results = []
+    ready = 0
+    requested = 0
+    stopped = None
+    for index, code in enumerate(panel):
+        outcome = request_sina_once(spot, code, target, transport)
+        requested += 1
+        entry = {"code": code, "reason": outcome.reason, "http_status": outcome.http_status,
+                 "last_decoded_date": outcome.last_date, "temporary": outcome.temporary,
+                 "message": outcome.message}
+        if outcome.reason == "TARGET_PRESENT":
+            write_spot_checkpoint(spot, code, outcome.frame, outcome.capture, target)
+            ready += 1
+            entry["checkpoint"] = True
+        results.append(entry)
+        if outcome.reason == "HTTP_429":
+            stopped = outcome.reason
+            break
+        if index < len(panel) - 1:
+            time.sleep(max(0, interval))
+    summary = {
+        "contract": "sina_probe/v1", "target": target, "attempt_id": attempt_id,
+        "observed_at": now(), "wait_streak": streak, "panel": panel,
+        "sample_size": len(panel), "requested": requested, "ready": ready,
+        "status": "PROCEED" if ready else "WAIT",
+        "stopped_reason": stopped, "results": results,
+        "label": f"新浪抽查 {ready}/{len(panel)}" + ("" if ready else " · 等待"),
+    }
+    atomic_json(out / "probe" / f"{attempt_id}.json", summary)
+    return summary
 
 
 def collect_spot(out, codes, target, transport, interval):
@@ -628,6 +875,7 @@ def collect_spot(out, codes, target, transport, interval):
     out.mkdir(parents=True, exist_ok=True)
     frames = []
     missing = []
+    reasons = {}
     for code in codes:
         path = out / f"{code}.parquet"
         receipt = out / f"{code}.json"
@@ -664,12 +912,12 @@ def collect_spot(out, codes, target, transport, interval):
                 raise SourceNotReady(f"{code}: offline Sina close unavailable")
             try:
                 frame, original = fetch_sina(out, code, target, transport, interval)
-            except SourceNotReady:
+            except SourceNotReady as exc:
                 missing.append(code)
+                reasons[code] = getattr(exc, "reason", "SINA_NOT_READY")
+                time.sleep(max(0, interval))
                 continue
-            temporary = path.with_suffix(".tmp")
-            frame.to_parquet(temporary, index=False)
-            os.replace(temporary, path)
+            write_spot_checkpoint(out, code, frame, original, target)
             time.sleep(interval)
         if not receipt.exists():
             atomic_json(receipt, {"code": code, "trade_date": target, "sha256": fingerprint(path),
@@ -679,7 +927,10 @@ def collect_spot(out, codes, target, transport, interval):
                                   "archive_scope": "RAW_RESPONSE" if original else "LEGACY_NORMALIZED"})
         frames.append(frame)
     if missing:
-        raise SourceNotReady(f"Sina missing target-day closes: {missing}")
+        error = SourceNotReady(f"Sina missing target-day closes: {missing}")
+        error.reason = "SINA_TARGET_MISSING"
+        error.diagnostics = reasons
+        raise error
     return pd.concat(frames, ignore_index=True)
 
 
@@ -912,13 +1163,26 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
         raise ValueError("capture calendar snapshot mismatch")
     records, base_indexes = base_evidence()
     symbols = [row["provider_symbol"] for row in records]
+    codes = [row["code"] for row in records]
+    if (transport is not None and not getattr(transport, "offline", True)
+            and not expected_replay and not getattr(args, "reuse_capture", None)
+            and not getattr(args, "spot_capture", None)
+            and not has_ready_spot_checkpoint(spot, codes, str(target))):
+        transport.progress("sina_probe")
+        probe = probe_sina_ready(
+            out, spot, codes, str(target), transport, args.interval,
+            (getattr(transport, "attempt", None) or {}).get("id") or uuid4().hex,
+        )
+        transport.progress("sina_probe", probe=probe, requests=transport.used)
+        if probe["ready"] == 0:
+            raise ProbeWait(probe)
     failures = []
+    diagnostics = []
     for source in ("sina", "tencent", "official"):
         transport.progress(source)
         try:
             if source == "sina":
-                bars = collect_spot(spot, [row["code"] for row in records], str(target),
-                                    transport, args.interval)
+                bars = collect_spot(spot, codes, str(target), transport, args.interval)
             elif source == "tencent":
                 observed, volumes, price_digest = capture_prices(
                     out, symbols, context["prices_from"], str(target), transport, args.interval)
@@ -928,8 +1192,14 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
                     transport, args.interval)
         except (SourceNotReady, TemporarySource, requests.Timeout, requests.ConnectionError) as exc:
             failures.append(f"{source}: {exc}")
+            diagnostics.append({
+                "source": source,
+                "failure_class": _failure_class(exc),
+                "reason": getattr(exc, "reason", None) or source.upper() + "_NOT_READY",
+                **({"details": exc.diagnostics} if getattr(exc, "diagnostics", None) else {}),
+            })
     if failures:
-        raise SourceNotReady(" | ".join(failures))
+        raise CollectionNotReady(" | ".join(failures), diagnostics)
     transport.progress("quality", data_ready_at=delivery.timestamp())
     review_path = getattr(args, "price_review", None)
     review = store.read_json(review_path) if review_path else None
@@ -1043,6 +1313,16 @@ def base_evidence():
                                 base_audit["indexes"][symbol])
         base_indexes[symbol] = store.read_json(index)
     return records, base_indexes
+
+
+def _failure_class(exc):
+    if isinstance(exc, SourceNotReady):
+        return "SOURCE_NOT_READY"
+    if isinstance(exc, TemporarySource):
+        return "TEMPORARY_SOURCE"
+    if isinstance(exc, (requests.Timeout, requests.ConnectionError)):
+        return "TRANSIENT_NETWORK"
+    return "NON_RETRYABLE"
 
 
 def checked_run_date(state, day):
@@ -1177,10 +1457,13 @@ def execute(args, clock, state=STATE):
             return result
         except Exception as exc:
             result = {"status": "FAILED", "error": f"{type(exc).__name__}: {exc}",
-                      "failure_class": "SOURCE_NOT_READY" if isinstance(exc, SourceNotReady)
-                      else "TEMPORARY_SOURCE" if isinstance(exc, TemporarySource)
-                      else "TRANSIENT_NETWORK" if isinstance(exc, (requests.Timeout, requests.ConnectionError))
-                      else "NON_RETRYABLE"}
+                      "failure_class": _failure_class(exc)}
+            if getattr(exc, "reason", None):
+                result["failure_reason"] = exc.reason
+            if getattr(exc, "diagnostics", None):
+                result["diagnostics"] = exc.diagnostics
+            if isinstance(exc, ProbeWait):
+                result["probe"] = exc.probe
             return result
         finally:
             if (args.publish or args.publish_version or args.rollback) and result.get("status") in {
