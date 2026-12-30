@@ -54,7 +54,8 @@ def _initial_started(state, target):
         except (OSError, ValueError):
             continue
         attempt = record.get("attempt") or {}
-        if record.get("target") == str(target) and attempt.get("scheduled"):
+        if (record.get("target") == str(target) and attempt.get("scheduled")
+                and not attempt.get("manual")):
             return True
     return False
 
@@ -130,6 +131,11 @@ def poll(at, state, run, *, manual_target=None):
             if slot.kind != "OPEN":
                 if not _initial_started(state, day):
                     return {"status": "NO_INITIAL_ATTEMPT", "target": day, "slot": slot.name}
+                # A different day's manual run may own current.json. Recover only
+                # this target's receipt, while still requiring its pending binding.
+                if (prior.get("manual") and prior.get("target") != day
+                        and pending.get("target") == day):
+                    prior = _latest_attempt(state, day)
                 if (prior.get("target") != day or not prior.get("slot")
                         or pending.get("target") != day):
                     return {"status": "TARGET_MISMATCH", "target": day, "slot": slot.name}
@@ -192,6 +198,12 @@ def poll(at, state, run, *, manual_target=None):
             if upcoming is None:
                 result["manual_required"] = True
         elif not result.get("delivered_at"):
+            result["next_check_at"] = None
+            result["manual_required"] = True
+        # A one-off manual run cannot stand in for a missed 20:30 attempt.
+        if (manual and not result.get("delivered_at")
+                and result.get("delivery_status") != "DELIVERED"
+                and not _initial_started(state, day)):
             result["next_check_at"] = None
             result["manual_required"] = True
         pending_path = root / "pending.json"

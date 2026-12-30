@@ -24,9 +24,14 @@
 - **只读进度**：新增 `etf_watchlist_progress`，Web 目录摘要与
   `/api/products/etf-volume-watch/progress` 展示正式数据日、目标、抽查、下次检查/
   待人工处理；不采集、不写盘、不切版本。
+- **PR #16 复核回归修正**：Web 进度用解析后的真实版本路径调用
+  `delivery.verify_published`（保留摘要/标题校验）；跨日手动补跑后用该目标自己的
+  回执恢复自动重试上下文；`_initial_started` 排除 `attempt.manual`，手动任务不能
+  充当 20:30 自动首轮证据。将三个附件回归测试纳入正式测试集
+  `tests/research/test_watchlist_rc16_regressions.py`（修正前 3 failed、修正后 3 passed）。
 - **P2 不在本候选**：锚定收盘影子校验、TuShare/TDX/东财预览及双版本影子看板保留在
   独立分支，不随 V2.2.0 发布，也不进行数据源迁移。
-- **验证**：`ruff check src scripts tests` 通过；离线全量 866 passed, 17 subtests passed。
+- **验证**：`ruff check src scripts tests` 通过；离线全量 869 passed, 17 subtests passed。
   最终发布候选由 `V2.2.0` 发布候选分支的 PR 触发完整远端 CI，验收见
   `docs/validation/AKSIGNAL_V2_2_0_PRERELEASE_ACCEPTANCE_20261230.md`。
 

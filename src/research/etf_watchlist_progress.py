@@ -74,7 +74,8 @@ def project(root, now: datetime) -> dict | None:
     verified = False
     if (state / "latest").is_symlink():
         try:
-            delivery.verify_published(state, state / "latest")
+            version = (state / "latest").resolve(strict=True)
+            delivery.verify_published(state, version)
             verified = True
         except (OSError, ValueError, KeyError):
             verified = False
@@ -123,7 +124,8 @@ def project(root, now: datetime) -> dict | None:
         else:
             phase = "MANUAL_REQUIRED"
             manual = True
-    elif failure_class == "NON_RETRYABLE":
+    elif (failure_class == "NON_RETRYABLE"
+          or (pending.get("manual_required") and set(attempted) == {"manual"})):
         phase = "MANUAL_REQUIRED"
         manual = True
     elif probe_wait:

@@ -73,12 +73,39 @@ CHANGELOG 的 v2.2.0 条目只列 P0/P1 与上线前修正。
 - P2 仍是影子、未实测 20 日（TuShare token 无 `fund_daily` 权限 40203，
   无合规本地 TDX ETF 包），不迁移来源；重跑真实证据需新授权/新权限。
 
+### 2.5 PR #16 复核回归（d47dcf6 之后，仅 P1）
+
+附件 `test_watchlist_rc16_regressions.py` 与 `AKsignal-PR16-review.patch` 的逐项复核：
+
+- **Web 已交付识别**：`progress.project` 原先把 `state/latest`（符号链接）直接传给
+  `delivery.verify_published`；验证器要求版本路径位于 `versions/` 下，导致已交付
+  被误判为 `SETTLING`。修正为先 `resolve(strict=True)` 再以真实版本目录调用
+  `verify_published`（不绕过摘要校验；报告内容被改后再次变为非 `DELIVERED`）。
+- **跨日手动与自动重试隔离**：手动目标日 B 会写共享 `scheduler/current.json`，
+  随后目标日 A 的自动重试读到 B 而连续 `TARGET_MISMATCH`。修正为当 current 是
+  另一目标日的手动回执、而 `pending.target` 仍绑定 A 时，从 A 自己的
+  `_latest_attempt(state, A)` 恢复 prior，再继续原有 pending/冷却/槽位门控；
+  A 的 21:05/21:35/22:30/次日 08:40 四个补拉全部恢复。
+- **手动不是 20:30 首轮证据**：daily 的 manual 运行也带 `--scheduled`；scheduler
+  的 `_initial_started` 重新要求 run 回执 `attempt.scheduled` 且**非**
+  `attempt.manual`。仅手动回执不能解锁自动重试：下一次自动槽位返回
+  `NO_INITIAL_ATTEMPT`；手动-only 结果 `next_check_at=null`、`manual_required=true`，
+  进度相位为 `MANUAL_REQUIRED`（`pending.manual_required` + `attempted_slots={"manual"}`）。
+- **正式回归测试**：`tests/research/test_watchlist_rc16_regressions.py` 已纳入正式
+  测试集。在未修正的 `d47dcf6` 上实测 **3 failed**，应用补丁后 **3 passed**；
+  修正前失败点为 `SETTLING != DELIVERED`、4 个自动槽位全 `TARGET_MISMATCH`、
+  手动后 21:35 仍触发了自动 run。修正后全量 `make verify` 通过（见下）。
+- 范围：只改 `src/research/etf_watchlist_progress.py` 与
+  `src/research/etf_watchlist_scheduler.py` 的上述回归点及正式测试；未修改 P2 分支、
+  未新增功能或数据源。
+
 ## 3. 验证结果
 
 | 检查 | 结果 |
 |---|---|
 | `ruff check src scripts tests` | 通过 |
-| `PYTHONPATH=scripts/offline .venv-verify/bin/python -m pytest -q tests` | **866 passed, 17 subtests passed** |
+| `PYTHONPATH=scripts/offline .venv-verify/bin/python -m pytest -q tests` | **869 passed, 17 subtests passed** |
+| `tests/research/test_watchlist_rc16_regressions.py` | 修正前 3 failed → 修正后 3 passed |
 | `python -m scripts.maintenance.check_runtime` | Runtime imports and Parquet round trip OK |
 | 版本一致性（`tests/test_release_version.py`） | 通过（VERSION / pyproject / uv.lock = 2.2.0） |
 | 远端 GitHub Actions（PR #16 to main） | `Engineering baseline` 完整通过（最终以 PR #16 最新 run 为准） |
@@ -104,4 +131,5 @@ PYTHONPATH="$PWD/scripts/offline" .venv-verify/bin/python -m pytest -q tests
 **本地候选验证通过，远端完整 CI 通过，暂无阻塞项；建议进入评审。**
 2026-12-30 已在 PR #16 的 GitHub Actions `Engineering baseline` 完成全量验证：
 run `52685277411`（commit `d34560d`）为 success。本报告随后更新时，同一 PR 的
-后续 run 会再次执行相同 workflow 检查最终提交；最终结果以 PR #16 最新 checks 为准。
+后续 run（包括本次复核修正提交）会再次执行相同 workflow 检查最终提交；最终结果
+以 PR #16 最新 checks 为准。
