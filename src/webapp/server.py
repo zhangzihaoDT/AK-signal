@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import quote, unquote, urlsplit
 
+from src.research import etf_watchlist_progress
+
 from . import catalog, render
 
 DEFAULT_HOST = "127.0.0.1"
@@ -112,6 +114,21 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/products":
             self._json(HTTPStatus.OK, catalog.build_snapshot(self.server.root))
+            return
+        progress_path = f"/api/products/{etf_watchlist_progress.PRODUCT_ID}/progress"
+        if path == progress_path:
+            detail = catalog.build_product_detail(
+                self.server.root, etf_watchlist_progress.PRODUCT_ID,
+            )
+            progress = detail.get("watchlist_progress") if detail else None
+            if detail is None:
+                self._json(HTTPStatus.NOT_FOUND, {
+                    "error": "product_not_found", "id": etf_watchlist_progress.PRODUCT_ID,
+                })
+            elif progress is None:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "progress_unavailable"})
+            else:
+                self._json(HTTPStatus.OK, progress)
             return
         if path.startswith("/api/products/"):
             product_id = path[len("/api/products/"):].strip("/")

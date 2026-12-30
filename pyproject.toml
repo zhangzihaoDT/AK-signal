@@ -1,6 +1,6 @@
 [project]
 name = "aksignal"
-version = "2.1.1"
+version = "2.2.0"
 description = "Financial Data Assets & Research Platform"
 requires-python = "==3.13.5"
 

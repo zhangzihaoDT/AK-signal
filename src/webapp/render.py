@@ -78,6 +78,8 @@ h1 { margin:9px 0 8px; color:var(--deep); font-size:clamp(32px, 5vw, 46px); lett
 .facts dt { color:var(--muted); font-size:10px; letter-spacing:.04em; }
 .facts dd { margin:3px 0 0; color:var(--text); font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; }
 .reason { margin:9px 0 0; color:#9B3B32; font-size:11px; line-height:1.5; word-break:break-word; }
+.progress { margin:9px 0 0; padding:8px 10px; border-radius:8px; background:#F2F8FC;
+  color:var(--blue); font-size:11px; line-height:1.6; word-break:break-word; }
 .actions { display:flex; align-items:center; gap:10px; margin-top:auto; padding-top:15px; }
 a.primary { display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 14px; border-radius:9px;
   background:var(--blue); color:#FFF; font-size:12px; font-weight:700; text-decoration:none; }
@@ -155,6 +157,8 @@ def _card(item: dict[str, Any]) -> str:
     )
     if detail:
         reason = f'<p class="reason">{_e(detail)}</p>'
+    progress = item.get("progress_label")
+    progress_html = f'<p class="progress">{_e(progress)}</p>' if progress else ""
     note = item.get("limitation") or ""
     note_html = f'<p class="note">{_e(note)}</p>' if note else ""
     return (
@@ -171,6 +175,7 @@ def _card(item: dict[str, Any]) -> str:
         f"<div><dt>产物时间</dt><dd>{_e(_time(item.get('artifact_modified_at')))}</dd></div>"
         "</dl>"
         f"{reason}"
+        f"{progress_html}"
         f'<div class="actions">{action}'
         f'<a class="secondary" href="{api}">JSON</a></div>'
         f"{note_html}</article>"

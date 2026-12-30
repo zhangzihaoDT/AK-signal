@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from src.research import product_registry
+from src.research import etf_watchlist_progress
 from src.research.product_registry import SHANGHAI
 
 FRESHNESS_STATUSES = (
@@ -73,12 +74,16 @@ def build_snapshot(root: Path = product_registry.ROOT, *, now: datetime | None =
     registry = product_registry.load_registry(root, check_paths=False)
     views = product_registry.evaluate_products(root, now=at, registry=registry)
     by_id = {view["id"]: view for view in views}
+    try:
+        watchlist_progress = etf_watchlist_progress.project(root, at)
+    except (OSError, ValueError, KeyError, TypeError):
+        watchlist_progress = None
     products: list[dict[str, Any]] = []
     for definition in registry["products"]:
         view = by_id[definition["id"]]
         display = definition["display"]
         artifact = view.get("artifact")
-        products.append({
+        item = {
             "id": definition["id"],
             "name": definition["name"],
             "status": definition["status"],
@@ -99,7 +104,11 @@ def build_snapshot(root: Path = product_registry.ROOT, *, now: datetime | None =
             "artifact_url": f"/products/{definition['id']}/" if artifact else None,
             "artifact_error": view["artifact_error"],
             "artifact_modified_at": _modified_at(root, artifact),
-        })
+        }
+        if definition["id"] == etf_watchlist_progress.PRODUCT_ID and watchlist_progress:
+            item["watchlist_progress"] = watchlist_progress
+            item["progress_label"] = etf_watchlist_progress.label(watchlist_progress)
+        products.append(item)
     products.sort(key=_display_key, reverse=True)
     return {
         "service": SERVICE_NAME,

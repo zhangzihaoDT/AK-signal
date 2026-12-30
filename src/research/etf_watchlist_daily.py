@@ -842,6 +842,7 @@ def probe_sina_ready(out, spot, codes, target, transport, interval, attempt_id):
     ready = 0
     requested = 0
     stopped = None
+    retry_after_seconds = 0
     for index, code in enumerate(panel):
         outcome = request_sina_once(spot, code, target, transport)
         requested += 1
@@ -855,6 +856,7 @@ def probe_sina_ready(out, spot, codes, target, transport, interval, attempt_id):
         results.append(entry)
         if outcome.reason == "HTTP_429":
             stopped = outcome.reason
+            retry_after_seconds = outcome.retry_after
             break
         if index < len(panel) - 1:
             time.sleep(max(0, interval))
@@ -870,6 +872,7 @@ def probe_sina_ready(out, spot, codes, target, transport, interval, attempt_id):
         "sample_size": len(panel), "requested": requested, "ready": ready,
         "status": status,
         "stopped_reason": stopped, "results": results,
+        "retry_after_seconds": retry_after_seconds,
         "label": label,
     }
     atomic_json(out / "probe" / f"{attempt_id}.json", summary)
@@ -1359,16 +1362,19 @@ def execute(args, clock, state=STATE):
         transport.started = started
         transport.progress_path = state / "progress.json"
         transport.attempt = {"id": uuid4().hex, "started_at": clock.isoformat()}
-        transport.progress("start", target=str(target), scheduled=getattr(args, "scheduled", False))
+        transport.progress("start", target=str(target), scheduled=getattr(args, "scheduled", False),
+                           manual=getattr(args, "manual", False))
         switched = False
 
         def publish(path):
             nonlocal switched
-            if getattr(args, "scheduled", False):
+            if getattr(args, "scheduled", False) and not getattr(args, "manual", False):
                 if delivery.active_date(calendar, datetime.now(SHANGHAI)) != target:
                     raise ValueError("scheduled target superseded")
                 if delivery.read(state / "rollback.json"):
                     raise ValueError("rollback hold")
+            elif getattr(args, "scheduled", False) and delivery.read(state / "rollback.json"):
+                raise ValueError("rollback hold")
             if not args.rollback:
                 approved = delivery.read(path / "asset/coverage.json").get("price_review") or {}
                 for issue in delivery.open_reviews(state):
@@ -1470,6 +1476,7 @@ def execute(args, clock, state=STATE):
                 result["diagnostics"] = exc.diagnostics
             if isinstance(exc, ProbeWait):
                 result["probe"] = exc.probe
+                result["retry_after_seconds"] = exc.probe.get("retry_after_seconds", 0)
             return result
         finally:
             if (args.publish or args.publish_version or args.rollback) and result.get("status") in {
@@ -1530,6 +1537,8 @@ def main():
     mode.add_argument("--publish-version", metavar="VERSION")
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--scheduled", action="store_true")
+    parser.add_argument("--manual", action="store_true",
+                        help="explicitly authorized one-off retry outside scheduled windows")
     args = parser.parse_args()
     if args.interval < 0 or args.max_requests < 0:
         parser.error("interval and request budget must be nonnegative")

@@ -33,10 +33,13 @@ V2.1 把 AKsignal 的展示面从“每天重建 `dashboards/index.html`”改�
 | `GET /api/health` | 健康检查：`ok`、版本、`expected_as_of`、产品计数 |
 | `GET /api/products` | 全部产品的稳定定义 + 当前新鲜度（JSON） |
 | `GET /api/products/<id>` | 单产品：generation、数据依赖、算子依赖、freshness 定义 |
+| `GET /api/products/etf-volume-watch/progress` | 观察池只读进度投影：目标日、正式数据日、新浪抽查、下次检查/待人工处理 |
 | `GET /products/<id>/` | 当前已解析的 Registry 产物（HTML） |
 | `GET /products/<id>/<path>` | 该产物同目录内的附属文件（如 `audit.html`、CSV、PNG） |
 
 未登记产品或文件返回 404；除 `GET` / `HEAD` 外返回 405。API 响应带 `api_contract: "v1"`。
+ETF 观察池的目录卡片另显示一行只读进度（正式数据日 · 目标日 · 新浪抽查 · 下一次
+检查或待人工处理），数据来自已有的 daily/scheduler JSON 回执，不在请求时采集或写盘。
 
 ## 运行与检查
 
