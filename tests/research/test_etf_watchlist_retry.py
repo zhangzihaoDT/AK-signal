@@ -89,6 +89,96 @@ def test_scheduler_retry_requires_original_open_and_keeps_same_target(tmp_path):
     assert len(calls) == 5
 
 
+def test_scheduler_cooldown_is_anchored_to_slot_time_not_late_seconds(tmp_path):
+    calls = []
+
+    def run(target):
+        calls.append(str(target))
+        return transient(target)
+
+    first = scheduler.poll(
+        datetime(2026, 12, 2, 20, 30, 9, 800000, tzinfo=SH), tmp_path, run,
+    )
+    assert first["slot"] == "2030"
+    # 30 minutes from the slot (21:00), not from the late poll timestamp (21:00:09.8).
+    assert first["next_retry_at"] == "2026-12-02T21:00:00+08:00"
+    second = scheduler.poll(
+        datetime(2026, 12, 2, 21, 5, 7, 500000, tzinfo=SH), tmp_path, run,
+    )
+    assert second["slot"] == "2105"
+    assert second["next_retry_at"] == "2026-12-02T21:35:00+08:00"
+    assert second["next_check_at"] == "2026-12-02T21:35:00+08:00"
+    third = scheduler.poll(
+        datetime(2026, 12, 2, 21, 35, 0, 100000, tzinfo=SH), tmp_path, run,
+    )
+    assert third["slot"] == "2135"
+    assert calls == ["2026-12-02", "2026-12-02", "2026-12-02"]
+
+
+def test_scheduler_retry_after_still_extends_the_slot_cooldown(tmp_path):
+    state = tmp_path
+
+    def throttled(target):
+        return {"status": "FAILED", "failure_class": "SOURCE_NOT_READY",
+                "retry_after_seconds": 3600}
+
+    opened = scheduler.poll(at(2, 20, 30), state, throttled)
+    assert opened["next_retry_at"] == "2026-12-02T21:30:00+08:00"
+    assert opened["next_check_at"] == "2026-12-02T21:35:00+08:00"
+
+
+def test_manual_poll_uses_explicit_target_outside_scheduled_window(tmp_path):
+    calls = []
+
+    def run(target):
+        calls.append(str(target))
+        return transient(target)
+
+    when = datetime(2026, 12, 3, 21, 50, tzinfo=SH)
+    # The active trading date is 12-03, but the explicit manual target is 12-02.
+    result = scheduler.poll(when, tmp_path, run, manual_target=date(2026, 12, 2))
+    assert calls == ["2026-12-02"]
+    assert result["slot"] == "manual" and result["manual"] is True
+    assert result["target"] == "2026-12-02"
+    assert result["status"] == "FAILED"
+    # A plain scheduled call at the same time still observes the fixed window.
+    assert scheduler.poll(when, tmp_path, run)["reason"] == "OUTSIDE_SCHEDULED_WINDOW"
+    assert calls == ["2026-12-02"]
+    assert any(path.name.endswith(".json") and "manual" in path.name
+               for path in (tmp_path / "scheduler/2026-12-02").glob("*.json"))
+
+
+def test_manual_poll_rejects_invalid_target_and_keeps_publish_protections(tmp_path):
+    calls = []
+
+    def run(target):
+        calls.append(str(target))
+        return transient(target)
+
+    when = datetime(2026, 12, 3, 21, 50, tzinfo=SH)
+    assert scheduler.poll(when, tmp_path / "a", run,
+                          manual_target=date(2026, 12, 6))["status"] == "INVALID_TARGET"
+    assert scheduler.poll(when, tmp_path / "a", run,
+                          manual_target=date(2026, 12, 4))["status"] == "INVALID_TARGET"
+    assert calls == []
+
+    held = tmp_path / "held"
+    held.mkdir()
+    (held / "rollback.json").write_text('{"version": "previous"}', encoding="utf-8")
+    assert scheduler.poll(when, held, run, manual_target=date(2026, 12, 2))["status"] == "ROLLBACK_HOLD"
+    assert calls == []
+
+    locked = tmp_path / "locked"
+    with daily.lock_state(locked / "scheduler"):
+        try:
+            scheduler.poll(when, locked, run, manual_target=date(2026, 12, 2))
+        except BlockingIOError:
+            pass
+        else:
+            raise AssertionError("manual poll did not take the scheduler run lock")
+    assert calls == []
+
+
 def test_scheduler_retry_slot_needs_pending_target_binding(tmp_path):
     calls = []
     scheduler.poll(at(2, 20, 30), tmp_path,
@@ -132,7 +222,27 @@ def test_scheduler_delivered_target_exits_with_zero_calls(tmp_path, monkeypatch)
 
     assert scheduler.poll(at(2, 21, 5), tmp_path, unexpected)["status"] == "WAITING"
     assert scheduler.poll(at(2, 22, 30), tmp_path, unexpected)["status"] == "WAITING"
+    assert scheduler.poll(
+        at(3, 12, 0), tmp_path, unexpected, manual_target=date(2026, 12, 2),
+    )["status"] == "WAITING"
     assert not (tmp_path / "scheduler/pending.json").exists()
+
+
+def test_manual_poll_still_refuses_open_price_review(tmp_path):
+    state = tmp_path / "review"
+    (state / "issues").mkdir(parents=True)
+    (state / "issues/issue-1.json").write_text(json.dumps({
+        "id": "issue-1", "status": "OPEN", "changes": [{"symbol": "510300.SH"}],
+    }), encoding="utf-8")
+
+    def unexpected(target):
+        raise AssertionError("review-blocked manual rerun must not call daily")
+
+    result = scheduler.poll(
+        datetime(2026, 12, 3, 21, 50, tzinfo=SH), state, unexpected,
+        manual_target=date(2026, 12, 2),
+    )
+    assert result["status"] == "WAITING_REVIEW"
 
 
 def _progress_root(tmp_path):

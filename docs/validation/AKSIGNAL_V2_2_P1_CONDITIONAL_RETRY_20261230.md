@@ -64,3 +64,25 @@
 `docs/WATCHLIST_RUNTIME.md` 的“V2.2 P1 条件补跑”列明激活顺序：先隔离验证，再激活
 托管版本，随后另行授权把 DSH 投递时点扩为 20:30 / 21:05 / 21:35 / 22:30（周一至周五）
 与 08:40（周二至周六）。在多时点 DSH 任务生效前，生产仍是 20:30 单次投递。
+
+## 上线前修正（2026-12-30）
+
+- **手动补跑不再受固定槽位限制**：`etf_watchlist_scheduler --manual --date YYYY-MM-DD`
+  显式授权一次手动补跑，走同一托管 runtime 与 scheduler 运行锁。目标日必须显式传入、
+  在交易日历内且不晚于今天；不要求首轮历史/`pending`/冷却/重试上限，但仍检查回滚暂停、
+  未决人工复核、最新交付校验和托管写身份。daily 增加 `--manual`：只解除
+  “scheduled target superseded”的活跃日检查，仍保留 `--scheduled` 的回滚保护、
+  `--publish` 的版本/复核/摘要验收，成功不会清 rollback.json（因仍为 scheduled）。
+- **冷却改为槽位锚定**：30 分钟（`DELIVERY_VERIFY` 2 分钟）从本槽位 `scheduled_at`
+  起算，而不是迟到 poll 的实际秒数；21:05 与 21:35 在窗口内可达。超过 30 分钟的
+  `Retry-After` 仍延后下一次检查。
+- **P0 429 命中即停**：探测中即使已有样本命中，只要出现 HTTP 429 就记
+  `THROTTLED`（“新浪抽查 n/6 · 限流等待”），保留检查点并抛 `ProbeWait`；只有
+  `status == PROCEED` 才进入全量采集。
+- 新增加固测试：`test_scheduler_cooldown_is_anchored_to_slot_time_not_late_seconds`、
+  `test_scheduler_retry_after_still_extends_the_slot_cooldown`、
+  `test_manual_poll_uses_explicit_target_outside_scheduled_window`、
+  `test_manual_poll_rejects_invalid_target_and_keeps_publish_protections`、
+  `test_manual_poll_still_refuses_open_price_review`、
+  `test_probe_429_after_a_hit_keeps_checkpoint_but_never_proceeds`、
+  `test_run_version_throttled_probe_skips_full_collection`。

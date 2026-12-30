@@ -860,14 +860,20 @@ def probe_sina_ready(out, spot, codes, target, transport, interval, attempt_id):
             break
         if index < len(panel) - 1:
             time.sleep(max(0, interval))
+    if stopped == "HTTP_429":
+        status = "THROTTLED"
+        label = f"新浪抽查 {ready}/{len(panel)} · 限流等待"
+    else:
+        status = "PROCEED" if ready else "WAIT"
+        label = f"新浪抽查 {ready}/{len(panel)}" + ("" if ready else " · 等待")
     summary = {
         "contract": "sina_probe/v1", "target": target, "attempt_id": attempt_id,
         "observed_at": now(), "wait_streak": streak, "panel": panel,
         "sample_size": len(panel), "requested": requested, "ready": ready,
-        "status": "PROCEED" if ready else "WAIT",
+        "status": status,
         "stopped_reason": stopped, "results": results,
         "retry_after_seconds": retry_after_seconds,
-        "label": f"新浪抽查 {ready}/{len(panel)}" + ("" if ready else " · 等待"),
+        "label": label,
     }
     atomic_json(out / "probe" / f"{attempt_id}.json", summary)
     return summary
@@ -1177,7 +1183,7 @@ def run_version(state, target, parent, calendar, args, transport, expected_repla
             (getattr(transport, "attempt", None) or {}).get("id") or uuid4().hex,
         )
         transport.progress("sina_probe", probe=probe, requests=transport.used)
-        if probe["ready"] == 0:
+        if probe.get("status") != "PROCEED":
             raise ProbeWait(probe)
     failures = []
     diagnostics = []
@@ -1356,16 +1362,19 @@ def execute(args, clock, state=STATE):
         transport.started = started
         transport.progress_path = state / "progress.json"
         transport.attempt = {"id": uuid4().hex, "started_at": clock.isoformat()}
-        transport.progress("start", target=str(target), scheduled=getattr(args, "scheduled", False))
+        transport.progress("start", target=str(target), scheduled=getattr(args, "scheduled", False),
+                           manual=getattr(args, "manual", False))
         switched = False
 
         def publish(path):
             nonlocal switched
-            if getattr(args, "scheduled", False):
+            if getattr(args, "scheduled", False) and not getattr(args, "manual", False):
                 if delivery.active_date(calendar, datetime.now(SHANGHAI)) != target:
                     raise ValueError("scheduled target superseded")
                 if delivery.read(state / "rollback.json"):
                     raise ValueError("rollback hold")
+            elif getattr(args, "scheduled", False) and delivery.read(state / "rollback.json"):
+                raise ValueError("rollback hold")
             if not args.rollback:
                 approved = delivery.read(path / "asset/coverage.json").get("price_review") or {}
                 for issue in delivery.open_reviews(state):
@@ -1528,6 +1537,8 @@ def main():
     mode.add_argument("--publish-version", metavar="VERSION")
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--scheduled", action="store_true")
+    parser.add_argument("--manual", action="store_true",
+                        help="explicitly authorized one-off retry outside scheduled windows")
     args = parser.parse_args()
     if args.interval < 0 or args.max_requests < 0:
         parser.error("interval and request budget must be nonnegative")

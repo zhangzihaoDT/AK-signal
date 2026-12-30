@@ -45,6 +45,9 @@
   其余 317 只；下一次触发发现已有合格目标日检查点时跳过探测，只补缺失/过期证据。
   离线回放、`--reuse-capture`、`--spot-capture` 不触发探测；原 317/317 质量门、
   腾讯、公告、自定义复权与发布检查未改。
+- **429 中断优先**：探测中若出现 HTTP 429，即使此前已有样本命中，也记为
+  `THROTTLED`（“新浪抽查 n/6 · 限流等待”），保留已命中的合格检查点并整体退出；
+  `run_version` 只在 `PROCEED` 时进入全量采集，30 秒/后续 `Retry-After` 由调度门控处理。
 - **可观测**：探测阶段写入 `progress.json` 的 `sina_probe` 阶段与 `probe` 摘要
   （panel / requested / ready / results）。失败结果附带 `failure_reason`（例如
   `SINA_PROBE_WAIT`）和逐来源 `diagnostics`，仍沿用既有 `SOURCE_NOT_READY` 重试分类。
