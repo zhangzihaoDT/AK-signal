@@ -8,6 +8,14 @@
 2. 在隔离工作树执行 `make verify`。确认 PR 最新提交的 Engineering baseline 成功，记录 SHA、Run URL、测试计数与复核结论。版本 PR 不切换生产。
 3. 使用候选配置核对三份日历、资产目录和九产品登记。交付根与代码根分离时，用 `make assets-check PYTHON=.venv-verify/bin/python ASSET_DELIVERY_ROOT="$DELIVERY_ROOT"` 检查交付路径。产品定义来自候选，证据从正式交付根读取。按各自更新策略检查，不能为发布强制刷新按需产品。
 
+## V2.2.1 候选检查（Scheduler Catch-up）
+
+- 五槽位首次执行、条件重试和 Web 进度回归见
+  [V2.2.1 验收记录](validation/AKSIGNAL_V2_2_1_SCHEDULER_CATCH_UP_20261231.md)。
+- 平台版本 2.2.1；保留 P0/P1 与原 317/317 验收，不包含 P2，不迁移来源。
+- 本候选只提交代码，不合并、不部署、不改 latest、不真实采集。DSH 投递及托管 runtime
+  的启用是后续独立授权操作，规则见 [运行手册](WATCHLIST_RUNTIME.md)。
+
 ## V2.1 候选检查（本地 Web 服务）
 
 - 新增源码：`src/webapp/`、`tests/webapp/`、`scripts/maintenance/aksignal_web_service.py`。平台版本为 `2.1.0`。

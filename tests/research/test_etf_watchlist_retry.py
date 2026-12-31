@@ -52,16 +52,12 @@ def test_schedule_slots_follow_the_agreed_shanghai_times_and_late_window():
     ) is None
 
 
-def test_scheduler_retry_requires_original_open_and_keeps_same_target(tmp_path):
+def test_scheduler_retry_keeps_same_target(tmp_path):
     calls = []
 
     def run(target):
         calls.append(str(target))
         return transient(target)
-
-    no_open = scheduler.poll(at(2, 21, 5), tmp_path, run)
-    assert no_open["status"] == "NO_INITIAL_ATTEMPT"
-    assert calls == []
 
     opened = scheduler.poll(at(2, 20, 30), tmp_path, run)
     assert opened["status"] == "FAILED" and opened["slot"] == "2030"
@@ -85,7 +81,7 @@ def test_scheduler_retry_requires_original_open_and_keeps_same_target(tmp_path):
     assert len(calls) == 5
     # The next trading day has no open attempt yet: an old pending target must
     # never be retried as if it were the new day's task.
-    assert scheduler.poll(at(3, 21, 5), tmp_path, run)["status"] == "NO_INITIAL_ATTEMPT"
+    assert scheduler.poll(at(3, 21, 5), tmp_path, run)["status"] == "TARGET_MISMATCH"
     assert len(calls) == 5
 
 

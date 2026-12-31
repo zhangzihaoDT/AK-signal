@@ -1,6 +1,6 @@
 # AKsignal — 当前操作手册
 
-更新：2026-12-29 · v2.1.1 每日生产零 Git 变更（本地 Web 服务）。Market Facts 统一日报已于 2026-12-18 退役；活跃产品定义以 `config/research_products.yaml` 为准，主入口为 `http://localhost:8765/` 本地只读 Web 服务（按请求由 Registry 实时投影），静态 `dashboards/` 首页已退役删除，退役范围见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。业务架构思考与调整记录在 `config/decisions/`；工程历史与迁移过程见 `docs/archive/`，不作为当前运行规范。能力总览真源为 `docs/ARCHITECTURE_MAP.md`，通用来源策略见 `config/observation_sources.yaml`，观察池复权链按资产契约和版本 Manifest 核验。
+更新：2026-12-31 · v2.2.1 Scheduler Catch-up 代码候选（未部署）；沿用每日生产零 Git 变更与本地 Web 服务。Market Facts 统一日报已于 2026-12-18 退役；活跃产品定义以 `config/research_products.yaml` 为准，主入口为 `http://localhost:8765/` 本地只读 Web 服务（按请求由 Registry 实时投影），静态 `dashboards/` 首页已退役删除，退役范围见 `docs/MARKET_FACTS_DAILY_RETIREMENT.md`。业务架构思考与调整记录在 `config/decisions/`；工程历史与迁移过程见 `docs/archive/`，不作为当前运行规范。能力总览真源为 `docs/ARCHITECTURE_MAP.md`，通用来源策略见 `config/observation_sources.yaml`，观察池复权链按资产契约和版本 Manifest 核验。
 
 ## 定位与边界
 
@@ -38,7 +38,7 @@ AKsignal 的正式输出是带来源、交易日、价格口径、覆盖状态�
 
 ## 运行、发布与研究产品
 
-统一日报已于 2026-12-18 退役，不恢复其 Scheduler、Runner 或 Hub 入口。九产品中仅 ETF 观察池有每日调度：DSH 自动化任务每交易日 20:30 触发一次托管 `etf_watchlist_scheduler`，按时才调用同版本 daily 模块。原 LaunchAgent 已停用移除，休眠错过不自动复跑，需授权后手动复跑。其余产品按需生成。Registry 的本地命令不授予生产权限。禁止从交付工作树直接发布或回滚观察池。调度变更与正式发布须有相应授权，先读[运行手册](docs/WATCHLIST_RUNTIME.md)。
+统一日报已于 2026-12-18 退役，不恢复其 Scheduler、Runner 或 Hub 入口。九产品中仅 ETF 观察池有每日调度：DSH 自动化任务每交易日 20:30 触发一次托管 `etf_watchlist_scheduler`，按时才调用同版本 daily 模块。原 LaunchAgent 已停用移除。上述为现有生产配置；V2.2.1 代码候选五槽位（20:30、21:05、21:35、22:30、次自然日 08:40）均支持从未执行目标的首次执行，已失败目标仍条件重试，已交付零行情退出。候选不修改 DSH 或激活 runtime；启用后也只在有效投递窗口运行，不在任意唤醒时补跑。手动-only 不能解锁自动重试。其余产品按需生成。Registry 的本地命令不授予生产权限。禁止从交付工作树直接发布或回滚观察池。调度变更与正式发布须有相应授权，先读[运行手册](docs/WATCHLIST_RUNTIME.md)。
 
 V2.1.1 的固定展示入口是 `http://localhost:8765/`：svc 管理的只读本地 Web 服务，与数据生产解耦。页面/API 不缓存、不写盘，DSH 发布切换 `latest` 后下一次请求即可见。`dashboards/` 静态首页与 `make dashboards-index` 已退役删除；ETF delivery 用 `delivery.verify_published` 校验 `latest` / release / 报告摘要（`report_sha256`），只写被 Git 忽略的 `data/` 状态，因此每日生产零 Git 变更。
 

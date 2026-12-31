@@ -61,7 +61,7 @@ AKsignal 在公共行情事实之上建立 **Financial Operators V1.0.0**：面�
 
 ## 研究产品与运行
 
-Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。仍保留九个研究产品，主入口是 [`http://localhost:8765/`](http://localhost:8765/)。V2.1.1 起 `dashboards/` 静态首页与 `make dashboards-index` 已退役。其中只有 75 万手 ETF 观察池由 DSH 自动化任务在每个交易日 20:30 触发一次，其余按需生成。退役范围与共享资产保留清单见 [MARKET_FACTS_DAILY_RETIREMENT.md](docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
+Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。仍保留九个研究产品，主入口是 [`http://localhost:8765/`](http://localhost:8765/)。V2.1.1 起 `dashboards/` 静态首页与 `make dashboards-index` 已退役。其中只有 75 万手 ETF 观察池由 DSH 自动化任务在每个交易日 20:30 触发一次，其余按需生成。V2.2.1 代码候选为五个固定槽位增加首次执行能力（Catch-up + Retry），尚未激活或修改 DSH；规则见 [运行手册](docs/WATCHLIST_RUNTIME.md)。退役范围与共享资产保留清单见 [MARKET_FACTS_DAILY_RETIREMENT.md](docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 ```bash
 make products-list

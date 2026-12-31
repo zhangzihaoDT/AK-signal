@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.2.1 — 2026-12-31 · Scheduler Catch-up（代码候选）
+
+- 五个固定槽位 20:30、21:05、21:35、22:30、次自然日 08:40 均可首次执行从未开始的目标；
+  周五错过后可在周六早晨补齐，已有失败仍走条件 Retry，已验收交付零行情退出。
+- 自动首轮证据扩为全部槽位，新增回执 `attempt_kind=INITIAL/RETRY/MANUAL`；
+  首次 Catch-up 失败写入真实状态并绑定 pending，后续保留冷却、Retry-After、重试上限与去重。
+  保留 `NO_INITIAL_ATTEMPT` 阻断手动-only/残缺上下文，不绕过目标日、日历、锁、
+  托管身份、回滚、复核或原 317/317 质量验收链。
+- Web 只读进度在仍有有效槽位（含当前迟到窗口）时等待首次执行或重试；
+  scheduler-only 失败也可展示下一检查时间。源码、锁文件及平台版本同步为 2.2.1。
+- 新增离线 Catch-up 回归，保留 PR #16 手动隔离回归；同步操作手册、运行手册与 Web 文档。
+- **验证**：相关回归 172 passed；完整 `make verify` 901 passed, 17 subtests passed，
+  runtime 检查与 Ruff 通过；见 [V2.2.1 验收记录](docs/validation/AKSIGNAL_V2_2_1_SCHEDULER_CATCH_UP_20261231.md)。
+- 本候选不含 P2，不新增 DSH 任务或常驻服务，不合并 main、不部署、不切正式 latest、不真实采集。
+
 ## v2.2.0 — 2026-12-30 · 发布候选（P0 + P1）
 
 本候选只包含 P0 与 P1，不含 P2 影子锚定校验/数据源迁移（P2 在独立分支，另行评审）。

@@ -1,4 +1,4 @@
-"""Read-only progress projection for the ETF watchlist (V2.2 P1).
+"""Read-only progress projection for the ETF watchlist (V2.2.1 catch-up + retry).
 
 Reads only existing JSON evidence under the local state root.  Opening the Web
 page never collects, mutates state, or switches a release.
@@ -97,8 +97,9 @@ def project(root, now: datetime) -> dict | None:
     progress = _read(state / "progress.json")
     progress = progress if progress.get("target") == day else {}
     receipts = _receipts(state, day)
-    pending = _read(state / "scheduler/pending.json")
-    pending = pending if pending.get("target") == day else {}
+    raw_pending = _read(state / "scheduler/pending.json")
+    pending = raw_pending if raw_pending.get("target") == day else {}
+    latest = receipts[-1] if receipts else {}
     attempted = sorted({record["slot"] for record in receipts if record.get("slot")})
     attempt = last_run.get("attempt") or {}
     stages = [step.get("stage") for step in attempt.get("stages") or []
@@ -109,28 +110,35 @@ def project(root, now: datetime) -> dict | None:
         "tencent" in stages and "official" in stages and not probe_wait
     )
     delivered = bool(data_date == day and verified)
-    failure_class = last_run.get("failure_class")
-    earliest_retry = last_run.get("next_retry_at") or pending.get("next_retry_at")
+    failure_class = latest.get("failure_class") or last_run.get("failure_class")
+    earliest_retry = latest.get("next_retry_at") or pending.get("next_retry_at")
+    run_status = latest.get("status") or last_run.get("status")
     next_check = None
     manual = False
+    current_slot = schedule.slot_at(calendar, local)
+    opening = current_slot is not None and current_slot.name == schedule.OPEN and not attempted
     if delivered:
         phase = "DELIVERED"
+    elif (_read(state / "rollback.json") or delivery.open_reviews(state)
+          or (raw_pending and raw_pending.get("target") != day and not opening)
+          or failure_class == "NON_RETRYABLE"
+          or (attempted and set(attempted) == {"manual"})):
+        phase = "MANUAL_REQUIRED"
+        manual = True
     elif not attempted:
         phase = "WAITING_FIRST"
-        open_slot = next((slot for slot in schedule.slots_for(calendar, target)
-                          if slot.name == schedule.OPEN), None)
-        if open_slot and local <= open_slot.deadline:
-            next_check = open_slot.scheduled_at.isoformat()
+        # Existing orphan/manual evidence is not a never-started target.
+        upcoming = None if (pending or last_run or any((state / "runs" / day).glob("*.json"))) else (
+            schedule.next_slot(calendar, target, after=local, include_current=True)
+        )
+        if upcoming:
+            next_check = upcoming.scheduled_at.isoformat()
         else:
             phase = "MANUAL_REQUIRED"
             manual = True
-    elif (failure_class == "NON_RETRYABLE"
-          or (pending.get("manual_required") and set(attempted) == {"manual"})):
-        phase = "MANUAL_REQUIRED"
-        manual = True
     elif probe_wait:
         phase = "WAITING_SOURCE"
-    elif failure_class in RETRYABLE or last_run.get("status") == "BUSY":
+    elif failure_class in RETRYABLE or run_status == "BUSY":
         phase = "RETRY_WAITING"
     else:
         phase = "SETTLING"
@@ -143,7 +151,7 @@ def project(root, now: datetime) -> dict | None:
         except ValueError:
             next_check = None
         if next_check is None and (failure_class in RETRYABLE
-                                   or last_run.get("status") == "BUSY"):
+                                   or run_status == "BUSY"):
             retry_at = None
             if earliest_retry:
                 try:
@@ -152,7 +160,7 @@ def project(root, now: datetime) -> dict | None:
                     retry_at = None
             upcoming = schedule.next_slot(
                 calendar, target, after=local, not_before=retry_at,
-                attempted=set(attempted) | {str(pending.get("slot") or "")},
+                attempted=set(attempted), include_current=True,
             )
             if upcoming:
                 next_check = upcoming.scheduled_at.isoformat()
@@ -161,11 +169,11 @@ def project(root, now: datetime) -> dict | None:
                 manual = True
         elif next_check is None and phase == "WAITING_SOURCE":
             # A probe wait has no extra target and is retried by the next
-            # deterministic slot only if this target actually began at 20:30.
+            # deterministic slot after an automatic attempt in any slot.
             upcoming = schedule.next_slot(calendar, target, after=local,
                                           not_before=(datetime.fromisoformat(earliest_retry)
                                                       if earliest_retry else None),
-                                          attempted=set(attempted))
+                                          attempted=set(attempted), include_current=True)
             if upcoming:
                 next_check = upcoming.scheduled_at.isoformat()
             elif not attempted:
@@ -197,7 +205,7 @@ def project(root, now: datetime) -> dict | None:
         "next_check_at": next_check,
         "manual_required": manual,
         "attempted_slots": attempted,
-        "last_attempt_at": last_run.get("finished_at"),
+        "last_attempt_at": latest.get("finished_at") or last_run.get("finished_at"),
         "last_failure_class": failure_class,
         "last_failure_reason": last_run.get("failure_reason"),
     }

@@ -247,7 +247,7 @@ def test_launcher_retries_only_transient_failures_for_active_date(tmp_path):
     assert scheduler.poll(at(21, 5), tmp_path, transient)["status"] == "ALREADY_ATTEMPTED"
     assert scheduler.poll(at(21, 35), tmp_path, transient)["slot"] == "2135"
     assert scheduler.poll(at(22, 30), tmp_path, transient)["slot"] == "2230"
-    assert scheduler.poll(at(8, 40), tmp_path, transient)["status"] == "NO_INITIAL_ATTEMPT"
+    assert scheduler.poll(at(8, 40), tmp_path, transient)["status"] == "TARGET_MISMATCH"
 
 
 def test_spot_checkpoint_missing_verified_file_is_terminal(tmp_path):
