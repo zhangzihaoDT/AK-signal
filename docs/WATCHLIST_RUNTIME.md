@@ -40,9 +40,11 @@
 窗口仍包含计划时刻后第 10 分钟；周日/周一早晨不会追溯补周五，非交易日晚间不运行。
 
 - **已交付**：必须通过 `latest`、交付回执和报告摘要/日期验证，后续投递零行情退出。
-- **从未执行**：后续槽位允许 Catch-up，先落盘 `RUNNING` 回执，再调用原 daily 链。
-  这些槽位要求不存在目标历史、同目标未明状态或异目标 `pending`；不会覆盖旧待补目标。
-  20:30 仍保留原有新交易日开轮语义，可开启新目标替代前一日 pending。
+- **从未执行**：五个槽位统一检查首次执行资格，先落盘 `RUNNING` 回执，再调用原 daily 链。
+  同目标的 `pending`、`scheduler/current.json`、`last_run.json` 或目标目录下的
+  scheduler/runs JSON（包括无 slot 的残缺回执）均不能当作无历史目标；20:30 也不能
+  绕过手动-only 失败、冷却、`Retry-After` 或不可重试失败。
+  后续槽位仍拒绝异目标 `pending`；20:30 保留新交易日开轮语义，可开启新目标替代旧 pending。
 - **已有自动执行**：五个槽位的自动回执均可作为首轮证据，后续走原 pending 绑定、
   允许重试类、冷却、`Retry-After`、槽位去重与最多四次重试。首次 Catch-up 标记
   `attempt_kind=INITIAL`，后续为 `RETRY`，手动为 `MANUAL`；旧回执无需迁移。
@@ -79,7 +81,7 @@
 切换前仍是 2.2.0 runtime 的首轮/条件重试行为，即使已有五条 active 投递任务，错过 20:30 后仍无法首次补跑。
 
 只读进度由 `etf_watchlist_progress.project` 从已有 `last_run.json`、`progress.json`、
-`scheduler/<目标>/*.json`、`pending.json` 与 `latest/release.json` 投影，不采集、不写盘、
+`scheduler/<目标>/*.json`、`scheduler/current.json`、`pending.json` 与 `latest/release.json` 投影，不采集、不写盘、
 不切换版本；Web 目录卡片显示一行摘要，`GET /api/products/etf-volume-watch/progress`
 返回 `phase`、`probe`、`earliest_retry_at`、`next_check_at`、`manual_required` 与
 `data_trade_date`。例如“正式数据 12/28 · 目标 12/29 · 新浪抽查 0/6 · 等待 ·

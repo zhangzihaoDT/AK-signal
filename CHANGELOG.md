@@ -10,8 +10,12 @@
   托管身份、回滚、复核或原 317/317 质量验收链。
 - Web 只读进度在仍有有效槽位（含当前迟到窗口）时等待首次执行或重试；
   scheduler-only 失败也可展示下一检查时间。源码、锁文件及平台版本同步为 2.2.1。
+- **首次执行门控修正（2027-01-02）**：五槽位统一检查同目标历史，20:30 不再绕过
+  手动-only 失败、冷却/`Retry-After`、不可重试失败及仅存 current/last_run/无 slot 回执的
+  残缺记录；只读进度共用证据判断。保留旧 pending 不阻挡新目标 20:30 与跨年次晨首次 Catch-up。
 - 新增离线 Catch-up 回归，保留 PR #16 手动隔离回归；同步操作手册、运行手册与 Web 文档。
-- **验证**：相关回归 172 passed；完整 `make verify` 901 passed, 17 subtests passed，
+- **验证（2027-01-02 门控修正后）**：相关回归 182 passed（含新增 10 项）；
+  完整 `make verify` 911 passed, 17 subtests passed，
   runtime 检查与 Ruff 通过；见 [V2.2.1 验收记录](docs/validation/AKSIGNAL_V2_2_1_SCHEDULER_CATCH_UP_20261231.md)。
 - **调度事实修正（2026-12-31）**：`schedule_list` 只读核实五条定时投递任务均已存在且 active，
   上海时间周一至周五 20:30、21:05、21:35、22:30，周二至周六 08:40，均动态读取

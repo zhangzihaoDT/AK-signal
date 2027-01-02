@@ -23,7 +23,7 @@
   非交易日不生产，迟到/窗口外不运行，不在任意唤醒时补跑；08:40 只对应前一自然日的交易日目标，
   全槽位错过仍需人工处理。五条任务 active 不等于 V2.2.1 已激活。
 
-以下保留 2026-12-31 的实现、测试与交付记录；后续操作以[运行手册](../WATCHLIST_RUNTIME.md)为准。
+下文保留原实现、测试与交付记录，并补记后续修正；后续操作以[运行手册](../WATCHLIST_RUNTIME.md)为准。
 
 ### 文档收尾验证（2027-01-02）
 
@@ -49,10 +49,54 @@
   依赖兼容性、runtime 导入与 Parquet 往返、Ruff 均通过。
   修正后的测试与本段记录经 `git diff --check` 检查通过。
 
+### 五槽位统一首次执行资格门控（2027-01-02）
+
+- 修改前核对分支 `v2.2.1-scheduler-catch-up`、HEAD
+  `a4cefa67a23656963550fad29147836fe485ccb6`、main
+  `adefbeef7fb63012f45e26effe94f3270786b65a`，工作树干净。
+- 先完整读取两份只读附件。`aksignal-v221-guard.patch` 完整应用于 schedule、scheduler、
+  progress 三个模块，无额外生产代码调整；反向 `git apply --reverse --check` 通过。
+  `has_target_evidence` 统一检查同目标 pending/current/last_run，以及目标目录下的
+  scheduler/runs JSON 文件；无 slot 的残缺回执也算已有证据。
+  五槽位共用首次执行门控，20:30 不再绕过手动失败、冷却、Retry-After、不可重试失败或残缺记录；
+  只读进度使用相同判断。旧 pending 仍不阻挡新目标 20:30，未执行目标仍可在次晨（含跨年）首次 Catch-up。
+- 附件的 10 项测试纳入 `tests/research/test_watchlist_v221_acceptance.py`。
+  首次专项为 **172 passed, 10 failed（4.49s）**，退出码 1：macOS 的 `/var` 是
+  `/private/var` 别名，`TemporaryDirectory` 返回的路径触发既有 `physical` 安全检查，
+  10 项均未进入门控判断。仅将仓库测试夹具 `Path(tmp.name)` 改为
+  `Path(tmp.name).resolve()`；与附件逐字比对确认除此一行外完全一致，未删改测试或断言，
+  未改附件、生产路径安全检查或系统环境。
+- 本次在交付工作树执行离线验证，命令如下；全部状态和测试发布均使用临时合成数据，
+  不调用真实行情生产，不接触 DSH，不部署、不切正式 latest，不执行 git add/commit。
+
+```sh
+PYTHONPATH=scripts/offline .venv-verify/bin/python -m pytest -q \
+  tests/research/test_watchlist_v221_acceptance.py \
+  tests/research/test_etf_watchlist_catch_up.py \
+  tests/research/test_etf_watchlist_retry.py \
+  tests/research/test_watchlist_rc16_regressions.py \
+  tests/research/test_etf_watchlist_daily.py \
+  tests/research/test_etf_watchlist_delivery.py \
+  tests/research/test_etf_watchlist_probe.py \
+  tests/webapp/test_webapp.py tests/test_release_version.py \
+  tests/test_runtime_foundation.py tests/market_facts/test_calendar_governance.py
+
+UV_CACHE_DIR=/private/tmp/aksignal-v221-uv-cache UV_OFFLINE=1 make verify
+git diff --check
+```
+
+专项复验：**182 passed（3.74s）**，退出码 0，包含全部 10 项新增验收。
+完整 `make verify`：**911 passed, 17 subtests passed（24.52s）**，退出码 0；
+锁文件、隔离环境同步、依赖兼容性、runtime 导入与 Parquet 往返、Ruff 均通过。
+最终 `git diff --check` 通过。V2.2.1 仍为未激活候选，未验证 live delivery。
+首次失败日志为 `/private/tmp/aksignal-v221-guard-targeted.log`，
+修正后专项日志为 `/private/tmp/aksignal-v221-guard-targeted-resolved.log`，
+全量日志为 `/private/tmp/aksignal-v221-guard-verify.log`。
+
 ## 实现
 
-- scheduler 将自动首轮证据扩展到五个固定槽位。后续槽位只对无历史、无残缺上下文、
-  无冲突 pending 的目标首次执行；先写 RUNNING，再调用原 daily。新增 `attempt_kind`
+- scheduler 将自动首轮证据扩展到五个固定槽位。五槽位统一要求目标无历史、无残缺上下文，
+  后续槽位另要求无冲突 pending；先写 RUNNING，再调用原 daily。新增 `attempt_kind`
   区分 INITIAL / RETRY / MANUAL；首次 Catch-up 不消耗重试计数，也不增加槽位。
 - 首次失败正常落盘，后续使用同目标 pending、回执和冷却继续条件重试。
   保留 NO_INITIAL_ATTEMPT，手动-only 与残缺上下文仍不获得自动重试许可。
@@ -82,7 +126,7 @@ TARGET_MISMATCH，仍要求零生产。Web 原断言不变；夹具原本用 soc
 移除未参与请求的 TCP 监听/serve_forever，并把旧进度用例 API 时钟固定为其已有样本时间，
 避免本地端口权限及运行日期导致无关失败。这不修改生产 Web 服务。
 
-## 验证命令
+## 原验收命令与结果（2026-12-31）
 
 在独立副本根运行，UV_CACHE_DIR 指向复制的本地缓存，UV_OFFLINE=1 禁止依赖联网；
 make verify 自带 scripts/offline 网络审计钩子，包含 Python 子进程。

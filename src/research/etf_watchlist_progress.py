@@ -127,9 +127,12 @@ def project(root, now: datetime) -> dict | None:
         manual = True
     elif not attempted:
         phase = "WAITING_FIRST"
-        # Existing orphan/manual evidence is not a never-started target.
-        upcoming = None if (pending or last_run or any((state / "runs" / day).glob("*.json"))) else (
-            schedule.next_slot(calendar, target, after=local, include_current=True)
+        blocked = schedule.has_target_evidence(
+            state, day, pending=pending, current=_read(state / "scheduler/current.json"),
+            last_run=last_run,
+        )
+        upcoming = None if blocked else schedule.next_slot(
+            calendar, target, after=local, include_current=True,
         )
         if upcoming:
             next_check = upcoming.scheduled_at.isoformat()

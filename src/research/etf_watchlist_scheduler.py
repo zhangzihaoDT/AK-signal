@@ -132,17 +132,15 @@ def poll(at, state, run, *, manual_target=None):
         if not manual:
             if slot.name in attempted:
                 return {"status": "ALREADY_ATTEMPTED", "target": day, "slot": slot.name}
-            if slot.kind != "OPEN":
-                if pending and pending.get("target") != day:
-                    return {"status": "TARGET_MISMATCH", "target": day, "slot": slot.name}
-                if initial and (
-                    pending or (prior and prior.get("target") == day)
-                    or any(directory.glob("*.json"))
-                    or any((state / "runs" / day).glob("*.json"))
-                ):
-                    # Catch up only a never-started target. Manual-only or
-                    # incomplete evidence cannot authorize automatic retries.
-                    return {"status": "NO_INITIAL_ATTEMPT", "target": day, "slot": slot.name}
+            if slot.kind != "OPEN" and pending and pending.get("target") != day:
+                return {"status": "TARGET_MISMATCH", "target": day, "slot": slot.name}
+            if initial and schedule.has_target_evidence(
+                state, day, pending=pending, current=prior,
+                last_run=delivery.read(state / "last_run.json"),
+            ):
+                # The opening slot may replace another day's pending target,
+                # but cannot bypass manual-only or incomplete same-day history.
+                return {"status": "NO_INITIAL_ATTEMPT", "target": day, "slot": slot.name}
             if not initial:
                 # A different day's manual run may own current.json. Recover only
                 # this target's receipt, while still requiring its pending binding.
