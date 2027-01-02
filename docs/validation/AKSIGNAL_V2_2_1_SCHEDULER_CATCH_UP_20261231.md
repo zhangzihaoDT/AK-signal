@@ -4,6 +4,40 @@
 基线为已通过 GitHub 只读接口核对的远端 main：
 `adefbeef7fb63012f45e26effe94f3270786b65a`。
 
+## 后续调度事实核验（2027-01-02 补记）
+
+- 主 Agent 于 **2026-12-31 09:45（Asia/Shanghai）** 使用 `schedule_list` 只读核实：
+  五条 DSH 投递任务均已 active，周一至周五 20:30、21:05、21:35、22:30，
+  周二至周六 08:40；完整任务 ID 见[运行手册](../WATCHLIST_RUNTIME.md)。
+  五条均投递到 `session-4a61c231-5d5d-4d4f-92a4-a6a93fab913f`，从 `current.json`
+  动态读取托管 SHA，运行该版本 scheduler 一次。提示词只做时钟/窗口前置校验，
+  交易日、首轮、pending、冷却、重试上限、人工复核和已交付等判断均交给 scheduler。
+- **2027-01-02 再次只读核对本机 runtime**：`current.json.sha` 仍为
+  `adefbeef7fb63012f45e26effe94f3270786b65a`，对应 `releases/<sha>/VERSION` 为 **2.2.0**。
+  当前版本错过 20:30 后，后续槽位仍无法为从未执行的目标首次补跑；已有自动失败仍按条件重试。
+- **V2.2.1 仍是未激活候选**。启用只需另行授权切换托管 runtime，
+  无需新建、修改或手动触发五条 DSH 任务。下文“未新增或修改 DSH 任务”记录本次代码交付的边界，
+  不表示任务尚未配置；旧记录中“待扩展 DSH 投递时点”的步骤已失效。
+- `schedule_list` 只证明当时的配置状态，**未做 live delivery 验收**；
+  本次 runtime 复核也不构成实际投递证据。只有有效窗口内的真实投递才 poll 一次，
+  非交易日不生产，迟到/窗口外不运行，不在任意唤醒时补跑；08:40 只对应前一自然日的交易日目标，
+  全槽位错过仍需人工处理。五条任务 active 不等于 V2.2.1 已激活。
+
+以下保留 2026-12-31 的实现、测试与交付记录；后续操作以[运行手册](../WATCHLIST_RUNTIME.md)为准。
+
+### 文档收尾验证（2027-01-02）
+
+- `git diff --check`：通过。
+- `make products-check PYTHON=.venv-verify/bin/python`：通过，9 个产品定义及证据校验完成。
+  Registry 的结构化差异仅为 ETF 观察池的 `update_policy.note` 说明字段。
+- `UV_CACHE_DIR=/private/tmp/aksignal-v221-uv-cache UV_OFFLINE=1 make verify`：
+  锁文件、隔离环境同步、依赖兼容性、runtime 导入与 Parquet 往返、Ruff 均通过；
+  pytest 为 **900 passed, 17 subtests passed, 1 failed（25.38s）**，整体命令退出码 2。
+  失败项为 `tests/exploration/test_etf_risk_calculator_report.py` 中的
+  `test_build_payload_with_three_windows_and_render_page`：第 93 行要求 `generatedAtIso`
+  以 `2026-` 开头，实际生成时间为 `2027-01-02T11:18:16+08:00`。
+  本次仅修改文档和配置说明，未修改代码、测试或系统时间；此结果不替换下文原验收结果。
+
 ## 实现
 
 - scheduler 将自动首轮证据扩展到五个固定槽位。后续槽位只对无历史、无残缺上下文、
@@ -63,7 +97,7 @@ git diff --check
 `git diff --check` 通过。最终日志位于 `/private/tmp/aksignal-v221-targeted.log`
 与 `/private/tmp/aksignal-v221-verify.log`。
 
-## 交付边界与剩余风险
+## 原代码交付边界与剩余风险（2026-12-31）
 
 原目录 `/Users/zihao_/Documents/github/AKsignal/.git` 被会话沙箱设为只读，
 fetch 写入 FETCH_HEAD 被拒绝；因此在允许写入的独立本地副本

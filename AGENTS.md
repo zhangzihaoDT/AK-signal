@@ -38,7 +38,7 @@ AKsignal 的正式输出是带来源、交易日、价格口径、覆盖状态�
 
 ## 运行、发布与研究产品
 
-统一日报已于 2026-12-18 退役，不恢复其 Scheduler、Runner 或 Hub 入口。九产品中仅 ETF 观察池有每日调度：DSH 自动化任务每交易日 20:30 触发一次托管 `etf_watchlist_scheduler`，按时才调用同版本 daily 模块。原 LaunchAgent 已停用移除。上述为现有生产配置；V2.2.1 代码候选五槽位（20:30、21:05、21:35、22:30、次自然日 08:40）均支持从未执行目标的首次执行，已失败目标仍条件重试，已交付零行情退出。候选不修改 DSH 或激活 runtime；启用后也只在有效投递窗口运行，不在任意唤醒时补跑。手动-only 不能解锁自动重试。其余产品按需生成。Registry 的本地命令不授予生产权限。禁止从交付工作树直接发布或回滚观察池。调度变更与正式发布须有相应授权，先读[运行手册](docs/WATCHLIST_RUNTIME.md)。
+统一日报已于 2026-12-18 退役，不恢复其 Scheduler、Runner 或 Hub 入口。九产品中仅 ETF 观察池有每日调度：2026-12-31 09:45（Asia/Shanghai）用 `schedule_list` 只读核实，五条 DSH 投递任务均已 active：20:30、21:05、21:35、22:30（周一至周五）及 08:40（周二至周六），均向同一会话投递并从 `current.json` 动态读取托管 SHA。原 LaunchAgent 已停用移除。当前托管 runtime 仍为 2.2.0（`adefbeef7fb63012f45e26effe94f3270786b65a`），错过 20:30 后后续槽位仍无法首次补跑。V2.2.1 未激活，代码候选为五槽位增加首次执行能力，已有自动失败仍条件重试，已交付零行情退出；启用只需另行授权切换托管 runtime，无需新建或修改 DSH 任务。只有有效窗口内的真实投递才 poll 一次，交易日及执行条件由 scheduler 判断；非交易日不生产，迟到/窗口外不运行，不在任意唤醒时补跑，全槽位错过仍需人工。上述只读核验不代表已验证实际投递。手动-only 不能解锁自动重试。其余产品按需生成。Registry 的本地命令不授予生产权限。禁止从交付工作树直接发布或回滚观察池。调度变更与正式发布须有相应授权，先读[运行手册](docs/WATCHLIST_RUNTIME.md)。
 
 V2.1.1 的固定展示入口是 `http://localhost:8765/`：svc 管理的只读本地 Web 服务，与数据生产解耦。页面/API 不缓存、不写盘，DSH 发布切换 `latest` 后下一次请求即可见。`dashboards/` 静态首页与 `make dashboards-index` 已退役删除；ETF delivery 用 `delivery.verify_published` 校验 `latest` / release / 报告摘要（`report_sha256`），只写被 Git 忽略的 `data/` 状态，因此每日生产零 Git 变更。
 

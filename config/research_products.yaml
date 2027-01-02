@@ -108,7 +108,7 @@ products:
         version: 1.4.1
     update_policy:
       mode: scheduled_daily
-      note: DSH 自动化任务每交易日 20:30 触发一次；按时才执行，休眠错过不自动复跑，需人工授权后重跑。本 Registry 不调整生产调度。
+      note: 五条 DSH 投递任务已 active，上海时间周一至周五 20:30、21:05、21:35、22:30，周二至周六 08:40；均动态读取 current.json，有效窗口内每次真实投递只 poll 一次，交易日及执行条件交由 scheduler 判断。非交易日不生产，迟到/窗口外不运行，全槽位错过仍需人工，不在任意唤醒时补跑。V2.2.1 启用无需调整 DSH，托管 runtime 须另行授权切换；当前激活状态与只读核验证据见 docs/WATCHLIST_RUNTIME.md。本 Registry 不调整生产调度。
     freshness:
       mode: rolling
       data_probe: etf_volume_release_trade_date

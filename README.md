@@ -61,7 +61,7 @@ AKsignal 在公共行情事实之上建立 **Financial Operators V1.0.0**：面�
 
 ## 研究产品与运行
 
-Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。仍保留九个研究产品，主入口是 [`http://localhost:8765/`](http://localhost:8765/)。V2.1.1 起 `dashboards/` 静态首页与 `make dashboards-index` 已退役。其中只有 75 万手 ETF 观察池由 DSH 自动化任务在每个交易日 20:30 触发一次，其余按需生成。V2.2.1 代码候选为五个固定槽位增加首次执行能力（Catch-up + Retry），尚未激活或修改 DSH；规则见 [运行手册](docs/WATCHLIST_RUNTIME.md)。退役范围与共享资产保留清单见 [MARKET_FACTS_DAILY_RETIREMENT.md](docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
+Market Facts 统一日报已于 2026-12-18 退役，不再有每日总入口，也不恢复其 Scheduler / Runner / Hub 入口。仍保留九个研究产品，主入口是 [`http://localhost:8765/`](http://localhost:8765/)。V2.1.1 起 `dashboards/` 静态首页与 `make dashboards-index` 已退役。其中只有 75 万手 ETF 观察池有每日调度，其余按需生成。2026-12-31 用 `schedule_list` 只读核实，五条 DSH 投递任务均已 active：20:30、21:05、21:35、22:30（周一至周五）及 08:40（周二至周六，均为上海时间）。每次有效窗口内的真实投递只 poll 一次，执行条件由 scheduler 判断；非交易日不生产，迟到/窗口外不运行，不在任意唤醒时补跑，全槽位错过仍需人工。当前 `current.json` 仍指向 2.2.0（`adefbeef7fb63012f45e26effe94f3270786b65a`），错过 20:30 后后续槽位仍无法首次补跑。V2.2.1 代码候选增加五槽位首次执行能力（Catch-up + Retry），尚未激活；启用需另行授权切换托管 runtime，无需新建或修改现有五条 DSH 任务。只读核验不代表已验证实际投递；规则见 [运行手册](docs/WATCHLIST_RUNTIME.md)。退役范围与共享资产保留清单见 [MARKET_FACTS_DAILY_RETIREMENT.md](docs/MARKET_FACTS_DAILY_RETIREMENT.md)。
 
 ```bash
 make products-list
