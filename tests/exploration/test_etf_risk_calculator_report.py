@@ -1,5 +1,6 @@
 import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
 
 from scripts.exploration import etf_risk_calculator_report as report
@@ -81,7 +82,8 @@ def test_build_payload_with_three_windows_and_render_page(tmp_path, monkeypatch)
         ]
 
     monkeypatch.setattr(report, "calculate_etfs", fake_calculator)
-    payload = report.build_payload(tmp_path)
+    now = datetime(2026, 12, 14, 15, 4, 5).astimezone()
+    payload = report.build_payload(tmp_path, now=now)
 
     assert [window["id"] for window in payload["windows"]] == ["1y", "2y", "listing"]
     assert [window["lookbackYears"] for window in payload["windows"]] == [1, 2, None]
@@ -90,7 +92,7 @@ def test_build_payload_with_three_windows_and_render_page(tmp_path, monkeypatch)
     assert payload["profileVersion"] == "ETF Risk Profile V1.3"
     assert payload["operatorVersion"] == "1.3.0"
     assert payload["asOf"] == "2026-12-14"
-    assert payload["generatedAtIso"].startswith("2026-")
+    assert payload["generatedAtIso"] == now.isoformat(timespec="seconds")
     assert payload["candidateDecisions"] == []
     assert [call[1]["lookback_years"] for call in seen] == [1, 2, None]
     for window in payload["windows"]:

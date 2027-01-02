@@ -36,7 +36,18 @@
   失败项为 `tests/exploration/test_etf_risk_calculator_report.py` 中的
   `test_build_payload_with_three_windows_and_render_page`：第 93 行要求 `generatedAtIso`
   以 `2026-` 开头，实际生成时间为 `2027-01-02T11:18:16+08:00`。
-  本次仅修改文档和配置说明，未修改代码、测试或系统时间；此结果不替换下文原验收结果。
+  当次仅修改文档和配置说明，未修改代码、测试或系统时间；此结果不替换下文原验收结果。
+- **同日日期稳定化修正后复验**：上述测试曾因当前年份从 2026 变为 2027 而失败。
+  现通过已有 `build_payload(..., now=...)` 注入固定时间 `2026-12-14 15:04:05`
+  （附本地时区），将年份前缀断言改为完整秒精度 ISO 字符串相等断言，覆盖日期、时间和时区偏移；
+  不再依赖真实系统年份，未修改生产代码或系统时间。上方失败记录保留供追溯。
+  定向命令
+  `PYTHONPATH=scripts/offline .venv-verify/bin/python -m pytest -q tests/exploration/test_etf_risk_calculator_report.py::test_build_payload_with_three_windows_and_render_page`
+  为 **1 passed（0.30s）**，退出码 0。
+  完整 `UV_CACHE_DIR=/private/tmp/aksignal-v221-uv-cache UV_OFFLINE=1 make verify`
+  为 **901 passed, 17 subtests passed（24.87s）**，退出码 0；锁文件、隔离环境同步、
+  依赖兼容性、runtime 导入与 Parquet 往返、Ruff 均通过。
+  修正后的测试与本段记录经 `git diff --check` 检查通过。
 
 ## 实现
 
