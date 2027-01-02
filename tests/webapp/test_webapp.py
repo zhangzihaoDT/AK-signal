@@ -14,11 +14,20 @@ import pytest
 from scripts.maintenance import aksignal_web_service as web_service
 from src.research import product_registry
 from src.webapp import catalog, render
-from src.webapp.server import create_server
+from src.webapp.server import AksignalHTTPServer, create_server
 
 ROOT = Path(__file__).resolve().parents[2]
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 FIXED_NOW = datetime(2026, 12, 29, 9, 0, tzinfo=SHANGHAI)
+
+
+def _freeze_catalog_clock(monkeypatch, now):
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz)
+
+    monkeypatch.setattr(catalog, "datetime", FixedDatetime)
 
 
 def _request(server, path, *, method="GET", headers=None):
@@ -59,25 +68,23 @@ def _request(server, path, *, method="GET", headers=None):
 
 
 @pytest.fixture()
-def running():
+def running(monkeypatch):
+    # _request drives the real handler over socketpair. No TCP listener or
+    # serve_forever thread participates in these offline request tests.
+    monkeypatch.setattr(AksignalHTTPServer, "server_bind", lambda self: None)
+    monkeypatch.setattr(AksignalHTTPServer, "server_activate", lambda self: None)
     servers = []
 
     def start(root):
         server = create_server(root, "127.0.0.1", 0)
-        thread = threading.Thread(
-            target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
-        )
-        thread.start()
-        servers.append((server, thread))
+        servers.append(server)
         return server
 
     try:
         yield start
     finally:
-        for server, thread in servers:
-            server.shutdown()
+        for server in servers:
             server.server_close()
-            thread.join(timeout=5)
 
 
 @pytest.fixture()
@@ -267,7 +274,8 @@ def test_plist_runs_the_read_only_web_module_on_the_fixed_address():
     assert plist["Label"] == "local.aksignal.web"
 
 
-def test_watchlist_progress_is_visible_in_catalog_and_progress_api(delivery_root, running):
+def test_watchlist_progress_is_visible_in_catalog_and_progress_api(delivery_root, running,
+                                                                  monkeypatch):
     from src.common.watchlist_runtime import STATE_PATH
 
     root = delivery_root
@@ -293,6 +301,7 @@ def test_watchlist_progress_is_visible_in_catalog_and_progress_api(delivery_root
         ]},
     }), encoding="utf-8")
     now = datetime(2026, 12, 29, 20, 36, tzinfo=SHANGHAI)
+    _freeze_catalog_clock(monkeypatch, now)
     snapshot = catalog.build_snapshot(root, now=now)
     watch = next(item for item in snapshot["products"] if item["id"] == "etf-volume-watch")
     assert watch["watchlist_progress"]["phase"] == "WAITING_SOURCE"
@@ -304,3 +313,30 @@ def test_watchlist_progress_is_visible_in_catalog_and_progress_api(delivery_root
     assert status == 200
     payload = json.loads(body)
     assert payload["probe"]["ready"] == 0
+
+
+@pytest.mark.parametrize('now,expected', [
+    (datetime(2026, 12, 29, 20, 41, tzinfo=SHANGHAI), '2026-12-29T21:05:00+08:00'),
+    (datetime(2026, 12, 30, 8, 45, tzinfo=SHANGHAI), '2026-12-30T08:40:00+08:00'),
+])
+def test_catch_up_window_is_waiting_in_web_and_api(delivery_root, running, monkeypatch,
+                                                 now, expected):
+    calendar_dir = delivery_root / 'config/market_calendars'
+    calendar_dir.mkdir(parents=True)
+    shutil.copyfile(ROOT / 'config/market_calendars/XSHG.json', calendar_dir / 'XSHG.json')
+
+    _freeze_catalog_clock(monkeypatch, now)
+    snapshot = catalog.build_snapshot(delivery_root)
+    watch = next(item for item in snapshot['products'] if item['id'] == 'etf-volume-watch')
+    assert watch['watchlist_progress']['phase'] == 'WAITING_FIRST'
+    assert watch['watchlist_progress']['next_check_at'] == expected
+    assert not watch['watchlist_progress']['manual_required']
+    assert '待人工处理' not in watch['progress_label']
+    assert '下次检查' in render.render_catalog(snapshot)
+    before = {p: p.read_bytes() for p in delivery_root.rglob('*') if p.is_file()}
+    status, _, body = _request(running(delivery_root), '/api/products/etf-volume-watch/progress')
+    assert status == 200
+    payload = json.loads(body)
+    assert payload['phase'] == 'WAITING_FIRST'
+    assert payload['next_check_at'] == expected and not payload['manual_required']
+    assert {p: p.read_bytes() for p in delivery_root.rglob('*') if p.is_file()} == before

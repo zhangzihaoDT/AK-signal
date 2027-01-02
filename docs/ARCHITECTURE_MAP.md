@@ -45,7 +45,7 @@ GridTrading 独立承担策略开发、回测、交易信号、账本与自动�
 
 - 数据资产按需刷新，各资产有自己的来源、Manifest 与版本指针；研究产品按需生成。**没有统一日报驱动**，产品不默认触发采集或修改数据资产。
 - **V2.1 三方职责**：DSH 负责数据生产调度，svc 负责服务生命周期（`svc up/restart/logs aksignal`），AKsignal Web（`src/webapp/`）只读展示研究产品与数据资产。固定地址 `http://localhost:8765/`；服务每次请求重读 Registry，不写盘、不缓存、不采集、不切指针。见 [LOCAL_WEB_SERVICE.md](LOCAL_WEB_SERVICE.md)。
-- 唯一定时链是 DSH 自动化任务：每交易日 20:30 触发一次固定版本的 `etf_watchlist_scheduler` 单次 poll，再调用同版本 `etf_watchlist_daily`。原 launchd LaunchAgent 已停用并移除；迟到或休眠错过的投递只提示未更新成功，不自动补跑。实际路径与权限见[运行手册](WATCHLIST_RUNTIME.md)。
+- 唯一按日定时生产的产品是 ETF 观察池：2026-12-31 用 `schedule_list` 只读核实五条 DSH 投递任务已 active，上海时间周一至周五 20:30、21:05、21:35、22:30，周二至周六 08:40。它们向同一会话投递，从 `current.json` 动态读取托管 SHA；有效窗口内每次真实投递只运行一次 `etf_watchlist_scheduler`，由 scheduler 判断交易日及执行条件，再按需调用同版本 daily。当前 runtime 为 2.2.0（`adefbeef`），错过 20:30 后后续槽位仍无法首次补跑；V2.2.1 候选等待另行授权激活，无需新建或修改 DSH 任务。原 LaunchAgent 已停用移除；非交易日不生产，迟到/窗口外不运行，不在任意唤醒时补跑，全槽位错过仍需人工。只读核验未验证实际投递。实际路径与权限见[运行手册](WATCHLIST_RUNTIME.md)。
 - 观察池数据版本与产品目前由 daily 共同编排，`point_latest` 仍在研究层。资产归属及过渡实现见[发布契约](ETF_ADJUSTED_PUBLISHING_CONTRACT.md)。
 - 其余产品：`ashare-cycle`、Basket Compare、ETF 风险计算器、新能源汽车观察、AZ、Holdings、IC500、A-Shape 均通过各自入口按需生成。
 - 不再使用 `outputs` 作为九产品总入口。`outputs` 只作为最后日报批次的只读历史证据；Basket Compare 等其他产品仍有自己的指针/版本路径。

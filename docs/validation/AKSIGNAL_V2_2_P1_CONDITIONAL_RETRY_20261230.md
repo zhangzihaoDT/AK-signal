@@ -1,5 +1,7 @@
 # AKsignal V2.2 P1 · DSH 有条件补跑、按缺口续采与看板进度
 
+> **后续状态（2026-12-31）**：09:45（Asia/Shanghai）用 `schedule_list` 只读核实五条 DSH 投递任务均已 active；`current.json` 指向 `adefbeef7fb63012f45e26effe94f3270786b65a`（2.2.0）。V2.2.1 尚未激活，启用须另行授权切换托管 runtime，无需扩展投递时点或新建/修改 DSH 任务。下文保留当时验收记录，其中“上线前扩展 DSH / 仍为 20:30 单次投递”的步骤已失效；当前操作以[运行手册](../WATCHLIST_RUNTIME.md)为准。只读核验未验证实际投递。
+
 2026-12-30 · 基于 P0（`v2.2/p0-diagnostics-probe`）· 代码就绪，未激活生产
 
 ## 交付

@@ -1,4 +1,4 @@
-"""Deterministic Shanghai-time launchd polling and bounded publication retries."""
+"""Deterministic DSH catch-up and bounded publication retries in Shanghai time."""
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 import argparse
@@ -41,12 +41,13 @@ def _attempted_slots(state, target):
 
 def _retry_count(state, target):
     return sum(1 for record in _receipts(state, target)
-               if record.get("slot") in schedule.RETRY_SLOTS)
+               if record.get("slot") in schedule.RETRY_SLOTS
+               and record.get("attempt_kind") != "INITIAL")
 
 
 def _initial_started(state, target):
-    """A retry/morning trigger is legal only after the original 20:30 attempt began."""
-    if schedule.OPEN in _attempted_slots(state, target):
+    """An automatic attempt may start in any slot; manual runs never qualify."""
+    if set(schedule.AUTO_SLOTS) & _attempted_slots(state, target):
         return True
     for path in sorted((state / "runs" / str(target)).glob("*.json")):
         try:
@@ -101,7 +102,9 @@ def poll(at, state, run, *, manual_target=None):
                 return {"status": "TARGET_MISMATCH", "target": day, "slot": slot.name,
                         "reason": "scheduled target differs from active date"}
         if not (root / "enabled.json").exists():
-            atomic_json(root / "enabled.json", {"from": str(local.date()), "at": local.isoformat()})
+            atomic_json(root / "enabled.json", {
+                "from": str(local.date()) if manual else day, "at": local.isoformat(),
+            })
         enabled = delivery.read(root / "enabled.json")["from"]
         version = daily.release_path(state)
         hold = delivery.read(state / "rollback.json")
@@ -125,12 +128,20 @@ def poll(at, state, run, *, manual_target=None):
             return {"status": "WAITING_REVIEW", "target": day}
         attempted = _attempted_slots(state, day)
         pending = delivery.read(root / "pending.json")
+        initial = not _initial_started(state, day)
         if not manual:
             if slot.name in attempted:
                 return {"status": "ALREADY_ATTEMPTED", "target": day, "slot": slot.name}
-            if slot.kind != "OPEN":
-                if not _initial_started(state, day):
-                    return {"status": "NO_INITIAL_ATTEMPT", "target": day, "slot": slot.name}
+            if slot.kind != "OPEN" and pending and pending.get("target") != day:
+                return {"status": "TARGET_MISMATCH", "target": day, "slot": slot.name}
+            if initial and schedule.has_target_evidence(
+                state, day, pending=pending, current=prior,
+                last_run=delivery.read(state / "last_run.json"),
+            ):
+                # The opening slot may replace another day's pending target,
+                # but cannot bypass manual-only or incomplete same-day history.
+                return {"status": "NO_INITIAL_ATTEMPT", "target": day, "slot": slot.name}
+            if not initial:
                 # A different day's manual run may own current.json. Recover only
                 # this target's receipt, while still requiring its pending binding.
                 if (prior.get("manual") and prior.get("target") != day
@@ -152,6 +163,7 @@ def poll(at, state, run, *, manual_target=None):
             if manual else f"{local:%Y%m%d-%H%M%S}.json"
         )
         result = {**PATHS.identity, "status": "RUNNING", "target": day, "slot": slot.name,
+                  "attempt_kind": "MANUAL" if manual else ("INITIAL" if initial else "RETRY"),
                   "attempted_at": local.isoformat(),
                   "scheduled_at": slot.scheduled_at.isoformat()}
         if manual:
@@ -200,7 +212,7 @@ def poll(at, state, run, *, manual_target=None):
         elif not result.get("delivered_at"):
             result["next_check_at"] = None
             result["manual_required"] = True
-        # A one-off manual run cannot stand in for a missed 20:30 attempt.
+        # A one-off manual run cannot stand in for an automatic initial attempt.
         if (manual and not result.get("delivered_at")
                 and result.get("delivery_status") != "DELIVERED"
                 and not _initial_started(state, day)):

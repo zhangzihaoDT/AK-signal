@@ -8,6 +8,19 @@
 2. 在隔离工作树执行 `make verify`。确认 PR 最新提交的 Engineering baseline 成功，记录 SHA、Run URL、测试计数与复核结论。版本 PR 不切换生产。
 3. 使用候选配置核对三份日历、资产目录和九产品登记。交付根与代码根分离时，用 `make assets-check PYTHON=.venv-verify/bin/python ASSET_DELIVERY_ROOT="$DELIVERY_ROOT"` 检查交付路径。产品定义来自候选，证据从正式交付根读取。按各自更新策略检查，不能为发布强制刷新按需产品。
 
+## V2.2.1 候选检查（Scheduler Catch-up）
+
+- 五槽位首次执行、条件重试和 Web 进度回归见
+  [V2.2.1 验收记录](validation/AKSIGNAL_V2_2_1_SCHEDULER_CATCH_UP_20261231.md)。
+- 平台版本 2.2.1；保留 P0/P1 与原 317/317 验收，不包含 P2，不迁移来源。
+- 本候选只提交代码，不合并、不部署、不改 latest、不真实采集。2026-12-31 用
+  `schedule_list` 只读核实，五条 DSH 投递任务均已 active：上海时间周一至周五
+  20:30、21:05、21:35、22:30，周二至周六 08:40；启用 V2.2.1 无需新建或修改任务。
+  `current.json` 仍指向 `adefbeef7fb63012f45e26effe94f3270786b65a`（2.2.0），
+  错过 20:30 后后续槽位仍无法首次补跑；V2.2.1 托管 runtime 激活须另行授权。
+  五条任务均动态读取 `current.json`；激活后复核运行身份及真实投递回执，
+  只读核验不等于 live delivery 验收。规则见 [运行手册](WATCHLIST_RUNTIME.md)。
+
 ## V2.1 候选检查（本地 Web 服务）
 
 - 新增源码：`src/webapp/`、`tests/webapp/`、`scripts/maintenance/aksignal_web_service.py`。平台版本为 `2.1.0`。

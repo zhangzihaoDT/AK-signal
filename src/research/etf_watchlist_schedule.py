@@ -1,7 +1,7 @@
 """Deterministic Shanghai-time wake-up slots for one watchlist target.
 
-DSH owns the actual delivery of each slot.  This module only maps local time to
-the one target and slot it may process; no timer or resident worker is started.
+DSH delivers each slot. This module maps local time to a target and slot and
+checks whether the target has prior evidence. It never starts a worker.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ SHANGHAI = ZoneInfo("Asia/Shanghai")
 LATE_WINDOW = timedelta(minutes=10)
 OPEN = "2030"
 RETRY_SLOTS = ("2105", "2135", "2230", "0840")
+AUTO_SLOTS = (OPEN, *RETRY_SLOTS)
 MAX_RETRIES = len(RETRY_SLOTS)
 
 # (slot name, hour, minute, day offset, kind)
@@ -61,14 +62,34 @@ def slot_at(calendar, at: datetime) -> Slot | None:
     return None
 
 
+def has_target_evidence(state, day: str, *, pending, current, last_run) -> bool:
+    """Even a partial same-day record rules out a clean first attempt.
+
+    Callers handle other days' pending records separately for the 20:30 rollover.
+    Inspect filenames as well, since an incomplete receipt may have no slot.
+    """
+    return (
+        any(record.get("target") == day for record in (pending, current, last_run))
+        or any((state / "scheduler" / day).glob("*.json"))
+        or any((state / "runs" / day).glob("*.json"))
+    )
+
+
 def next_slot(calendar, target: date, after: datetime, *,
-              not_before: datetime | None = None, attempted=()) -> Slot | None:
-    """First unattempted slot strictly after ``after`` and the retry cooldown."""
+              not_before: datetime | None = None, attempted=(),
+              include_current: bool = False) -> Slot | None:
+    """First eligible slot after ``after`` and the retry cooldown.
+
+    Read-only progress may include the current unexpired window. Scheduling
+    receipts retain the default strictly-future semantics.
+    """
     local_after = after.astimezone(SHANGHAI)
     floor = max(local_after, not_before.astimezone(SHANGHAI)) if not_before else local_after
     for slot in slots_for(calendar, target):
         if slot.name in attempted:
             continue
+        if include_current and slot.scheduled_at <= floor <= slot.deadline:
+            return slot
         if slot.scheduled_at > local_after and slot.scheduled_at >= floor:
             return slot
     return None
